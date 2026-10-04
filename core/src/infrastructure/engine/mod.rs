@@ -4131,6 +4131,7 @@ impl Engine {
     }
 
     /// Check if current buffer is structurally invalid Vietnamese.
+    // Phase-2 perf: boundary-path Vec allocation for validator; runs on space/punct/enter.
     fn is_buffer_invalid_vietnamese(&self) -> bool {
         if self.buf.is_empty() {
             return false;
@@ -4187,6 +4188,7 @@ impl Engine {
     /// Returns true if the last two raw keystrokes are the same Telex modifier
     /// (tone key or vowel-doubling key), indicating an intentional revert.
     /// Runs on the break-key path; the temporary Vec mirrors reference's indexing.
+    // Phase-2 perf: boundary-path Vec allocation for reverse indexing.
     fn ends_with_double_modifier(&self) -> bool {
         if self.raw_input.len() < 2 {
             return false;
@@ -4663,6 +4665,7 @@ impl Engine {
     /// Build the candidate raw string used for telex_doubles whitelist lookup.
     /// When a double revert happened, reconstruct from the captured base plus any
     /// subsequent keys; otherwise use the full raw_input history.
+    // Phase-2 perf: boundary-path String allocation, parity with
     fn build_telex_double_candidate(&self) -> String {
         if let Some(ref stored) = self.telex_double_raw {
             let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
@@ -4685,6 +4688,7 @@ impl Engine {
     /// Build raw chars from telex_double_raw (if stored) + subsequent raw_input,
     /// or fall back to converting all of raw_input to chars. Mirrors reference's
     /// collect_raw_chars so whitelist-based restore outputs the exact English word.
+    // Phase-2 perf: boundary-path Vec<char> allocation, parity with
     fn build_raw_chars_exact(&self) -> Option<Vec<char>> {
         if let Some(ref stored) = self.telex_double_raw {
             let mut chars: Vec<char> = stored.chars().collect();
@@ -4817,8 +4821,8 @@ impl Engine {
         }
 
         // TELEX DOUBLES KEEP/RESTORE LADDER (Ported from the reference implementation,:5128-5181)
-        // Runs on the break-key path (space/punct/enter), so temporary allocations here are
-        // bounded and mirror reference's own candidate building (:4981-5008).
+        // Runs on the break-key path (space/punct/enter). Temporary allocations here mirror
+        // reference's candidate building (:4981-5008); Phase-2 perf backlog.
         if self.had_any_transform {
             let raw_str = self.build_telex_double_candidate();
 
@@ -4849,14 +4853,15 @@ impl Engine {
                     }
                 }
 
-                if restore {
+                if restore && self.instant_restore_enabled {
                     if let Some(result) = self.restore_english_exact() {
                         self.sync_buffer_with_raw_input();
                         self.last_transform = None;
                         return Some(result);
                     }
                 }
-                // Word is in telex-doubles whitelist and ladder says keep the displayed form.
+                // Word is in telex-doubles whitelist and ladder says keep the displayed form
+                // (or auto-restore is disabled, so we must not restore to raw).
                 return None;
             }
 
@@ -4880,10 +4885,12 @@ impl Engine {
                                 if keep {
                                     return None;
                                 }
-                                if let Some(result) = self.restore_english_exact() {
-                                    self.sync_buffer_with_raw_input();
-                                    self.last_transform = None;
-                                    return Some(result);
+                                if self.instant_restore_enabled {
+                                    if let Some(result) = self.restore_english_exact() {
+                                        self.sync_buffer_with_raw_input();
+                                        self.last_transform = None;
+                                        return Some(result);
+                                    }
                                 }
                             }
                         }

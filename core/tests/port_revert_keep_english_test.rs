@@ -92,6 +92,15 @@ fn lowpass_stays() {
     assert_eq!(type_word(&mut telex(), "lowpass "), "lowpass ");
 }
 
+#[test]
+fn daddy_no_restore_when_auto_restore_disabled() {
+    let mut e = telex();
+    e.set_english_auto_restore(false);
+    // With English auto-restore disabled, the ladder must NOT restore to raw.
+    // The third 'd' reverts the stroke, leaving buffer "dady"; SPACE commits it as-is.
+    assert_eq!(type_word(&mut e, "daddy "), "dady ");
+}
+
 // General telex-doubles whitelist ladder (
 // english_auto_restore_test.rs:763-767,:232-243).
 #[test]
