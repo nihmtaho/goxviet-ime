@@ -295,6 +295,7 @@ fn engine_with_shortcut(trigger: &str, replacement: &str) -> Engine {
 ```
 (imports: `use goxviet_core::features::shortcut::Shortcut;`)
 
+```rust
 #[test]
 fn boundary_shortcut_fires_on_period() {
     let mut e = engine_with_shortcut("ko", "không");
