@@ -1497,6 +1497,13 @@ impl Engine {
         // Telex tone-marker (s/f/r/x/j) arrives, prevent it from appearing in the display.
         // This ensures "a-s-s-s" displays as "ass" (not "asss"), and subsequent keys like "e"
         // produce the correct display ("asse" then "asset") instead of expanding ("asssse").
+        //
+        // The `raw_input.len() > buf.len() + 1` guard distinguishes a genuine double-key
+        // revert (a prior tone-marker was absorbed, so raw is 2+ longer than buf) from a
+        // literal English double consonant such as "express"/"address" (raw == buf + 1,
+        // just the in-flight key). Without it, the second 's' of a legitimate English "ss"
+        // is misclassified as a suppressed triple, which would make SPACE emit an explicit
+        // replacement instead of passing through.
         if self.is_english_word && self.method == 0 {
             use crate::data::keys as k;
             const TELEX_TONE_MARKERS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
@@ -1505,7 +1512,7 @@ impl Engine {
                 // For example, after "a-s-s" → "as", if 's' is pressed again,
                 // we need to prevent creating a triple in the display.
                 if let Some(last_char) = self.buf.last() {
-                    if last_char.key == key {
+                    if last_char.key == key && self.raw_input.len() > self.buf.len() + 1 {
                         // Triple tone detected! Add to buffer but return no output.
                         // The character is in both raw_input and buf, but we suppress the keystroke
                         // output to prevent "asss" from displaying (user sees "ass" instead).
