@@ -5,6 +5,7 @@
 ### Ported from the reference implementation (Phase 1)
 
 - Result send/delete count capped at u8::MAX
+- Shortcut trigger backspace count uses `chars().count()` instead of byte `len()` — multi-byte triggers (e.g. `dà`) now backspace the correct number of display characters, not UTF-8 bytes
 
 ### Deviations
 

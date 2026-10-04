@@ -332,7 +332,7 @@ impl ShortcutTable {
             TriggerCondition::Immediate => {
                 let output = self.apply_case(buffer, &shortcut.replacement, shortcut.case_mode);
                 Some(ShortcutMatch {
-                    backspace_count: trigger.len(),
+                    backspace_count: trigger.chars().count(),
                     output,
                     include_trigger_key: false,
                 })
@@ -346,7 +346,7 @@ impl ShortcutTable {
                         output.push(ch);
                     }
                     Some(ShortcutMatch {
-                        backspace_count: trigger.len(),
+                        backspace_count: trigger.chars().count(),
                         output,
                         include_trigger_key: true,
                     })
