@@ -3,8 +3,9 @@
 //! Verifies the shortcut system correctly handles add/lookup roundtrips
 //! and that CaseMode/InputMethod configuration is stored faithfully.
 
-use goxviet_core::features::shortcut::{CaseMode, InputMethod, Shortcut, ShortcutTable,
-                                        TriggerCondition};
+use goxviet_core::features::shortcut::{
+    CaseMode, InputMethod, Shortcut, ShortcutTable, TriggerCondition,
+};
 
 #[test]
 fn shortcut_table_add_then_lookup_roundtrip() {
@@ -20,7 +21,10 @@ fn shortcut_table_add_then_lookup_roundtrip() {
     table.add(shortcut);
 
     let found = table.lookup("xvn");
-    assert!(found.is_some(), "Shortcut 'xvn' should be found after being added");
+    assert!(
+        found.is_some(),
+        "Shortcut 'xvn' should be found after being added"
+    );
     let (trigger, sc) = found.unwrap();
     assert_eq!(trigger, "xvn");
     assert_eq!(sc.replacement, "Xin Chào");
@@ -81,8 +85,14 @@ fn shortcut_disabled_not_returned_by_lookup() {
 fn shortcut_table_remove_works() {
     let mut table = ShortcutTable::new();
     table.add(Shortcut::new("rm", "remove me"));
-    assert!(table.lookup("rm").is_some(), "Shortcut should exist before removal");
+    assert!(
+        table.lookup("rm").is_some(),
+        "Shortcut should exist before removal"
+    );
 
     table.remove("rm");
-    assert!(table.lookup("rm").is_none(), "Shortcut should not exist after removal");
+    assert!(
+        table.lookup("rm").is_none(),
+        "Shortcut should not exist after removal"
+    );
 }

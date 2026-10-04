@@ -10,9 +10,7 @@ fn common_vietnamese_syllables_are_not_english() {
 
     // These Vietnamese words contain diacritics or are phonologically impossible
     // in English, so they must not appear in the English dictionary.
-    let common_viet = [
-        "xin", "này", "đây", "có", "không", "được", "một", "hai",
-    ];
+    let common_viet = ["xin", "này", "đây", "có", "không", "được", "một", "hai"];
     for word in common_viet {
         assert!(
             !is_english_word(word),
@@ -31,9 +29,8 @@ fn vietnamese_sample_words_not_detected_as_english() {
     // Common single-syllable Vietnamese words sampled from the 22k word list.
     // Words with diacritics are used to avoid English dictionary false positives.
     let viet_sample = [
-        "xin", "bạn", "tôi", "của", "này", "đây", "thì", "để",
-        "vào", "đi", "lên", "xuống", "về", "theo", "lại", "cùng",
-        "trên", "dưới",
+        "xin", "bạn", "tôi", "của", "này", "đây", "thì", "để", "vào", "đi", "lên", "xuống", "về",
+        "theo", "lại", "cùng", "trên", "dưới",
     ];
     for word in viet_sample {
         assert!(

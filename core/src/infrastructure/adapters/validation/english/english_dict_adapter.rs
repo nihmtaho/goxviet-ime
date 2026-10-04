@@ -11,7 +11,11 @@ impl EnglishDictAdapter {
 
     /// Returns 100 if text is a known English word, 0 otherwise.
     pub fn confidence(&self, text: &str) -> u8 {
-        if is_english_word(text) { 100 } else { 0 }
+        if is_english_word(text) {
+            100
+        } else {
+            0
+        }
     }
 
     pub fn is_english(&self, text: &str) -> bool {

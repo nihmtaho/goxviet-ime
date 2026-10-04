@@ -74,14 +74,18 @@ pub extern "C" fn version_compare(v1: *const i8, v2: *const i8) -> i32 {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     let result = catch_unwind(AssertUnwindSafe(|| {
         let v1_str = unsafe {
-            if v1.is_null() { return -99; }
+            if v1.is_null() {
+                return -99;
+            }
             match std::ffi::CStr::from_ptr(v1).to_str() {
                 Ok(s) => s,
                 Err(_) => return -99,
             }
         };
         let v2_str = unsafe {
-            if v2.is_null() { return -99; }
+            if v2.is_null() {
+                return -99;
+            }
             match std::ffi::CStr::from_ptr(v2).to_str() {
                 Ok(s) => s,
                 Err(_) => return -99,

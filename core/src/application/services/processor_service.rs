@@ -483,7 +483,9 @@ mod processor_tests {
         ProcessorService::new(
             Box::new(TelexAdapter::new()),
             Box::new(SyllableStructureValidator::new()),
-            Box::new(VietnameseToneAdapter::new(crate::domain::ports::transformation::tone_transformer::ToneStrategy::Modern)),
+            Box::new(VietnameseToneAdapter::new(
+                crate::domain::ports::transformation::tone_transformer::ToneStrategy::Modern,
+            )),
             Box::new(VietnameseMarkAdapter::new()),
             Box::new(MemoryBufferAdapter::new()),
             Box::new(LanguageDetectorAdapter::new()),
@@ -499,12 +501,15 @@ mod processor_tests {
 
     #[test]
     fn test_process_key_ext_returns_key_consumed_false_for_plain_key() {
-        use crate::domain::entities::key_event::KeyEvent;
         use crate::data::keys;
+        use crate::domain::entities::key_event::KeyEvent;
         let mut service = make_service(EngineConfig::default());
         let key_event = KeyEvent::with_caps(keys::A, false, false, false, false, false);
         let (_, key_consumed) = service.process_key_ext(key_event).unwrap();
-        assert!(!key_consumed, "plain letter key should not set key_consumed");
+        assert!(
+            !key_consumed,
+            "plain letter key should not set key_consumed"
+        );
     }
 }
 

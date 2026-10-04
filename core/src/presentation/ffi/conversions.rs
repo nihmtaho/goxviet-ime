@@ -299,7 +299,10 @@ mod tests {
         assert!(engine_cfg.free_tone_enabled, "true should round-trip");
 
         let ffi_back = from_engine_config_v2(&engine_cfg);
-        assert!(ffi_back.free_tone_enabled, "true should survive back-conversion");
+        assert!(
+            ffi_back.free_tone_enabled,
+            "true should survive back-conversion"
+        );
 
         // false path
         let ffi_false = FfiConfig_v2 {

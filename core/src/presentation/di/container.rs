@@ -78,7 +78,10 @@ impl Container {
 
     /// Create input method based on configuration
     fn create_input_method(config: &Arc<Mutex<EngineConfig>>) -> Box<dyn InputMethod> {
-        let method_id = config.lock().unwrap_or_else(|e| e.into_inner()).input_method;
+        let method_id = config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .input_method;
         match method_id {
             InputMethodId::Telex => Box::new(TelexAdapter::new()),
             InputMethodId::Vni => Box::new(VniAdapter::new()),
@@ -138,7 +141,10 @@ impl Container {
 
     /// Get current configuration
     pub fn get_config(&self) -> EngineConfig {
-        self.config.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Load data-driven InputMethodConfig (T6.2)
@@ -158,12 +164,18 @@ impl Container {
         self.update_config(engine_config);
 
         // Cache the full config
-        *self.input_method_config.lock().unwrap_or_else(|e| e.into_inner()) = Some(config);
+        *self
+            .input_method_config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(config);
     }
 
     /// Get the last loaded InputMethodConfig (T6.2)
     pub fn get_input_method_config(&self) -> Option<InputMethodConfig> {
-        self.input_method_config.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.input_method_config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Returns the current displayed buffer as a Vec<char>.

@@ -249,7 +249,9 @@ fn auto_capitalise_in_ffi_config_default_is_false() {
 
 #[test]
 fn auto_capitalise_survives_config_roundtrip() {
-    use goxviet_core::presentation::ffi::conversions::{from_engine_config_v2, to_engine_config_v2};
+    use goxviet_core::presentation::ffi::conversions::{
+        from_engine_config_v2, to_engine_config_v2,
+    };
     use goxviet_core::presentation::ffi::types::FfiConfig_v2;
 
     let mut ffi = FfiConfig_v2::default();

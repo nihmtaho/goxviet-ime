@@ -4,7 +4,9 @@ use std::ffi::CString;
 
 #[test]
 fn get_buffer_returns_zero_for_empty_buffer() {
-    use goxviet_core::{ime_create_engine_v2, ime_destroy_engine_v2, ime_get_buffer_v2, FfiConfig_v2};
+    use goxviet_core::{
+        ime_create_engine_v2, ime_destroy_engine_v2, ime_get_buffer_v2, FfiConfig_v2,
+    };
 
     let config = FfiConfig_v2::default();
     let engine = unsafe { ime_create_engine_v2(&config) };
@@ -28,7 +30,9 @@ fn get_buffer_null_engine_returns_error() {
 
 #[test]
 fn get_buffer_null_out_returns_error() {
-    use goxviet_core::{ime_create_engine_v2, ime_destroy_engine_v2, ime_get_buffer_v2, FfiConfig_v2};
+    use goxviet_core::{
+        ime_create_engine_v2, ime_destroy_engine_v2, ime_get_buffer_v2, FfiConfig_v2,
+    };
 
     let config = FfiConfig_v2::default();
     let engine = unsafe { ime_create_engine_v2(&config) };
@@ -75,7 +79,9 @@ fn restore_word_then_get_buffer() {
 
 #[test]
 fn restore_word_null_word_returns_error() {
-    use goxviet_core::{ime_create_engine_v2, ime_destroy_engine_v2, ime_restore_word_v2, FfiConfig_v2};
+    use goxviet_core::{
+        ime_create_engine_v2, ime_destroy_engine_v2, ime_restore_word_v2, FfiConfig_v2,
+    };
 
     let config = FfiConfig_v2::default();
     let engine = unsafe { ime_create_engine_v2(&config) };

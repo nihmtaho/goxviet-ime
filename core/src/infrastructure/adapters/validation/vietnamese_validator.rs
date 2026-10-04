@@ -237,12 +237,16 @@ impl VietnameseSyllableValidator {
 
         let vowel_keys: [u16; 4] = {
             let mut arr = [0u16; 4];
-            for j in 0..vowel_count { arr[j] = keys[vowel_indices[j]]; }
+            for j in 0..vowel_count {
+                arr[j] = keys[vowel_indices[j]];
+            }
             arr
         };
         let vowel_tones: [u8; 4] = {
             let mut arr = [0u8; 4];
-            for j in 0..vowel_count { arr[j] = tones[vowel_indices[j]]; }
+            for j in 0..vowel_count {
+                arr[j] = tones[vowel_indices[j]];
+            }
             arr
         };
 

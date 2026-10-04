@@ -1214,7 +1214,10 @@ impl Engine {
                                     && crate::utils::key_to_char(last_c.key, false)
                                         .and_then(|lc| {
                                             crate::utils::key_to_char(key, false).map(|nc| {
-                                                matches!((lc, nc), ('c', 'h') | ('n', 'g') | ('n', 'h'))
+                                                matches!(
+                                                    (lc, nc),
+                                                    ('c', 'h') | ('n', 'g') | ('n', 'h')
+                                                )
                                             })
                                         })
                                         .unwrap_or(false)
@@ -1282,7 +1285,10 @@ impl Engine {
                                         && crate::utils::key_to_char(last_c.key, false)
                                             .and_then(|lc| {
                                                 crate::utils::key_to_char(key, false).map(|nc| {
-                                                    matches!((lc, nc), ('c', 'h') | ('n', 'g') | ('n', 'h'))
+                                                    matches!(
+                                                        (lc, nc),
+                                                        ('c', 'h') | ('n', 'g') | ('n', 'h')
+                                                    )
                                                 })
                                             })
                                             .unwrap_or(false)
@@ -1349,7 +1355,10 @@ impl Engine {
                                         && crate::utils::key_to_char(last_c.key, false)
                                             .and_then(|lc| {
                                                 crate::utils::key_to_char(key, false).map(|nc| {
-                                                    matches!((lc, nc), ('c', 'h') | ('n', 'g') | ('n', 'h'))
+                                                    matches!(
+                                                        (lc, nc),
+                                                        ('c', 'h') | ('n', 'g') | ('n', 'h')
+                                                    )
                                                 })
                                             })
                                             .unwrap_or(false)
@@ -2142,7 +2151,9 @@ impl Engine {
                 Some(last_pos)
             } else {
                 // Backward scan: only within 4 positions to prevent stroking 'd' across long English words
-                self.buf.iter().rposition(|c| c.key == keys::D && !c.stroke)
+                self.buf
+                    .iter()
+                    .rposition(|c| c.key == keys::D && !c.stroke)
                     .filter(|&pos| last_pos - pos <= 4)
             };
 
@@ -6871,7 +6882,10 @@ mod tests {
         assert!(!r1.key_consumed(), "first √ should not consume key");
 
         let r2 = e.on_key_with_char(crate::data::keys::V, false, false, false, Some('√'));
-        assert_eq!(r2.action, 1, "second √ should trigger shortcut (action=Send)");
+        assert_eq!(
+            r2.action, 1,
+            "second √ should trigger shortcut (action=Send)"
+        );
         assert_eq!(r2.backspace, 1, "should backspace 1");
         assert!(r2.key_consumed(), "trigger key should be consumed");
         let out: String = (0..r2.count as usize)
@@ -6937,7 +6951,10 @@ mod tests {
 
         // Type ">" (Shift+DOT) — shortcut should fire even though IME is disabled
         let r = e.on_key_ext(crate::data::keys::DOT, false, false, true);
-        assert_eq!(r.action, 1, "immediate shortcut should fire when IME disabled");
+        assert_eq!(
+            r.action, 1,
+            "immediate shortcut should fire when IME disabled"
+        );
         assert!(r.key_consumed());
     }
 
@@ -6948,7 +6965,11 @@ mod tests {
         let mut e = Engine::new();
         e.shortcuts_mut().add(Shortcut::immediate("->", "→"));
 
-        for key in [crate::data::keys::A, crate::data::keys::B, crate::data::keys::C] {
+        for key in [
+            crate::data::keys::A,
+            crate::data::keys::B,
+            crate::data::keys::C,
+        ] {
             e.on_key_ext(key, false, false, false);
         }
 
@@ -6967,7 +6988,7 @@ mod tests {
 
         let mut e = Engine::new();
         e.set_method(0); // Telex
-        // 'a' then 's' — Telex 's' applies sắc tone → 'á'. At SPACE should restore to "as"
+                         // 'a' then 's' — Telex 's' applies sắc tone → 'á'. At SPACE should restore to "as"
         e.on_key_ext(keys::A, false, false, false);
         e.on_key_ext(keys::S, false, false, false);
         let r = e.on_key_ext(keys::SPACE, false, false, false);

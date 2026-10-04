@@ -318,7 +318,11 @@ pub extern "C" fn ime_key_with_char_v2(
             None => return FfiStatusCode::ErrorInvalidKey,
         };
 
-        let ch = if char_code > 0 { char::from_u32(char_code) } else { None };
+        let ch = if char_code > 0 {
+            char::from_u32(char_code)
+        } else {
+            None
+        };
         let key_event = KeyEvent::with_caps(keycode, caps, shift, ctrl, false, false);
 
         let processor = container.processor_service();
@@ -773,11 +777,7 @@ pub extern "C" fn ime_restore_to_raw_v2(
 /// - `engine` must be a valid pointer from `ime_create_engine_v2`
 /// - `out_buf` must point to a writable array of at least `capacity` u32 values
 #[no_mangle]
-pub extern "C" fn ime_get_buffer_v2(
-    engine: *mut c_void,
-    out_buf: *mut u32,
-    capacity: i64,
-) -> i64 {
+pub extern "C" fn ime_get_buffer_v2(engine: *mut c_void, out_buf: *mut u32, capacity: i64) -> i64 {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if engine.is_null() || out_buf.is_null() || capacity <= 0 {
             return -1i64;
@@ -866,7 +866,10 @@ mod api_tests {
             // 'a' key
             let status = ime_process_key_ext_v2(engine, b'a' as i8, false, false, false, &mut out);
             assert_eq!(status, 0);
-            assert!(!out.key_consumed, "plain letter should not set key_consumed");
+            assert!(
+                !out.key_consumed,
+                "plain letter should not set key_consumed"
+            );
             ime_destroy_engine_v2(engine);
         }
     }

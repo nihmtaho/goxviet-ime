@@ -1572,9 +1572,21 @@ fn english_dict_adapter_high_confidence_for_known_words() {
     use goxviet_core::infrastructure::adapters::validation::english::EnglishDictAdapter;
 
     let adapter = EnglishDictAdapter::new();
-    assert_eq!(adapter.confidence("text"), 100, "Expected confidence 100 for 'text'");
-    assert_eq!(adapter.confidence("expect"), 100, "Expected confidence 100 for 'expect'");
-    assert_eq!(adapter.confidence("computer"), 100, "Expected confidence 100 for 'computer'");
+    assert_eq!(
+        adapter.confidence("text"),
+        100,
+        "Expected confidence 100 for 'text'"
+    );
+    assert_eq!(
+        adapter.confidence("expect"),
+        100,
+        "Expected confidence 100 for 'expect'"
+    );
+    assert_eq!(
+        adapter.confidence("computer"),
+        100,
+        "Expected confidence 100 for 'computer'"
+    );
 }
 
 /// EnglishDictAdapter must return confidence 0 for non-English inputs.

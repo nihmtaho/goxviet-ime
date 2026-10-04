@@ -23,7 +23,9 @@ fn free_tone_field_in_ffi_config_defaults_false() {
 
 #[test]
 fn free_tone_survives_config_roundtrip() {
-    use goxviet_core::presentation::ffi::conversions::{from_engine_config_v2, to_engine_config_v2};
+    use goxviet_core::presentation::ffi::conversions::{
+        from_engine_config_v2, to_engine_config_v2,
+    };
     use goxviet_core::presentation::ffi::types::FfiConfig_v2;
 
     let mut ffi = FfiConfig_v2::default();

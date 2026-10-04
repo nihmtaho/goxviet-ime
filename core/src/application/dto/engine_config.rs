@@ -439,7 +439,10 @@ mod tests {
     #[test]
     fn test_config_new_fields_default() {
         let config = EngineConfig::default();
-        assert!(!config.free_tone_enabled, "free_tone_enabled defaults false");
+        assert!(
+            !config.free_tone_enabled,
+            "free_tone_enabled defaults false"
+        );
         assert!(!config.skip_w_shortcut, "skip_w_shortcut defaults false");
     }
 }
