@@ -8,6 +8,7 @@
 - Shortcut trigger backspace count uses `chars().count()` instead of byte `len()` — multi-byte triggers (e.g. `dà`) now backspace the correct number of display characters, not UTF-8 bytes
 - Case-insensitive shortcut triggers with MatchCase default: triggers stored lowercase, lookup lowercases the buffer, `Shortcut::new/immediate/telex/vni` default to `CaseMode::MatchCase` (VN→VIỆT NAM, Vn→Việt Nam, vn→Việt Nam); `ime_add_shortcut_ext_v2` lowercases the trigger when building
 - Multiline shortcut replacement regression tests: `\n` in shortcut replacements survives word-boundary matching, MatchCase transforms, and trigger-key append; vectors in `core/tests/port_shortcut_multiline_test.rs`
+- Word-boundary shortcuts fire on punctuation and Enter, not only Space: refactored `try_word_boundary_shortcut` into `try_word_boundary_shortcut_with_char(trigger_char)`; SPACE appends the space in-engine, punctuation/Enter leave the break character to the platform; break characters continue to accumulate in `shortcut_prefix` for immediate-shortcut prefixes
 
 ### Deviations
 

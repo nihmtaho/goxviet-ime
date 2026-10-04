@@ -186,6 +186,7 @@ mod test_utils {
 
     use crate::data::keys;
     use crate::infrastructure::engine::{Action, Engine};
+    use crate::utils::key_to_char_ext;
 
     // ============================================================
     // KEY MAPPING
@@ -245,8 +246,9 @@ mod test_utils {
             '`' => keys::BACKQUOTE,
             '<' => keys::DELETE,
             ' ' => keys::SPACE,
-            '\x1b' => keys::ESC, // ESC character
-            _ => 255,            // Unknown/Other
+            '\x1b' => keys::ESC,  // ESC character
+            '\n' => keys::RETURN, // Enter key
+            _ => 255,             // Unknown/Other
         }
     }
 
@@ -335,6 +337,20 @@ mod test_utils {
                 for i in 0..r.count as usize {
                     unsafe {
                         if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            screen.push(ch);
+                        }
+                    }
+                }
+                // For break keys (punctuation/Enter), add the character unless the engine
+                // consumed it (e.g. an immediate shortcut match).  This mirrors the platform
+                // layer: word-boundary shortcuts do NOT consume the break character.
+                // Bracket shortcuts ([ -> ơ, ] -> ư) are handled by the engine and must not
+                // have their raw key appended here.
+                if !r.key_consumed() && key != keys::LBRACKET && key != keys::RBRACKET {
+                    if key == keys::RETURN || key == keys::ENTER {
+                        screen.push('\n');
+                    } else if let Some(ch) = key_to_char_ext(key, is_caps, false) {
+                        if !ch.is_alphanumeric() {
                             screen.push(ch);
                         }
                     }
