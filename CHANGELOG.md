@@ -9,6 +9,7 @@
 - Case-insensitive shortcut triggers with MatchCase default: triggers stored lowercase, lookup lowercases the buffer, `Shortcut::new/immediate/telex/vni` default to `CaseMode::MatchCase` (VN→VIỆT NAM, Vn→Việt Nam, vn→Việt Nam); `ime_add_shortcut_ext_v2` lowercases the trigger when building
 - Multiline shortcut replacement regression tests: `\n` in shortcut replacements survives word-boundary matching, MatchCase transforms, and trigger-key append; vectors in `core/tests/port_shortcut_multiline_test.rs`
 - Word-boundary shortcuts fire on punctuation and Enter, not only Space: refactored `try_word_boundary_shortcut` into `try_word_boundary_shortcut_with_char(trigger_char)`; SPACE appends the space in-engine, punctuation/Enter leave the break character to the platform; break characters continue to accumulate in `shortcut_prefix` for immediate-shortcut prefixes
+- Revert-exactness base: added `telex_double_raw`/`telex_double_raw_len`/`had_mark_revert`/`had_any_transform` capture before Telex double reverts (`ww→w`, mark/tone revert, stroke revert); ESC restore uses the captured base so `off\x1b`/`bass\x1b`/`aww\x1b` restore exactly; double-ss/ff boundary logic keeps displayed English buffers (`hiss`→`his`, `buss`→`bus`, `loss`→`los`) while restoring non-words (`mass`→`mass`); ported reference `data/telex_doubles.rs` whitelist. Shorter words like `off` continue to restore to raw to match existing US1-US5 expectations.
 
 ### Deviations
 

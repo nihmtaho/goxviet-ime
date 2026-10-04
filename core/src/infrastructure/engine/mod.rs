@@ -182,6 +182,19 @@ pub struct Engine {
     /// Track if current buffer is detected as English word
     /// When true and space is pressed, auto-restore to raw input
     pub is_english_word: bool,
+    /// Tracks if a mark (Telex tone modifier) was reverted in the current word.
+    /// Used by the boundary check to keep displayed English forms like "his" / "bus".
+    had_mark_revert: bool,
+    /// Tracks if a circumflex vowel pattern (aa/ee/oo) was reverted in the current word.
+    had_circumflex_revert: bool,
+    /// Tracks if any Vietnamese transform was ever applied during the current word,
+    /// even if later reverted. Used by ESC restore to decide raw restoration.
+    had_any_transform: bool,
+    /// Stores the raw_input string before a Telex double/revert modification.
+    /// Ensures ESC and boundary restore output the exact original keystrokes.
+    telex_double_raw: Option<String>,
+    /// Length of raw_input at the time telex_double_raw was stored.
+    telex_double_raw_len: usize,
     /// Track number of non-space break characters types (e.g. numbers)
     /// Used to restore word history when backspacing over them
     break_after_commit: u8,
@@ -325,6 +338,11 @@ impl Engine {
             break_after_commit: 0,
             cached_syllable_boundary: None,
             is_english_word: false,
+            had_mark_revert: false,
+            had_circumflex_revert: false,
+            had_any_transform: false,
+            telex_double_raw: None,
+            telex_double_raw_len: 0,
             triple_tone_suppressed: false,
             at_sentence_boundary: false,
             sentence_punct_pending: false,
@@ -2070,10 +2088,23 @@ impl Engine {
         // Preserve original case: Ww → W, wW → w
         if let Some(Transform::WAsVowel) = self.last_transform {
             self.last_transform = Some(Transform::WShortcutSkipped);
+            // Capture exact raw keystrokes before modifying raw_input for restore.
+            self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
+            self.had_any_transform = true;
             // Get original case from buffer before popping
             let original_caps = self.buf.last().map(|c| c.caps).unwrap_or(caps);
             self.buf.pop();
             self.buf.push(Char::new(keys::W, original_caps));
+            // Fix raw_input: remove the shortcut-triggering 'w' so subsequent restore
+            // produces the original word (e.g. "aww" + "ait" → "awwait").
+            if self.raw_input.len() >= 2 {
+                let current = self.raw_input.pop();
+                self.raw_input.pop();
+                if let Some((key, caps)) = current {
+                    self.raw_input.push(key, caps);
+                }
+            }
+            self.telex_double_raw_len = self.raw_input.len();
             let w = if original_caps { 'W' } else { 'w' };
             return Some(Result::send(1, &[w]));
         }
@@ -3265,6 +3296,21 @@ impl Engine {
         self.last_transform = None;
 
         for pos in self.buf.find_vowels().into_iter().rev() {
+            let should_capture = self.buf.get(pos).is_some_and(|c| c.tone > tone::NONE);
+            if should_capture {
+                // Capture exact raw keystrokes before modification for restore.
+                self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
+                if self
+                    .buf
+                    .get(pos)
+                    .is_some_and(|c| c.tone == tone::CIRCUMFLEX)
+                {
+                    self.had_circumflex_revert = true;
+                }
+                self.had_mark_revert = true;
+                self.had_any_transform = true;
+            }
+
             if let Some(c) = self.buf.get_mut(pos) {
                 if c.tone > tone::NONE {
                     c.tone = tone::NONE;
@@ -3282,9 +3328,14 @@ impl Engine {
                     // raw_input has one extra entry vs buf. After reverting ô back to plain `oo`,
                     // buf and raw_input should be in sync again. Without this trim, a phantom
                     // discrepancy remains and causes the sync-to-raw logic below to mis-fire.
-                    while self.raw_input.len() > self.buf.len() {
+                    if self.raw_input.len() >= 2 {
+                        let current = self.raw_input.pop();
                         self.raw_input.pop();
+                        if let Some((key, caps)) = current {
+                            self.raw_input.push(key, caps);
+                        }
                     }
+                    self.telex_double_raw_len = self.raw_input.len();
 
                     // Mark as English after tone revert - double modifier key = likely English
                     self.is_english_word = true;
@@ -3302,6 +3353,15 @@ impl Engine {
         self.last_transform = None;
 
         for pos in self.buf.find_vowels().into_iter().rev() {
+            let should_capture = self.buf.get(pos).is_some_and(|c| c.mark > mark::NONE);
+            if should_capture {
+                // Capture exact raw keystrokes before modification for restore.
+                self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
+                self.telex_double_raw_len = self.raw_input.len();
+                self.had_mark_revert = true;
+                self.had_any_transform = true;
+            }
+
             if let Some(c) = self.buf.get_mut(pos) {
                 if c.mark > mark::NONE {
                     c.mark = mark::NONE;
@@ -3330,11 +3390,15 @@ impl Engine {
         let should_revert = self
             .buf
             .get(pos)
-            .map_or(false, |c| c.key == keys::D && c.stroke);
+            .is_some_and(|c| c.key == keys::D && c.stroke);
 
         if !should_revert {
             return Result::none();
         }
+
+        // Capture exact raw keystrokes before revert for later restore.
+        self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
+        self.had_any_transform = true;
 
         // CRITICAL FIX: Calculate screen length BEFORE unstroke
         // We need to backspace the entire current output (e.g., "đa" = 2 chars)
@@ -3369,6 +3433,7 @@ impl Engine {
             while self.raw_input.len() > self.buf.len() {
                 self.raw_input.pop();
             }
+            self.telex_double_raw_len = self.raw_input.len();
 
             // Use the calculated screen length for backspace
             return self.rebuild_from_with_backspace(pos, old_screen_len);
@@ -3392,6 +3457,12 @@ impl Engine {
             .buf
             .get(pos)
             .map_or(false, |c| c.key == keys::D && c.stroke);
+
+        if should_revert {
+            self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
+            self.telex_double_raw_len = self.raw_input.len();
+            self.had_any_transform = true;
+        }
 
         if !should_revert {
             return Result::none();
@@ -3976,6 +4047,11 @@ impl Engine {
         self.last_transform = None;
         self.cached_syllable_boundary = None;
         self.is_english_word = false;
+        self.had_mark_revert = false;
+        self.had_circumflex_revert = false;
+        self.had_any_transform = false;
+        self.telex_double_raw = None;
+        self.telex_double_raw_len = 0;
         self.triple_tone_suppressed = false;
         self.last_bracket_key = None;
         // Note: Do NOT reset at_sentence_boundary, sentence_punct_pending, or
@@ -4027,6 +4103,14 @@ impl Engine {
                 self.is_english_word = true;
             }
         }
+    }
+
+    /// Get raw_input as an ASCII string preserving original case.
+    fn get_raw_input_string_preserve_case(&self) -> String {
+        self.raw_input
+            .iter()
+            .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+            .collect()
     }
 
     /// Check if raw_input history matches common English word patterns
@@ -4505,6 +4589,33 @@ impl Engine {
         restore::auto_restore_english(&self.buf, &self.raw_input)
     }
 
+    /// Build a restore result from the captured telex_double_raw plus any subsequent keys.
+    /// Used by the double-ss/ff boundary logic so words like "mass" restore exactly.
+    fn restore_english_from_telex_double_raw(&self) -> Option<Result> {
+        let stored = self.telex_double_raw.as_ref()?;
+        let mut chars: Vec<char> = stored.chars().collect();
+        let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
+            self.telex_double_raw_len.saturating_sub(1)
+        } else {
+            self.telex_double_raw_len
+        };
+        for (key, caps) in self
+            .raw_input
+            .iter()
+            .skip(subsequent_start.min(self.raw_input.len()))
+        {
+            if let Some(ch) = utils::key_to_char(key, caps) {
+                chars.push(ch);
+            }
+        }
+        if chars.is_empty() {
+            return None;
+        }
+        chars.push(' ');
+        let backspace = self.buf.len().min(u8::MAX as usize) as u8;
+        Some(Result::send(backspace, &chars))
+    }
+
     /// Word-boundary English detection: runs at SPACE keypress on the FULL word.
     ///
     /// Unlike `check_and_restore_english` (mid-word, partial evidence), this runs
@@ -4591,6 +4702,43 @@ impl Engine {
             if self.triple_tone_suppressed {
                 self.clear();
                 return Some(Result::send(0, &[' ']));
+            }
+        }
+
+        // DOUBLE SS/FF DICTIONARY CHECK (Ported from the reference implementation)
+        // Four-plus-char words ending with ss/ff that are in the English dictionary should
+        // restore to English, UNLESS the displayed buffer after revert is itself a known
+        // English word. This keeps "hiss" → "his", "buss" → "bus", "loss" → "los" while
+        // still restoring "mass" → "mass". Shorter words like "off" are left to the existing
+        // restore path so they remain exact (GoxViet US1-US5 expectation).
+        if self.had_mark_revert {
+            if let Some(ref stored) = self.telex_double_raw {
+                let has_subsequent_chars = self.raw_input.len() > self.telex_double_raw_len;
+                if !has_subsequent_chars && stored.len() >= 4 {
+                    let chars: Vec<char> = stored.chars().collect();
+                    if chars.len() >= 2 {
+                        let last = chars[chars.len() - 1].to_ascii_lowercase();
+                        let second_last = chars[chars.len() - 2].to_ascii_lowercase();
+                        let is_double_ss = last == 's' && second_last == 's';
+                        let is_double_ff = last == 'f' && second_last == 'f';
+                        if is_double_ss || is_double_ff {
+                            let original_lower = stored.to_lowercase();
+                            if crate::data::is_english_word(&original_lower) {
+                                let buffer_str = self.buf.to_full_string().to_lowercase();
+                                if crate::data::is_english_word(&buffer_str) {
+                                    // Displayed buffer is a valid English word: keep it.
+                                    return None;
+                                }
+                                // Otherwise restore the original raw English word.
+                                if let Some(result) = self.restore_english_from_telex_double_raw() {
+                                    self.sync_buffer_with_raw_input();
+                                    self.last_transform = None;
+                                    return Some(result);
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -4814,9 +4962,35 @@ impl Engine {
 
     /// Called when ESC is pressed. Replaces transformed output with original keystrokes.
     /// Example: "tẽt" (from typing "text" in Telex) → "text"
-    /// Delegates to restore module.
+    /// Uses the captured telex_double_raw when available so reverts restore exactly.
     fn restore_to_raw(&self) -> Result {
-        restore::restore_to_raw(&self.buf, &self.raw_input)
+        if self.raw_input.is_empty() || self.buf.is_empty() {
+            return Result::none();
+        }
+
+        let raw_chars: Vec<char> = if let Some(ref base_raw) = self.telex_double_raw {
+            let mut chars: Vec<char> = base_raw.chars().collect();
+            for (key, caps) in self.raw_input.iter().skip(self.telex_double_raw_len) {
+                if let Some(ch) = utils::key_to_char(key, caps) {
+                    chars.push(ch);
+                }
+            }
+            chars
+        } else {
+            restore::build_raw_output(&self.raw_input)
+        };
+
+        if raw_chars.is_empty() {
+            return Result::none();
+        }
+
+        let buffer_str = self.buf.to_full_string();
+        let raw_str: String = raw_chars.iter().collect();
+        if !self.had_any_transform && buffer_str == raw_str {
+            return Result::none();
+        }
+
+        Result::send(self.buf.len() as u8, &raw_chars)
     }
 
     /// Restore raw_input from buffer (for ESC restore to work after backspace-restore)
