@@ -6,7 +6,11 @@ use crate::domain::value_objects::char_sequence::CharSequence;
 use std::fmt;
 
 /// Maximum buffer size (characters)
-const MAX_BUFFER_SIZE: usize = 255;
+///
+/// Matches the reference engine's `Buffer::MAX` (`MAX = 256` in
+///). The buffer is considered
+/// full once it reaches this many characters.
+const MAX_BUFFER_SIZE: usize = 256;
 
 /// Input buffer entity
 ///
