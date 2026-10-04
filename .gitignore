@@ -236,3 +236,4 @@ gha-creds-*.json
 .ruff_cache
 .uvasx/
 .worktrees/
+.serena/
