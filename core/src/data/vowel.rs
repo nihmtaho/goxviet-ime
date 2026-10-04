@@ -419,9 +419,10 @@ impl Phonology {
     /// Uses HORN_PATTERNS array to match Vietnamese vowel pair patterns.
     /// Pattern matching is order-dependent (first match wins).
     ///
-    /// CRITICAL FIX (Bug #1): Removed implicit "u+o -> Both" compound matching.
-    /// This was causing "khuow" → "khươ" instead of "khuơ".
-    /// The compound rule should only apply explicitly, not during general horn application.
+    /// CRITICAL FIX (Bug #1): "u+o" compound matching is restricted to when a
+    /// coda follows the pair. Unconditional "u+o → Both" caused "khuow" → "khươ"
+    /// instead of "khuơ". With a coda present the ươ compound is phonologically
+    /// confirmed, so both u and o get horn ("duocw" → "dươc").
     ///
     /// Special "ua" handling (inferred from buffer context):
     /// - C+ua (mua, chua): horn on u → "mưa"
@@ -434,9 +435,9 @@ impl Phonology {
             return result;
         }
 
-        // SIMPLIFIED: Don't apply compound patterns implicitly
-        // When applying horn in general, just apply to the last matching vowel
-        // This prevents "khuow" from becoming "khươ"
+        // SIMPLIFIED: Apply compound patterns only when phonologically confirmed
+        // (see "uu", "ua", "uo" special cases above). Otherwise apply to the last
+        // matching vowel. This prevents "khuow" from becoming "khươ".
 
         // Special case ONLY: "ua" - check preceding consonant (Q excluded)
         if len >= 2 {
@@ -471,6 +472,28 @@ impl Phonology {
                     let chosen_pos = if has_non_q_consonant { pos1 } else { pos2 };
                     result.push(chosen_pos);
                     return result;
+                }
+
+                // Special case: "uo" compound → both u and o get horn (ươ)
+                // when a coda follows the pair. This mirrors reference apply_tone's
+                // upfront compound logic:
+                //   "duocw" → "dươc", "nguoiw" → "ngươi"  (coda/vowel after "uo")
+                //   "khuow" → "khuơ"                        (no coda → only 'o')
+                //   "quocw" → "quơc"                        ('q' initial → 'u' stays plain)
+                // The no-coda and q-initial cases fall through to the default
+                // single-target search below, preserving the Bug #1 fix.
+                if k1 == keys::U && k2 == keys::O {
+                    let has_final = pos2 + 1 < buffer_keys.len();
+                    let preceded_by_q = pos1 > 0
+                        && buffer_keys
+                            .get(pos1 - 1)
+                            .map(|&k| k == keys::Q)
+                            .unwrap_or(false);
+                    if has_final && !preceded_by_q {
+                        result.push(pos1);
+                        result.push(pos2);
+                        return result;
+                    }
                 }
             }
         }
