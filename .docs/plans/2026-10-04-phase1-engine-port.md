@@ -10,6 +10,28 @@
 
 **Spec:** `.docs/specs/2026-10-04-the-next-goxviet-engine-design.md` (§4 Phase 1, §4.2 conflict rule, §8 testing). Port checklist: (restored in Task 1).
 
+## Execution Status (SDD, paused 2026-10-04 after Task 8)
+
+Execution method: **subagent-driven** (fresh implementer per task + task review + fix loops). Workspace/ledger: `.superpowers/sdd/2026-10-04-phase1-engine-port/` (gitignored — resume instructions in `NEXT-SESSION.md` there).
+
+| # | Task | Status | Commits |
+|---|---|---|---|
+| 1 | Housekeeping — 3.0.0, checklist doc, `.rules` | ✅ reviewed | `98d72db` |
+| 1.5 | *(controller-added)* baseline triage → lib green | ✅ reviewed (1 fix round) | `47f2945 f5efbd2 b760a5b 5fe038a 2a9dd00` |
+| 2 | Centralize u8 send-cap | ✅ reviewed | `6094da7` |
+| 3 | Shortcut backspace by `chars().count()` | ✅ reviewed | `790f535` |
+| 4 | Case-insensitive triggers + MatchCase + ext-FFI | ✅ reviewed | `c8d1a82` |
+| 5 | Port multi-line regression tests | ✅ reviewed (1 fix round) | `cfdf78f 501e433` |
+| 6 | Word-boundary shortcuts on punctuation/Enter | ✅ reviewed (1 fix round) | `879a307 0e60d84` |
+| 7 | Revert-exactness base (telex_double_raw/ESC/English-keep) | ✅ reviewed (2 fix rounds) | `b029714 2876bfc 3d0638d 07f9631` |
+| 8 | Shift bit in `RawInputBuffer` | ✅ reviewed | `0f4c71c` |
+| — | style baseline (whole-crate rustfmt, controller) | ✅ | `dbba1e2` |
+| 9–19 | *pending* | ⬜ | — |
+
+**Gate amendment (controller ruling, applies to every task):** `cargo test` was never green at plan-base — 61 integration + 13 doc-test failures pre-date this branch (repo has a tracked-failures convention: `core/tests/failures/*.txt`). The "0 failures" gate is replaced by: **no NEW failures vs `.superpowers/sdd/2026-10-04-phase1-engine-port/baseline-failures.txt` (74)** — checked per task via `cargo test --no-fail-fast 2>&1 | grep FAILED | sort` diff; `cargo test --lib` must stay 0. Port tasks should shrink the baseline for their cluster; expectation flips require reference file:line authority.
+
+**Deferred to Phase 2 (do not fix in Phase 1):** lookup `to_lowercase()` alloc (parity); `backspace_count as u8` pre-cast (engine/mod.rs:1939); `vietnamese_mark_adapter.rs:129,170` byte-len; boundary-path Vec/String allocs (parity-commented in engine); `ShortcutTable::add()` dedup readability; keep_english block at engine/mod.rs:4741-4756 unconditional (pre-existing, 3a84a62).
+
 ## Global Constraints
 
 - Crate `goxviet-core` version → `3.0.0` (Task 1); no other Cargo dependency additions except `phf` reuse — no new crates.
