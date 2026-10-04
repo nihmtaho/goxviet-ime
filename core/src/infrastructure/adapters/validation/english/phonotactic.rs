@@ -51,7 +51,7 @@ pub struct PhonotacticEngine;
 
 impl PhonotacticEngine {
     /// Analyze sequence for English phonotactic patterns (8 layers)
-    pub fn analyze(keys: &[(u16, bool)]) -> PhonotacticResult {
+    pub fn analyze(keys: &[(u16, bool, bool)]) -> PhonotacticResult {
         let mut result = PhonotacticResult {
             english_confidence: 0,
             layer_scores: [0u8; 8],
@@ -135,7 +135,7 @@ impl PhonotacticEngine {
     /// L1: Check for invalid initials (F, J, W, Z at word start, SH- prefix)
     /// Vietnamese doesn't start with F, J, W, Z in native words
     /// Vietnamese also doesn't have SH- consonant cluster
-    fn check_invalid_initials(keys: &[(u16, bool)]) -> u8 {
+    fn check_invalid_initials(keys: &[(u16, bool, bool)]) -> u8 {
         if keys.is_empty() {
             return 0;
         }
@@ -157,7 +157,7 @@ impl PhonotacticEngine {
 
     /// L2: Check for consonant clusters (bl, br, cl, cr, dr, fl, etc.)
     /// Vietnamese allows very limited clusters
-    fn check_onset_clusters(keys: &[(u16, bool)]) -> u8 {
+    fn check_onset_clusters(keys: &[(u16, bool, bool)]) -> u8 {
         // Valid English onset clusters
         const CLUSTERS: &[&[u16; 2]] = &[
             &[keys::B, keys::L], // bl
@@ -210,7 +210,7 @@ impl PhonotacticEngine {
 
     /// L3: Check for double consonants (ll, ss, ff, rr, tt, pp, cc, mm, nn, gg, bb, etc.)
     /// Vietnamese doesn't have doubled consonants in same syllable (except dd→đ which is handled by Telex)
-    fn check_double_consonants(keys: &[(u16, bool)]) -> u8 {
+    fn check_double_consonants(keys: &[(u16, bool, bool)]) -> u8 {
         // All consonants that can double in English but NOT in Vietnamese
         // Excludes: D (dd→đ in Telex), A/E/O (aa→â, ee→ê, oo→ô in Telex)
         const DOUBLE_CONSONANTS: &[u16] = &[
@@ -244,7 +244,7 @@ impl PhonotacticEngine {
     }
 
     /// L4: Check for English suffixes
-    fn check_suffixes(keys: &[(u16, bool)]) -> u8 {
+    fn check_suffixes(keys: &[(u16, bool, bool)]) -> u8 {
         // Suffix patterns (last 3-4-5 keys)
         const SUFFIXES_3: &[&[u16; 3]] = &[
             &[keys::I, keys::N, keys::G], // -ing
@@ -458,7 +458,7 @@ impl PhonotacticEngine {
 
     /// L5: Check for coda clusters (st, nd, nt, mp, ng, etc.)
     /// These occur at word end in English
-    fn check_coda_clusters(keys: &[(u16, bool)]) -> u8 {
+    fn check_coda_clusters(keys: &[(u16, bool, bool)]) -> u8 {
         const CODA_PAIRS: &[&[u16; 2]] = &[
             &[keys::S, keys::T], // st
             &[keys::N, keys::D], // nd
@@ -519,7 +519,7 @@ impl PhonotacticEngine {
     }
 
     /// L6: Check for English prefixes (un-, re-, pre-, dis-, imp-, rest-, etc.)
-    fn check_prefixes(keys: &[(u16, bool)]) -> u8 {
+    fn check_prefixes(keys: &[(u16, bool, bool)]) -> u8 {
         const PREFIXES_2: &[&[u16; 2]] = &[
             &[keys::A, keys::D], // ad- (add, address, admin, adjust, advent, adopt, ...)
         ];
@@ -644,7 +644,7 @@ impl PhonotacticEngine {
     }
 
     /// L7: Check for English vowel patterns (ea, ou, V+r rhotic, double vowels, etc.)
-    fn check_vowel_patterns(keys: &[(u16, bool)]) -> u8 {
+    fn check_vowel_patterns(keys: &[(u16, bool, bool)]) -> u8 {
         const VOWEL_PATTERNS: &[&[u16; 2]] = &[
             &[keys::E, keys::A], // ea
                                  // OU removed: O,U adjacent fires for Vietnamese ươu family (rượu/phượu/mưỡu/tườu/khướu)
@@ -679,7 +679,7 @@ impl PhonotacticEngine {
     }
 
     /// L8: Check for impossible bigrams in Vietnamese
-    fn check_impossible_bigrams(keys: &[(u16, bool)]) -> u8 {
+    fn check_impossible_bigrams(keys: &[(u16, bool, bool)]) -> u8 {
         // These bigrams don't exist in Vietnamese
         const IMPOSSIBLE: &[&[u16; 2]] = &[
             &[keys::Q, keys::B], // qb
@@ -789,7 +789,11 @@ mod tests {
 
     #[test]
     fn test_layer1_invalid_initials() {
-        let keys = vec![(keys::F, false), (keys::O, false), (keys::R, false)];
+        let keys = vec![
+            (keys::F, false, false),
+            (keys::O, false, false),
+            (keys::R, false, false),
+        ];
         let result = PhonotacticEngine::analyze(&keys);
         assert!(
             result.layer_scores[0] > 0,
@@ -799,7 +803,11 @@ mod tests {
 
     #[test]
     fn test_layer2_onset_clusters() {
-        let keys = vec![(keys::B, false), (keys::L, false), (keys::U, false)];
+        let keys = vec![
+            (keys::B, false, false),
+            (keys::L, false, false),
+            (keys::U, false, false),
+        ];
         let result = PhonotacticEngine::analyze(&keys);
         assert!(result.layer_scores[1] > 0, "Should detect BL cluster");
     }

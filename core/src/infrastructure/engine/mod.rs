@@ -288,12 +288,12 @@ fn try_correct_double_tone(word: &str) -> Option<String> {
                 &word[idx + double_pat.len()..]
             );
             // Validate: corrected word must have high English phonotactic confidence.
-            let corrected_keys: Vec<(u16, bool)> = corrected
+            let corrected_keys: Vec<(u16, bool, bool)> = corrected
                 .chars()
                 .filter_map(|c| {
                     let k = crate::utils::char_to_key(c);
                     if k != 255 {
-                        Some((k, c.is_uppercase()))
+                        Some((k, c.is_uppercase(), false))
                     } else {
                         None
                     }
@@ -544,7 +544,9 @@ impl Engine {
     /// * `caps` - true if Caps Lock is active (for uppercase letters)
     /// * `ctrl` - true if Cmd/Ctrl/Alt is pressed (bypasses IME)
     pub fn on_key(&mut self, key: u16, caps: bool, ctrl: bool) -> Result {
-        self.on_key_ext(key, caps, ctrl, false)
+        // reference compatibility: non-ext `on_key` only receives caps, so treat caps as
+        // shift for restore purposes (caps || shift both yield uppercase letters).
+        self.on_key_ext(key, caps, ctrl, caps)
     }
 
     /// Handle key event with extended parameters
@@ -804,7 +806,7 @@ impl Engine {
                         for ch in self
                             .raw_input
                             .iter()
-                            .filter_map(|(k, c)| crate::utils::key_to_char(k, c))
+                            .filter_map(|(k, c, s)| crate::utils::key_to_char_ext(k, c, s))
                         {
                             // key_to_char returns ASCII chars only for raw key codes
                             token.push_byte(ch as u8);
@@ -976,10 +978,10 @@ impl Engine {
             // Example: "cons" + "o" should keep 's' in raw_input, not treat it as tone modifier
 
             // Build temporary key list to check
-            let mut temp_keys: Vec<u16> = self.raw_input.iter().map(|(k, _)| k).collect();
+            let mut temp_keys: Vec<u16> = self.raw_input.iter().map(|(k, _, _)| k).collect();
             temp_keys.push(key);
 
-            let temp_keys_caps: Vec<(u16, bool)> = temp_keys.iter().map(|&k| (k, false)).collect();
+            let temp_keys_caps: Vec<(u16, bool, bool)> = temp_keys.iter().map(|&k| (k, false, false)).collect();
             let is_dict_word = crate::infrastructure::external::english::phonotactic::PhonotacticEngine::analyze(&temp_keys_caps)
                 .english_confidence >= 80;
 
@@ -1078,7 +1080,7 @@ impl Engine {
         // (double-key pattern like ff, ss, rr where the second key reverts and adds to buffer).
         // The revert handling below will add revert keys to raw_input explicitly.
         if (keys::is_letter(key) || keys::is_number(key)) && !should_skip {
-            self.raw_input.push(key, caps);
+            self.raw_input.push(key, caps, shift);
         }
 
         // Clear stale shortcut prefix when a new word starts
@@ -1172,7 +1174,7 @@ impl Engine {
             // W is never a Vietnamese initial consonant (only used as Telex modifier)
             // Exception: when foreign_consonants_enabled, z/j/f/w are valid Vietnamese initials
             if self.raw_input.len() == 1 && !self.foreign_consonants_enabled {
-                let first_key = self.raw_input.iter().next().map(|(k, _)| k).unwrap_or(0);
+                let first_key = self.raw_input.iter().next().map(|(k, _, _)| k).unwrap_or(0);
                 if matches!(first_key, keys::F | keys::J | keys::W | keys::Z) {
                     self.is_english_word = true;
                     return self.handle_normal_letter(key, caps, shift);
@@ -1456,7 +1458,7 @@ impl Engine {
                     // We should NOT add them again in the double-key flow.
                     // For non-letter keys, add them here.
                     if !keys::is_letter(key) && !keys::is_number(key) {
-                        self.raw_input.push(key, caps);
+                        self.raw_input.push(key, caps, shift);
                     }
 
                     // Save state BEFORE revert (revert_tone sets is_english_word = true)
@@ -1471,7 +1473,7 @@ impl Engine {
                         let output: Vec<char> = self
                             .raw_input
                             .iter()
-                            .filter_map(|(k, c)| utils::key_to_char(k, c))
+                            .filter_map(|(k, c, s)| utils::key_to_char_ext(k, c, s))
                             .collect();
                         let bs = display_len_before.min(u8::MAX as usize) as u8;
                         return Result::send(bs, &output);
@@ -1490,7 +1492,7 @@ impl Engine {
                     if keys::is_letter(key) || keys::is_number(key) {
                         // Already added at line 625, don't add again
                     } else {
-                        self.raw_input.push(key, caps);
+                        self.raw_input.push(key, caps, shift);
                     }
 
                     // Save state BEFORE revert (revert_mark sets is_english_word = true)
@@ -1505,7 +1507,7 @@ impl Engine {
                         let output: Vec<char> = self
                             .raw_input
                             .iter()
-                            .filter_map(|(k, c)| utils::key_to_char(k, c))
+                            .filter_map(|(k, c, s)| utils::key_to_char_ext(k, c, s))
                             .collect();
                         let bs = display_len_before.min(u8::MAX as usize) as u8;
                         return Result::send(bs, &output);
@@ -1530,7 +1532,7 @@ impl Engine {
             && !self.raw_input.is_empty()
             && !self.has_vietnamese_transforms()
         {
-            let first_key = self.raw_input.iter().next().map(|(k, _)| k).unwrap_or(0);
+            let first_key = self.raw_input.iter().next().map(|(k, _, _)| k).unwrap_or(0);
             if matches!(first_key, keys::F | keys::J | keys::W | keys::Z) {
                 return self.handle_normal_letter(key, caps, shift);
             }
@@ -1711,7 +1713,7 @@ impl Engine {
                             if self.method == 0 {
                                 use crate::data::keys as k;
                                 let raw_1c: Vec<u16> =
-                                    self.raw_input.iter().map(|(rk, _)| rk).collect();
+                                    self.raw_input.iter().map(|(rk, _, _)| rk).collect();
                                 const MIC_MODS: &[u16] = &[k::R, k::F, k::X, k::W];
                                 let is_1c = (raw_1c.len() >= 4
                                     && raw_1c[0] == k::M
@@ -1837,7 +1839,7 @@ impl Engine {
                 // no intermediate "mỉc"/"mìc"/"mĩc" is ever produced.
                 let is_1c_english = if self.method == 0 {
                     use crate::data::keys as k;
-                    let raw_1c: Vec<u16> = self.raw_input.iter().map(|(rk, _)| rk).collect();
+                    let raw_1c: Vec<u16> = self.raw_input.iter().map(|(rk, _, _)| rk).collect();
                     const MIC_MODS: &[u16] = &[k::R, k::F, k::X, k::W];
                     (raw_1c.len() >= 4
                         && raw_1c[0] == k::M
@@ -2101,8 +2103,8 @@ impl Engine {
             if self.raw_input.len() >= 2 {
                 let current = self.raw_input.pop();
                 self.raw_input.pop();
-                if let Some((key, caps)) = current {
-                    self.raw_input.push(key, caps);
+                if let Some((key, caps, saved_shift)) = current {
+                    self.raw_input.push(key, caps, saved_shift);
                 }
             }
             self.telex_double_raw_len = self.raw_input.len();
@@ -2949,7 +2951,7 @@ impl Engine {
         /*
         if self.is_english_word {
             let mut temp_raw = self.raw_input.clone();
-            temp_raw.push(key, caps);
+            temp_raw.push(key, caps, shift);
 
             let raw_vec = temp_raw.as_slice();
             let is_dict = crate::infrastructure::external::english::dictionary::Dictionary::is_common_english_word(
@@ -3339,8 +3341,8 @@ impl Engine {
                     if self.raw_input.len() >= 2 {
                         let current = self.raw_input.pop();
                         self.raw_input.pop();
-                        if let Some((key, caps)) = current {
-                            self.raw_input.push(key, caps);
+                        if let Some((key, caps, saved_shift)) = current {
+                            self.raw_input.push(key, caps, saved_shift);
                         }
                     }
                     self.telex_double_raw_len = self.raw_input.len();
@@ -3494,7 +3496,7 @@ impl Engine {
         let raw_chars: Vec<char> = self
             .raw_input
             .iter()
-            .filter_map(|(k, c)| utils::key_to_char(k, c))
+            .filter_map(|(k, c, s)| utils::key_to_char_ext(k, c, s))
             .collect();
 
         if raw_chars.is_empty() {
@@ -3688,7 +3690,7 @@ impl Engine {
                 let raw_chars: Vec<char> = self
                     .raw_input
                     .iter()
-                    .filter_map(|(k, c)| crate::utils::key_to_char(k, c))
+                    .filter_map(|(k, c, s)| crate::utils::key_to_char_ext(k, c, s))
                     .collect();
                 self.sync_buffer_with_raw_input();
                 self.last_transform = None;
@@ -4100,7 +4102,9 @@ impl Engine {
                 ch.mark = parsed.mark;
                 ch.stroke = parsed.stroke;
                 self.buf.push(ch);
-                self.raw_input.push(parsed.key, parsed.caps);
+                // restore_word receives only key + caps; no shift info is preserved,
+                // so default shift to false.
+                self.raw_input.push(parsed.key, parsed.caps, false);
             }
         }
 
@@ -4117,7 +4121,7 @@ impl Engine {
     fn get_raw_input_string_preserve_case(&self) -> String {
         self.raw_input
             .iter()
-            .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+            .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
             .collect()
     }
 
@@ -4125,7 +4129,7 @@ impl Engine {
     fn get_raw_input_string(&self) -> String {
         self.raw_input
             .iter()
-            .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+            .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
             .collect::<String>()
             .to_lowercase()
     }
@@ -4193,9 +4197,9 @@ impl Engine {
         if self.raw_input.len() < 2 {
             return false;
         }
-        let raw: Vec<(u16, bool)> = self.raw_input.as_slice();
-        let (last_key, _) = raw[raw.len() - 1];
-        let (second_last_key, _) = raw[raw.len() - 2];
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+        let (last_key, _, _) = raw[raw.len() - 1];
+        let (second_last_key, _, _) = raw[raw.len() - 2];
         if last_key != second_last_key {
             return false;
         }
@@ -4293,10 +4297,10 @@ impl Engine {
         // (unless it was already found in the English Dictionary above)
         // Use buffer keys (with transforms applied) PLUS the current key being typed
         // The buffer has "biê" and we're about to add "n", so validate "biên"
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         let mut buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
         // Add the current key that's about to be typed (raw_input already includes it)
-        if let Some(&(last_key, _)) = raw_keys.last() {
+        if let Some(&(last_key, _, _)) = raw_keys.last() {
             buf_keys.push(last_key);
         }
         let viet_val = VietnameseSyllableValidator::validate(&buf_keys);
@@ -4332,7 +4336,7 @@ impl Engine {
     /// 2. Telex 'w' guard: never treat as English (it's a Vietnamese modifier).
     /// 3. Phonotactic analysis on filtered raw key sequence → english_confidence >= 80.
     fn is_english_by_phonotactic(&self) -> bool {
-        let keys: Vec<u16> = self.raw_input.iter().map(|(k, _)| k).collect();
+        let keys: Vec<u16> = self.raw_input.iter().map(|(k, _, _)| k).collect();
 
         // Priority 1: Vietnamese syllable check — if the current buffer renders to a valid
         // Vietnamese syllable (dictionary lookup), keep it as Vietnamese.
@@ -4399,7 +4403,7 @@ impl Engine {
         // a critical English detection signal.
         // The filtering of tone modifiers is better applied at the word boundary check
         // to avoid false positives, not in this early detection path.
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         let phonotactic = PhonotacticEngine::analyze(&raw_keys);
         phonotactic.english_confidence >= 80
     }
@@ -4411,7 +4415,7 @@ impl Engine {
             return false;
         }
 
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
 
         // 1. Explicit Early Pattern Check (Layer 1 - Unambiguous)
         // Check for 'ex' (export, express) - very strong signal
@@ -4463,7 +4467,7 @@ impl Engine {
         let output: Vec<char> = self
             .raw_input
             .iter()
-            .filter_map(|(k, c)| crate::utils::key_to_char(k, c))
+            .filter_map(|(k, c, s)| crate::utils::key_to_char_ext(k, c, s))
             .collect();
         self.buf.clear();
         self.sync_buffer_with_raw_input();
@@ -4677,7 +4681,7 @@ impl Engine {
                 .raw_input
                 .iter()
                 .skip(subsequent_start.min(self.raw_input.len()))
-                .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+                .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
                 .collect();
             format!("{}{}", stored.to_lowercase(), subsequent.to_lowercase())
         } else {
@@ -4697,12 +4701,12 @@ impl Engine {
             } else {
                 self.telex_double_raw_len
             };
-            for (key, caps) in self
+            for (key, caps, shift) in self
                 .raw_input
                 .iter()
                 .skip(subsequent_start.min(self.raw_input.len()))
             {
-                if let Some(ch) = utils::key_to_char(key, caps) {
+                if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
                     chars.push(ch);
                 }
             }
@@ -4714,7 +4718,7 @@ impl Engine {
             let chars: Vec<char> = self
                 .raw_input
                 .iter()
-                .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+                .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
                 .collect();
             if chars.is_empty() {
                 return None;
@@ -4744,7 +4748,7 @@ impl Engine {
             let raw_str: String = self
                 .raw_input
                 .iter()
-                .filter_map(|(k, _)| crate::utils::key_to_char(k, false))
+                .filter_map(|(k, _, _)| crate::utils::key_to_char(k, false))
                 .collect();
             if crate::data::keep_english::is_keep_english(&raw_str) {
                 self.is_english_word = true;
@@ -4766,7 +4770,7 @@ impl Engine {
             let raw_str: String = self
                 .raw_input
                 .iter()
-                .filter_map(|(k, caps)| utils::key_to_char(k, caps))
+                .filter_map(|(k, caps, shift)| utils::key_to_char_ext(k, caps, shift))
                 .collect();
             if let Some(corrected) = try_correct_triple_consonant(&raw_str) {
                 // Check if the buffer already shows the corrected word.
@@ -4835,7 +4839,7 @@ impl Engine {
                     .raw_input
                     .iter()
                     .last()
-                    .map(|(k, _)| k == keys::W)
+                    .map(|(k, _, _)| k == keys::W)
                     .unwrap_or(false);
                 let is_standalone_stroke = self.buf.len() == 1 && has_stroke;
 
@@ -4959,9 +4963,9 @@ impl Engine {
         // SHORT-R BRANCH:
         // Short words ending with double 'r' keep the reverted form ("err" → "er").
         if self.had_mark_revert && self.raw_input.len() >= 2 && self.raw_input.len() <= 4 {
-            let raw: Vec<(u16, bool)> = self.raw_input.as_slice();
-            let (last_key, _) = raw[raw.len() - 1];
-            let (second_last_key, _) = raw[raw.len() - 2];
+            let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+            let (last_key, _, _) = raw[raw.len() - 1];
+            let (second_last_key, _, _) = raw[raw.len() - 2];
             if last_key == second_last_key && last_key == keys::R {
                 return None;
             }
@@ -4996,7 +5000,7 @@ impl Engine {
                     if self.method == 0 {
                         use crate::data::keys as k;
                         const TELEX_TONE_MODIFIERS: &[u16] = &[k::R, k::S, k::F, k::X, k::J];
-                        if let Some((last_raw_key, _)) = self.raw_input.iter().last() {
+                        if let Some((last_raw_key, _, _)) = self.raw_input.iter().last() {
                             if TELEX_TONE_MODIFIERS.contains(&last_raw_key) {
                                 // The modifier was CONSUMED (applied to a vowel) only when the
                                 // last buf key differs from the last raw key. If equal, the
@@ -5058,7 +5062,7 @@ impl Engine {
                 // Short words "vow/bow/cow" → "vơ/bơ/cơ" are valid Vietnamese and are
                 // excluded above by the is_real_vietnamese guard.
                 let last_raw_is_w = self.method == 0
-                    && matches!(self.raw_input.iter().last(), Some((lk, _)) if lk == k::W);
+                    && matches!(self.raw_input.iter().last(), Some((lk, _, _)) if lk == k::W);
                 if last_raw_is_w && raw_len >= 4 {
                     self.is_english_word = true;
                     let result = self.auto_restore_english_with_space();
@@ -5070,13 +5074,13 @@ impl Engine {
                 let last_raw_is_non_modifier = {
                     const TELEX_MODS: &[u16] = &[k::R, k::S, k::F, k::X, k::J, k::W];
                     match self.raw_input.iter().last() {
-                        Some((lk, _)) if self.method == 0 => !TELEX_MODS.contains(&lk),
-                        Some((lk, _)) => !crate::data::keys::is_number(lk),
+                        Some((lk, _, _)) if self.method == 0 => !TELEX_MODS.contains(&lk),
+                        Some((lk, _, _)) => !crate::data::keys::is_number(lk),
                         None => false,
                     }
                 };
                 if last_raw_is_non_modifier {
-                    let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+                    let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
                     let phonotactic = crate::infrastructure::external::english::phonotactic::PhonotacticEngine::analyze(&raw_keys);
                     if phonotactic.english_confidence >= 80 {
                         self.is_english_word = true;
@@ -5098,7 +5102,7 @@ impl Engine {
         // that was consumed to produce a Vietnamese diacritic — it's not a letter in the word.
         // Without trimming, "bangr"=[B,A,N,G,R] would detect "GR" as an English cluster and
         // falsely restore valid Vietnamese words like "bảng".
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         let buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
 
         // Pre-compute Vietnamese validity to inform phonotactic key selection.
@@ -5110,8 +5114,8 @@ impl Engine {
                 &buf_keys,
             );
 
-        let filtered_boundary_keys: Vec<(u16, bool)>;
-        let keys_for_phonotactic: &[(u16, bool)] = {
+        let filtered_boundary_keys: Vec<(u16, bool, bool)>;
+        let keys_for_phonotactic: &[(u16, bool, bool)] = {
             use crate::data::keys as k;
             const TELEX_TONE_MODIFIERS: &[u16] = &[k::R, k::S, k::F, k::X, k::J];
             let is_telex = self.method
@@ -5125,7 +5129,7 @@ impl Engine {
                 filtered_boundary_keys = raw_keys
                     .iter()
                     .enumerate()
-                    .filter(|&(i, &(key, _))| i == 0 || !TELEX_TONE_MODIFIERS.contains(&key))
+                    .filter(|&(i, &(key, _, _))| i == 0 || !TELEX_TONE_MODIFIERS.contains(&key))
                     .map(|(_, &kv)| kv)
                     .collect();
                 &filtered_boundary_keys
@@ -5182,8 +5186,8 @@ impl Engine {
 
         let raw_chars: Vec<char> = if let Some(ref base_raw) = self.telex_double_raw {
             let mut chars: Vec<char> = base_raw.chars().collect();
-            for (key, caps) in self.raw_input.iter().skip(self.telex_double_raw_len) {
-                if let Some(ch) = utils::key_to_char(key, caps) {
+            for (key, caps, shift) in self.raw_input.iter().skip(self.telex_double_raw_len) {
+                if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
                     chars.push(ch);
                 }
             }
@@ -5212,7 +5216,7 @@ impl Engine {
     /// Sync internal buffer with raw input (used for English restoration)
     fn sync_buffer_with_raw_input(&mut self) {
         self.buf.clear();
-        for (key, caps) in self.raw_input.iter() {
+        for (key, caps, _shift) in self.raw_input.iter() {
             self.buf.push(Char::new(key, caps));
         }
     }
@@ -5281,7 +5285,7 @@ impl Engine {
         // restore immediately without waiting for the word-boundary check.
         if self.method == 0 {
             use crate::data::keys as k;
-            let raw_keys_1c: Vec<u16> = self.raw_input.iter().map(|(key, _)| key).collect();
+            let raw_keys_1c: Vec<u16> = self.raw_input.iter().map(|(key, _, _)| key).collect();
             const MIC_ENGLISH_MODS: &[u16] = &[k::R, k::F, k::X, k::W];
             let is_1c = (raw_keys_1c.len() >= 4
                 && raw_keys_1c[0] == k::M
@@ -5358,7 +5362,7 @@ impl Engine {
                     .raw_input
                     .iter()
                     .skip(raw_len - 5)
-                    .map(|(key, _)| key)
+                    .map(|(key, _, _)| key)
                     .collect();
                 // -store suffix: restore, store, offshore, etc.
                 if last5 == [k::S, k::T, k::O, k::R, k::E] {
@@ -5372,7 +5376,7 @@ impl Engine {
             }
         }
 
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
 
         // Get Vietnamese validation first (needed to decide phonotactic key trimming)
         let buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
@@ -5389,23 +5393,24 @@ impl Engine {
         //   "tieesp"→ raw[T,I,E,E,S,P], SP at (4,5) → L2 cluster (98) → false restore
         //   "dduwofng" → raw[D,D,U,W,O,F,N], FN at (5,6) → L8 impossible (80) → false restore
         // Position 0 is always kept so initial consonants like S("scope"), F("frost") are unaffected.
-        let filtered_midword_keys: Vec<(u16, bool)>;
+        let filtered_midword_keys: Vec<(u16, bool, bool)>;
         let phonotactic = {
             use crate::data::keys as k;
             const TELEX_TONE_MODIFIERS: &[u16] = &[k::R, k::S, k::F, k::X, k::J];
             let is_telex = self.method
                 == crate::infrastructure::engine::types::config::InputMethod::Telex as u8;
-            let keys_for_analysis: &[(u16, bool)] = if is_telex && raw_keys.len() > self.buf.len() {
-                filtered_midword_keys = raw_keys
-                    .iter()
-                    .enumerate()
-                    .filter(|&(i, &(key, _))| i == 0 || !TELEX_TONE_MODIFIERS.contains(&key))
-                    .map(|(_, &kv)| kv)
-                    .collect();
-                &filtered_midword_keys
-            } else {
-                &raw_keys[..]
-            };
+            let keys_for_analysis: &[(u16, bool, bool)] =
+                if is_telex && raw_keys.len() > self.buf.len() {
+                    filtered_midword_keys = raw_keys
+                        .iter()
+                        .enumerate()
+                        .filter(|&(i, &(key, _, _))| i == 0 || !TELEX_TONE_MODIFIERS.contains(&key))
+                        .map(|(_, &kv)| kv)
+                        .collect();
+                    &filtered_midword_keys
+                } else {
+                    &raw_keys[..]
+                };
             crate::infrastructure::external::english::phonotactic::PhonotacticEngine::analyze(
                 keys_for_analysis,
             )
@@ -5502,7 +5507,7 @@ impl Engine {
     /// Advanced phonotactic analysis for English detection
     /// Uses 8-layer matrix-based detection for high confidence
     pub fn analyze_phonotactic_english(&self) -> phonotactic::PhonotacticResult {
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         phonotactic::PhonotacticEngine::analyze(&raw_keys)
     }
 
@@ -5515,7 +5520,7 @@ impl Engine {
     /// Decide whether to restore English word
     /// Uses Phonotactic Engine and AutoRestoreDecider
     pub fn should_auto_restore(&self) -> bool {
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         let phonotactic = PhonotacticEngine::analyze(&raw_keys);
 
         let _is_restore = raw_keys.len() == self.buf.len();
@@ -5593,7 +5598,7 @@ impl Engine {
     /// Get auto-restore confidence (0-100%)
     /// Uses AutoRestoreDecider with dictionary as final layer
     pub fn auto_restore_confidence(&self) -> u8 {
-        let raw_keys: Vec<(u16, bool)> = self.raw_input.iter().collect();
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         let phonotactic = PhonotacticEngine::analyze(&raw_keys);
 
         // Get Vietnamese validator result

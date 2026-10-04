@@ -8,35 +8,35 @@ use goxviet_core::engine_v2::english::language_decision::LanguageDecisionEngine;
 use goxviet_core::engine_v2::english::phonotactic::PhonotacticEngine;
 use goxviet_core::engine_v2::vietnamese_validator::VietnameseSyllableValidator;
 
-fn make_key_tuple_from_str(s: &str) -> Vec<(u16, bool)> {
+fn make_key_tuple_from_str(s: &str) -> Vec<(u16, bool, bool)> {
     s.chars()
         .map(|c| match c {
-            'a' => (keys::A, false),
-            'b' => (keys::B, false),
-            'c' => (keys::C, false),
-            'd' => (keys::D, false),
-            'e' => (keys::E, false),
-            'f' => (keys::F, false),
-            'g' => (keys::G, false),
-            'h' => (keys::H, false),
-            'i' => (keys::I, false),
-            'j' => (keys::J, false),
-            'k' => (keys::K, false),
-            'l' => (keys::L, false),
-            'm' => (keys::M, false),
-            'n' => (keys::N, false),
-            'o' => (keys::O, false),
-            'p' => (keys::P, false),
-            'q' => (keys::Q, false),
-            'r' => (keys::R, false),
-            's' => (keys::S, false),
-            't' => (keys::T, false),
-            'u' => (keys::U, false),
-            'v' => (keys::V, false),
-            'w' => (keys::W, false),
-            'x' => (keys::X, false),
-            'y' => (keys::Y, false),
-            'z' => (keys::Z, false),
+            'a' => (keys::A, false, false),
+            'b' => (keys::B, false, false),
+            'c' => (keys::C, false, false),
+            'd' => (keys::D, false, false),
+            'e' => (keys::E, false, false),
+            'f' => (keys::F, false, false),
+            'g' => (keys::G, false, false),
+            'h' => (keys::H, false, false),
+            'i' => (keys::I, false, false),
+            'j' => (keys::J, false, false),
+            'k' => (keys::K, false, false),
+            'l' => (keys::L, false, false),
+            'm' => (keys::M, false, false),
+            'n' => (keys::N, false, false),
+            'o' => (keys::O, false, false),
+            'p' => (keys::P, false, false),
+            'q' => (keys::Q, false, false),
+            'r' => (keys::R, false, false),
+            's' => (keys::S, false, false),
+            't' => (keys::T, false, false),
+            'u' => (keys::U, false, false),
+            'v' => (keys::V, false, false),
+            'w' => (keys::W, false, false),
+            'x' => (keys::X, false, false),
+            'y' => (keys::Y, false, false),
+            'z' => (keys::Z, false, false),
             _ => panic!("Unsupported character: {}", c),
         })
         .collect()
@@ -205,7 +205,7 @@ fn test_language_decision_syntax() {
     // Test unified language decision for "syntax"
     let keys = make_key_tuple_from_str("syntax");
     let vietnamese_validation =
-        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
     let is_valid = vietnamese_validation.is_valid;
     let viet_confidence = vietnamese_validation.confidence;
 
@@ -230,7 +230,7 @@ fn test_language_decision_parse() {
     // Test unified language decision for "parse"
     let keys = make_key_tuple_from_str("parse");
     let vietnamese_validation =
-        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
     let is_valid = vietnamese_validation.is_valid;
     let viet_confidence = vietnamese_validation.confidence;
 
@@ -255,7 +255,7 @@ fn test_language_decision_merge() {
     // Test unified language decision for "merge"
     let keys = make_key_tuple_from_str("merge");
     let vietnamese_validation =
-        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        VietnameseSyllableValidator::validate(&keys.iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
     let is_valid = vietnamese_validation.is_valid;
     let viet_confidence = vietnamese_validation.confidence;
 

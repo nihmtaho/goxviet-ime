@@ -77,7 +77,7 @@ impl LanguageDetectorAdapter {
     /// - Vietnamese diacritics (tone, circumflex, horn, etc.)
     ///
     /// Returns (keys, has_diacritics) for language decision engine
-    fn parse_text(&self, text: &CharSequence) -> (Vec<(u16, bool)>, bool) {
+    fn parse_text(&self, text: &CharSequence) -> (Vec<(u16, bool, bool)>, bool) {
         use crate::data::chars::parse_char;
 
         let mut keys = Vec::new();
@@ -96,7 +96,7 @@ impl LanguageDetectorAdapter {
                     has_diacritics = true;
                 }
 
-                keys.push((parsed.key, parsed.caps));
+                keys.push((parsed.key, parsed.caps, false));
             } else {
                 // Unknown character - treat as potential Vietnamese indicator
                 if !ch.is_ascii() {

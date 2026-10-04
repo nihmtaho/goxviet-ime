@@ -5,11 +5,11 @@ use goxviet_core::engine_v2::english::phonotactic::PhonotacticEngine;
 fn test_phonotactic_trans() {
     // Test that "trans" returns high confidence
     let keys_trans = vec![
-        (keys::T, false),
-        (keys::R, false),
-        (keys::A, false),
-        (keys::N, false),
-        (keys::S, false),
+        (keys::T, false, false),
+        (keys::R, false, false),
+        (keys::A, false, false),
+        (keys::N, false, false),
+        (keys::S, false, false),
     ];
 
     let result = PhonotacticEngine::analyze(&keys_trans);
@@ -31,12 +31,12 @@ fn test_phonotactic_trans() {
 fn test_phonotactic_transf() {
     // Test that "transf" also returns high confidence
     let keys_transf = vec![
-        (keys::T, false),
-        (keys::R, false),
-        (keys::A, false),
-        (keys::N, false),
-        (keys::S, false),
-        (keys::F, false),
+        (keys::T, false, false),
+        (keys::R, false, false),
+        (keys::A, false, false),
+        (keys::N, false, false),
+        (keys::S, false, false),
+        (keys::F, false, false),
     ];
 
     let result = PhonotacticEngine::analyze(&keys_transf);

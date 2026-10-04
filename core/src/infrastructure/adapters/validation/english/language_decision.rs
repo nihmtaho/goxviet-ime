@@ -22,7 +22,7 @@ impl LanguageDecisionEngine {
     ///
     /// Decision: `is_english` only when `english_score > vietnamese_score && confidence >= 80`.
     pub fn decide_with_validation(
-        keys: &[(u16, bool)],
+        keys: &[(u16, bool, bool)],
         has_diacritics: bool,
         vietnamese_validator_result: Option<ValidationResult>,
         output_str: Option<&str>,
@@ -97,7 +97,7 @@ impl LanguageDecisionEngine {
     }
 
     /// Language detection without rendered output string (legacy/fallback path).
-    pub fn decide(keys: &[(u16, bool)], has_diacritics: bool) -> DecisionResult {
+    pub fn decide(keys: &[(u16, bool, bool)], has_diacritics: bool) -> DecisionResult {
         if keys.is_empty() {
             return DecisionResult {
                 is_english: false,
@@ -110,7 +110,10 @@ impl LanguageDecisionEngine {
 
     /// Early identification based on first 1-2 characters.
     /// Only returns a result when confidence is ≥ 95%.
-    pub fn identify_early(keys: &[(u16, bool)], has_diacritics: bool) -> Option<DecisionResult> {
+    pub fn identify_early(
+        keys: &[(u16, bool, bool)],
+        has_diacritics: bool,
+    ) -> Option<DecisionResult> {
         if keys.is_empty() {
             return None;
         }
@@ -130,7 +133,7 @@ mod tests {
     use super::*;
     use crate::data::keys;
 
-    fn k(s: &str) -> Vec<(u16, bool)> {
+    fn k(s: &str) -> Vec<(u16, bool, bool)> {
         s.chars()
             .filter_map(|c| {
                 let key = match c {
@@ -162,7 +165,7 @@ mod tests {
                     'z' => keys::Z,
                     _ => return None,
                 };
-                Some((key, false))
+                Some((key, false, false))
             })
             .collect()
     }

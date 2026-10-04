@@ -280,7 +280,8 @@ mod tests {
                 'v' => keys::V,
                 _ => continue,
             };
-            raw.push(key, ch.is_uppercase());
+            // For this helper, uppercase letters are treated as caps; symbols are not modelled.
+            raw.push(key, ch.is_uppercase(), false);
         }
         raw
     }
