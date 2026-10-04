@@ -5611,7 +5611,7 @@ mod tests {
 
         // Test: DELETE after "hoáng" pops the trailing consonant and passes through.
         //
-        // DELETE handling was deliberately simplified (commit 219f7bc: "Simplified
+        // DELETE handling was deliberately simplified (commit 52fd06d: "Simplified
         // DELETE handling to fix Spotlight autocomplete bug"). The engine pops the
         // buffer char and returns `Result::none()` so the OS/app performs the actual
         // character deletion — it no longer emits its own backspace count. This also
@@ -5706,7 +5706,7 @@ mod tests {
         //
         // "hoá" has 3 screen graphemes; the engine's DELETE handler deliberately
         // returns `Result::none()` (no backspace count, no replacement text) — the OS
-        // deletes the grapheme itself. See commit 219f7bc ("Simplified DELETE handling
+        // deletes the grapheme itself. See commit 52fd06d ("Simplified DELETE handling
         // to fix Spotlight autocomplete bug") and the reference
         //.
         let mut e = Engine::new();
@@ -5803,7 +5803,7 @@ mod tests {
 
         // Test: rapid consecutive DELETEs pop one buffer char each and pass through.
         // The engine no longer computes a "fast path" backspace count; it returns
-        // `Result::none()` and the OS deletes each screen char (commit 219f7bc
+        // `Result::none()` and the OS deletes each screen char (commit 52fd06d
         // "Simplified DELETE handling to fix Spotlight autocomplete bug", matching
         // the reference at).
         let mut e = Engine::new();
