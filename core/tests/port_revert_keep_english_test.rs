@@ -91,3 +91,57 @@ fn business_stays() {
 fn lowpass_stays() {
     assert_eq!(type_word(&mut telex(), "lowpass "), "lowpass ");
 }
+
+// General telex-doubles whitelist ladder (
+// english_auto_restore_test.rs:763-767,:232-243).
+#[test]
+fn daddy_space_restores() {
+    assert_eq!(type_word(&mut telex(), "daddy "), "daddy ");
+}
+
+#[test]
+fn between_space_restores() {
+    assert_eq!(type_word(&mut telex(), "between "), "between ");
+}
+
+#[test]
+fn deeper_space_restores() {
+    assert_eq!(type_word(&mut telex(), "deeper "), "deeper ");
+}
+
+#[test]
+fn teen_space_keeps_vietnamese() {
+    // "teen" is in telex_doubles whitelist but "tên" is valid Vietnamese → keep.
+    assert_eq!(type_word(&mut telex(), "teen "), "tên ");
+}
+
+#[test]
+fn off_space_keeps_displayed_of() {
+    // GV's displayed buffer after "off" is "of"; ladder (i) keeps DISPLAYED form.
+    //
+    assert_eq!(type_word(&mut telex(), "off "), "of ");
+}
+
+#[test]
+fn iff_space_keeps_displayed_if() {
+    //
+    assert_eq!(type_word(&mut telex(), "iff "), "if ");
+}
+
+#[test]
+fn eff_space_keeps_displayed_ef() {
+    //
+    assert_eq!(type_word(&mut telex(), "eff "), "ef ");
+}
+
+#[test]
+fn aff_space_keeps_displayed_af() {
+    //
+    assert_eq!(type_word(&mut telex(), "aff "), "af ");
+}
+
+#[test]
+fn err_space_keeps_displayed_er() {
+    //
+    assert_eq!(type_word(&mut telex(), "err "), "er ");
+}

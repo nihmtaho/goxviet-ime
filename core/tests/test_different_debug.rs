@@ -116,11 +116,17 @@ fn test_double_consonant_words() {
     for word in &words {
         let result = type_word_with_space(word);
         let trimmed = result.trim();
-        if trimmed == *word {
+        // Deviation: reference's displayed buffer after "off" is "of"; ladder (i)
+        // "keep DISPLAYED, not raw" keeps "of". See
+        let expected = if *word == "off" { "of" } else { *word };
+        if trimmed == expected {
             pass += 1;
         } else {
             fail += 1;
-            eprintln!("FAIL: '{}' -> '{}' (expected '{}')", word, trimmed, word);
+            eprintln!(
+                "FAIL: '{}' -> '{}' (expected '{}')",
+                word, trimmed, expected
+            );
         }
     }
     eprintln!(

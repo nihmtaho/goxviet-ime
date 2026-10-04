@@ -9,9 +9,11 @@
 - Case-insensitive shortcut triggers with MatchCase default: triggers stored lowercase, lookup lowercases the buffer, `Shortcut::new/immediate/telex/vni` default to `CaseMode::MatchCase` (VN→VIỆT NAM, Vn→Việt Nam, vn→Việt Nam); `ime_add_shortcut_ext_v2` lowercases the trigger when building
 - Multiline shortcut replacement regression tests: `\n` in shortcut replacements survives word-boundary matching, MatchCase transforms, and trigger-key append; vectors in `core/tests/port_shortcut_multiline_test.rs`
 - Word-boundary shortcuts fire on punctuation and Enter, not only Space: refactored `try_word_boundary_shortcut` into `try_word_boundary_shortcut_with_char(trigger_char)`; SPACE appends the space in-engine, punctuation/Enter leave the break character to the platform; break characters continue to accumulate in `shortcut_prefix` for immediate-shortcut prefixes
-- Revert-exactness base: added `telex_double_raw`/`telex_double_raw_len`/`had_mark_revert`/`had_any_transform` capture before Telex double reverts (`ww→w`, mark/tone revert, stroke revert); ESC restore uses the captured base so `off\x1b`/`bass\x1b`/`aww\x1b` restore exactly; double-ss/ff boundary logic keeps displayed English buffers (`hiss`→`his`, `buss`→`bus`, `loss`→`los`) while restoring non-words (`mass`→`mass`); ported reference `data/telex_doubles.rs` whitelist. Shorter words like `off` continue to restore to raw to match existing US1-US5 expectations.
+- Revert-exactness base: added `telex_double_raw`/`telex_double_raw_len`/`had_mark_revert`/`had_circumflex_revert`/`had_any_transform` capture before Telex double reverts (`ww→w`, mark/tone revert, stroke revert); ESC restore uses the captured base so `off\x1b`/`bass\x1b`/`aww\x1b` restore exactly; wired the full keep-English decision ladder from the reference (whitelist lookup for `daddy`/`between`/`teen`, ss/ff dictionary check, clean-buffer keep, double-modifier + valid-VN keep, circumflex-revert keep, short-r keep); ported reference `data/telex_doubles.rs` whitelist.
 
 ### Deviations
+
+- **`off` short-word boundary behavior**: After typing `off` and pressing SPACE, GoxViet's displayed buffer is `of`. The ported ladder (i) "keep DISPLAYED, not raw" therefore keeps `of `, matching reference. This deliberately changes the previous GoxViet US1-US5 expectation that `off ` would restore to `off `; see `core/tests/test_different_debug.rs` and `core/tests/port_revert_keep_english_test.rs` for regression coverage. ESC restore still returns the exact raw keystrokes (`off\x1b` → `off`).
 
 ---
 

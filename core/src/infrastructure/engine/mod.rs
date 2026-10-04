@@ -2056,6 +2056,7 @@ impl Engine {
                 if let Some(c) = self.buf.get_mut(pos) {
                     c.tone = tone::HORN;
                     self.last_transform = Some(Transform::Mark(keys::W, 2)); // 2 = tone::HORN
+                    self.had_any_transform = true;
                     let breve_char = chars::to_char(keys::A, orig_caps, tone::HORN, 0).unwrap();
                     return Some(Result::send(1, &[breve_char]));
                 }
@@ -2121,6 +2122,7 @@ impl Engine {
             c.tone = tone::HORN;
             self.buf.push(c);
             self.last_transform = Some(Transform::WAsVowel);
+            self.had_any_transform = true;
             let vowel_char = chars::to_char(keys::U, caps, tone::HORN, 0).unwrap();
             return Some(Result::send(0, &[vowel_char]));
         }
@@ -2143,6 +2145,7 @@ impl Engine {
 
         if validation.is_valid {
             self.last_transform = Some(Transform::WAsVowel);
+            self.had_any_transform = true;
 
             // W shortcut adds ư without replacing anything on screen
             // (the raw 'w' key was never output, so no backspace needed)
@@ -2232,6 +2235,7 @@ impl Engine {
                     c.stroke = true;
                 }
                 self.last_transform = Some(Transform::Stroke(key));
+                self.had_any_transform = true;
                 // CRITICAL FIX: Track the modifier key in raw_input
                 return Some(self.rebuild_from(target_pos));
             }
@@ -2264,6 +2268,7 @@ impl Engine {
                 c.stroke = true;
             }
             self.last_transform = Some(Transform::Stroke(key));
+            self.had_any_transform = true;
             return Some(self.rebuild_from(target_pos));
         }
 
@@ -2304,6 +2309,7 @@ impl Engine {
             c.stroke = true;
         }
         self.last_transform = Some(Transform::Stroke(key));
+        self.had_any_transform = true;
         // CRITICAL FIX: Track the modifier key in raw_input
         Some(self.rebuild_from(pos))
     }
@@ -2874,6 +2880,7 @@ impl Engine {
         }
 
         self.last_transform = Some(Transform::Tone(key, tone_val));
+        self.had_any_transform = true;
 
         // Reposition tone mark if vowel pattern changed
         let mut rebuild_pos = earliest_pos;
@@ -3104,6 +3111,7 @@ impl Engine {
         if let Some(c) = self.buf.get_mut(pos) {
             c.mark = mark_val;
             self.last_transform = Some(Transform::Mark(key, mark_val));
+            self.had_any_transform = true;
         } else {
             return None;
         }
@@ -4113,6 +4121,28 @@ impl Engine {
             .collect()
     }
 
+    /// Get raw_input as a lowercase ASCII string.
+    fn get_raw_input_string(&self) -> String {
+        self.raw_input
+            .iter()
+            .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+            .collect::<String>()
+            .to_lowercase()
+    }
+
+    /// Check if current buffer is structurally invalid Vietnamese.
+    fn is_buffer_invalid_vietnamese(&self) -> bool {
+        if self.buf.is_empty() {
+            return false;
+        }
+        let buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
+        let buf_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
+        !crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(
+            &buf_keys, &buf_tones,
+        )
+        .is_valid
+    }
+
     /// Check if raw_input history matches common English word patterns
     /// This is used for auto-restore on space detection
     /// Check if buffer has any Vietnamese transforms (tone, mark, stroke)
@@ -4152,6 +4182,47 @@ impl Engine {
         }
 
         cleaned
+    }
+
+    /// Returns true if the last two raw keystrokes are the same Telex modifier
+    /// (tone key or vowel-doubling key), indicating an intentional revert.
+    /// Runs on the break-key path; the temporary Vec mirrors reference's indexing.
+    fn ends_with_double_modifier(&self) -> bool {
+        if self.raw_input.len() < 2 {
+            return false;
+        }
+        let raw: Vec<(u16, bool)> = self.raw_input.as_slice();
+        let (last_key, _) = raw[raw.len() - 1];
+        let (second_last_key, _) = raw[raw.len() - 2];
+        if last_key != second_last_key {
+            return false;
+        }
+        if self.method == 0 {
+            matches!(
+                last_key,
+                keys::A
+                    | keys::E
+                    | keys::O
+                    | keys::W
+                    | keys::S
+                    | keys::F
+                    | keys::R
+                    | keys::X
+                    | keys::J
+            )
+        } else {
+            matches!(
+                last_key,
+                keys::N1
+                    | keys::N2
+                    | keys::N3
+                    | keys::N4
+                    | keys::N5
+                    | keys::N6
+                    | keys::N7
+                    | keys::N8
+            )
+        }
     }
 
     /// Detect English word patterns using raw keystroke history
@@ -4589,28 +4660,68 @@ impl Engine {
         restore::auto_restore_english(&self.buf, &self.raw_input)
     }
 
-    /// Build a restore result from the captured telex_double_raw plus any subsequent keys.
-    /// Used by the double-ss/ff boundary logic so words like "mass" restore exactly.
-    fn restore_english_from_telex_double_raw(&self) -> Option<Result> {
-        let stored = self.telex_double_raw.as_ref()?;
-        let mut chars: Vec<char> = stored.chars().collect();
-        let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
-            self.telex_double_raw_len.saturating_sub(1)
+    /// Build the candidate raw string used for telex_doubles whitelist lookup.
+    /// When a double revert happened, reconstruct from the captured base plus any
+    /// subsequent keys; otherwise use the full raw_input history.
+    fn build_telex_double_candidate(&self) -> String {
+        if let Some(ref stored) = self.telex_double_raw {
+            let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
+                self.telex_double_raw_len.saturating_sub(1)
+            } else {
+                self.telex_double_raw_len
+            };
+            let subsequent: String = self
+                .raw_input
+                .iter()
+                .skip(subsequent_start.min(self.raw_input.len()))
+                .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+                .collect();
+            format!("{}{}", stored.to_lowercase(), subsequent.to_lowercase())
         } else {
-            self.telex_double_raw_len
-        };
-        for (key, caps) in self
-            .raw_input
-            .iter()
-            .skip(subsequent_start.min(self.raw_input.len()))
-        {
-            if let Some(ch) = utils::key_to_char(key, caps) {
-                chars.push(ch);
+            self.get_raw_input_string()
+        }
+    }
+
+    /// Build raw chars from telex_double_raw (if stored) + subsequent raw_input,
+    /// or fall back to converting all of raw_input to chars. Mirrors reference's
+    /// collect_raw_chars so whitelist-based restore outputs the exact English word.
+    fn build_raw_chars_exact(&self) -> Option<Vec<char>> {
+        if let Some(ref stored) = self.telex_double_raw {
+            let mut chars: Vec<char> = stored.chars().collect();
+            let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
+                self.telex_double_raw_len.saturating_sub(1)
+            } else {
+                self.telex_double_raw_len
+            };
+            for (key, caps) in self
+                .raw_input
+                .iter()
+                .skip(subsequent_start.min(self.raw_input.len()))
+            {
+                if let Some(ch) = utils::key_to_char(key, caps) {
+                    chars.push(ch);
+                }
             }
+            if chars.is_empty() {
+                return None;
+            }
+            Some(chars)
+        } else {
+            let chars: Vec<char> = self
+                .raw_input
+                .iter()
+                .filter_map(|(key, caps)| utils::key_to_char(key, caps))
+                .collect();
+            if chars.is_empty() {
+                return None;
+            }
+            Some(chars)
         }
-        if chars.is_empty() {
-            return None;
-        }
+    }
+
+    /// Build a boundary restore result from the exact raw keystrokes + trailing space.
+    fn restore_english_exact(&self) -> Option<Result> {
+        let mut chars = self.build_raw_chars_exact()?;
         chars.push(' ');
         let backspace = self.buf.len().min(u8::MAX as usize) as u8;
         Some(Result::send(backspace, &chars))
@@ -4705,37 +4816,102 @@ impl Engine {
             }
         }
 
-        // DOUBLE SS/FF DICTIONARY CHECK (Ported from the reference implementation)
-        // Four-plus-char words ending with ss/ff that are in the English dictionary should
-        // restore to English, UNLESS the displayed buffer after revert is itself a known
-        // English word. This keeps "hiss" → "his", "buss" → "bus", "loss" → "los" while
-        // still restoring "mass" → "mass". Shorter words like "off" are left to the existing
-        // restore path so they remain exact (GoxViet US1-US5 expectation).
-        if self.had_mark_revert {
-            if let Some(ref stored) = self.telex_double_raw {
-                let has_subsequent_chars = self.raw_input.len() > self.telex_double_raw_len;
-                if !has_subsequent_chars && stored.len() >= 4 {
-                    let chars: Vec<char> = stored.chars().collect();
-                    if chars.len() >= 2 {
-                        let last = chars[chars.len() - 1].to_ascii_lowercase();
-                        let second_last = chars[chars.len() - 2].to_ascii_lowercase();
-                        let is_double_ss = last == 's' && second_last == 's';
-                        let is_double_ff = last == 'f' && second_last == 'f';
-                        if is_double_ss || is_double_ff {
-                            let original_lower = stored.to_lowercase();
-                            if crate::data::is_english_word(&original_lower) {
-                                let buffer_str = self.buf.to_full_string().to_lowercase();
-                                if crate::data::is_english_word(&buffer_str) {
-                                    // Displayed buffer is a valid English word: keep it.
+        // TELEX DOUBLES KEEP/RESTORE LADDER (Ported from the reference implementation,:5128-5181)
+        // Runs on the break-key path (space/punct/enter), so temporary allocations here are
+        // bounded and mirror reference's own candidate building (:4981-5008).
+        if self.had_any_transform {
+            let raw_str = self.build_telex_double_candidate();
+
+            // (i) Whitelist lookup: word contains a Telex double pattern (oo/ee/aa/dd/ss/ff/...).
+            if crate::data::telex_doubles::contains(&raw_str) {
+                let has_stroke = self.buf.iter().any(|c| c.stroke);
+                let buffer_invalid_vn = self.is_buffer_invalid_vietnamese();
+                let raw_in_english_dict = crate::data::is_english_word(&raw_str);
+                let w_at_end = self
+                    .raw_input
+                    .iter()
+                    .last()
+                    .map(|(k, _)| k == keys::W)
+                    .unwrap_or(false);
+                let is_standalone_stroke = self.buf.len() == 1 && has_stroke;
+
+                let mut restore = false;
+                if !(has_stroke && (!raw_in_english_dict || is_standalone_stroke)) {
+                    if w_at_end && raw_in_english_dict {
+                        restore = true;
+                    } else if buffer_invalid_vn && raw_in_english_dict {
+                        let buffer_str = self.buf.to_full_string();
+                        let keep = crate::data::is_english_word(&buffer_str)
+                            || crate::data::keep_english::is_keep_english(&buffer_str);
+                        if !keep {
+                            restore = true;
+                        }
+                    }
+                }
+
+                if restore {
+                    if let Some(result) = self.restore_english_exact() {
+                        self.sync_buffer_with_raw_input();
+                        self.last_transform = None;
+                        return Some(result);
+                    }
+                }
+                // Word is in telex-doubles whitelist and ladder says keep the displayed form.
+                return None;
+            }
+
+            // DOUBLE SS/FF DICTIONARY CHECK
+            if self.had_mark_revert {
+                if let Some(ref stored) = self.telex_double_raw {
+                    let has_subsequent_chars = self.raw_input.len() > self.telex_double_raw_len;
+                    if !has_subsequent_chars {
+                        let bytes = stored.as_bytes();
+                        if bytes.len() >= 2 {
+                            let last = bytes[bytes.len() - 1].to_ascii_lowercase();
+                            let second_last = bytes[bytes.len() - 2].to_ascii_lowercase();
+                            let is_double_ss = last == b's' && second_last == b's';
+                            let is_double_ff = last == b'f' && second_last == b'f';
+                            if (is_double_ss || is_double_ff)
+                                && crate::data::is_english_word(&stored.to_lowercase())
+                            {
+                                let buffer_str = self.buf.to_full_string();
+                                let keep = crate::data::is_english_word(&buffer_str)
+                                    || crate::data::keep_english::is_keep_english(&buffer_str);
+                                if keep {
                                     return None;
                                 }
-                                // Otherwise restore the original raw English word.
-                                if let Some(result) = self.restore_english_from_telex_double_raw() {
+                                if let Some(result) = self.restore_english_exact() {
                                     self.sync_buffer_with_raw_input();
                                     self.last_transform = None;
                                     return Some(result);
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // KEEP CLEAN BUFFER: a revert produced a clean ASCII buffer with no Vietnamese
+            // marks/tones/strokes, no repeated consonants, and the restore isn't much longer.
+            // This keeps "iff"→"if", "ass"→"as", "taxxi"→"taxi".
+            if let Some(ref stored) = self.telex_double_raw {
+                let has_marks = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
+                let has_stroke = self.buf.iter().any(|c| c.stroke);
+                if !has_marks && !has_stroke {
+                    let buffer_str = self.buf.to_full_string();
+                    let has_repeated_consonant = buffer_str
+                        .as_bytes()
+                        .windows(2)
+                        .any(|w| w[0] == w[1] && matches!(w[0], b's' | b'f' | b'r' | b'x' | b'j'));
+                    if !has_repeated_consonant {
+                        let subsequent_len = self
+                            .raw_input
+                            .len()
+                            .saturating_sub(self.telex_double_raw_len);
+                        let full_restore_len = stored.len() + subsequent_len;
+                        let raw_much_longer = full_restore_len > self.buf.len() + 1;
+                        if !raw_much_longer {
+                            return None;
                         }
                     }
                 }
@@ -4753,6 +4929,35 @@ impl Engine {
         // but those don't immediately restore the raw word — that still needs to happen here.)
         if !self.instant_restore_enabled || (self.is_english_word && !has_pending_restore) {
             return None;
+        }
+
+        // ENDS-WITH-DOUBLE-MODIFIER + VALID VN keep:
+        // When a revert left a clean buffer that is structurally valid Vietnamese, keep it.
+        let has_marks_or_tones = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
+        let has_stroke = self.buf.iter().any(|c| c.stroke);
+        if !has_marks_or_tones && !has_stroke && self.ends_with_double_modifier() {
+            let buffer_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
+            let buffer_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
+            if crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&buffer_keys, &buffer_tones).is_valid {
+                return None;
+            }
+        }
+
+        // CIRCUMFLEX REVERT keep:
+        // Double vowel revert produced a clean buffer (toto, mama, etc.) → keep.
+        if self.had_circumflex_revert && !has_marks_or_tones && !has_stroke {
+            return None;
+        }
+
+        // SHORT-R BRANCH:
+        // Short words ending with double 'r' keep the reverted form ("err" → "er").
+        if self.had_mark_revert && self.raw_input.len() >= 2 && self.raw_input.len() <= 4 {
+            let raw: Vec<(u16, bool)> = self.raw_input.as_slice();
+            let (last_key, _) = raw[raw.len() - 1];
+            let (second_last_key, _) = raw[raw.len() - 2];
+            if last_key == second_last_key && last_key == keys::R {
+                return None;
+            }
         }
 
         // English dictionary check: runs before transforms guard.
