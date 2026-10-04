@@ -72,53 +72,57 @@ impl Shortcut {
     }
 
     /// Create a new shortcut with word boundary trigger (applies to all input methods)
-    /// Trigger must match exactly (case-sensitive), output is exactly as defined.
+    /// Case-insensitive matching with smart case output.
+    /// Trigger is stored lowercase; output follows `CaseMode::MatchCase`.
     /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
     pub fn new(trigger: &str, replacement: &str) -> Self {
         Self {
-            trigger: trigger.to_string(), // Keep original case
+            trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
             replacement: Self::validate_replacement(replacement),
             condition: TriggerCondition::OnWordBoundary,
-            case_mode: CaseMode::Exact, // Exact match, no case transformation
+            case_mode: CaseMode::MatchCase, // Smart case transformation
             enabled: true,
             input_method: InputMethod::All,
         }
     }
 
     /// Create an immediate trigger shortcut (applies to all input methods).
+    /// Case-insensitive matching with smart case output.
     /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
     pub fn immediate(trigger: &str, replacement: &str) -> Self {
         Self {
-            trigger: trigger.to_string(), // Keep original case
+            trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
             replacement: Self::validate_replacement(replacement),
             condition: TriggerCondition::Immediate,
-            case_mode: CaseMode::Exact,
+            case_mode: CaseMode::MatchCase,
             enabled: true,
             input_method: InputMethod::All,
         }
     }
 
     /// Create a Telex-specific shortcut with immediate trigger.
+    /// Case-insensitive matching with smart case output.
     /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
     pub fn telex(trigger: &str, replacement: &str) -> Self {
         Self {
-            trigger: trigger.to_string(), // Keep original case
+            trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
             replacement: Self::validate_replacement(replacement),
             condition: TriggerCondition::Immediate,
-            case_mode: CaseMode::Exact,
+            case_mode: CaseMode::MatchCase,
             enabled: true,
             input_method: InputMethod::Telex,
         }
     }
 
     /// Create a VNI-specific shortcut with immediate trigger.
+    /// Case-insensitive matching with smart case output.
     /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
     pub fn vni(trigger: &str, replacement: &str) -> Self {
         Self {
-            trigger: trigger.to_string(), // Keep original case
+            trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
             replacement: Self::validate_replacement(replacement),
             condition: TriggerCondition::Immediate,
-            case_mode: CaseMode::Exact,
+            case_mode: CaseMode::MatchCase,
             enabled: true,
             input_method: InputMethod::Vni,
         }
@@ -230,8 +234,12 @@ impl ShortcutTable {
 
     /// Add a shortcut
     ///
+    /// The trigger is normalized to lowercase so storage, collision detection,
+    /// and the sorted trigger list stay lowercase (case-insensitive matching).
     /// Returns true if added successfully, false if limit reached
-    pub fn add(&mut self, shortcut: Shortcut) -> bool {
+    pub fn add(&mut self, mut shortcut: Shortcut) -> bool {
+        // Normalize: triggers are stored lowercase for case-insensitive matching
+        shortcut.trigger = shortcut.trigger.to_lowercase();
         // Check capacity limit (only if adding new shortcut, not replacing)
         if !self.shortcuts.contains_key(&shortcut.trigger) && self.shortcuts.len() >= MAX_SHORTCUTS
         {
@@ -272,15 +280,18 @@ impl ShortcutTable {
 
     /// Check if buffer matches any shortcut for specific input method
     ///
+    /// Case-insensitive: the buffer is lowercased before comparing against
+    /// the (lowercase) stored triggers.
     /// Returns (trigger, shortcut) if match found
     pub fn lookup_for_method(
         &self,
         buffer: &str,
         method: InputMethod,
     ) -> Option<(&str, &Shortcut)> {
-        // Longest-match-first, exact case-sensitive match
+        let buffer_lower = buffer.to_lowercase();
+        // Longest-match-first, case-insensitive match
         for trigger in &self.sorted_triggers {
-            if buffer == *trigger {
+            if buffer_lower == *trigger {
                 if let Some(shortcut) = self.shortcuts.get(trigger) {
                     if shortcut.enabled && shortcut.applies_to(method) {
                         return Some((trigger, shortcut));
@@ -776,7 +787,7 @@ mod tests {
     fn test_case_matching() {
         let table = table_with_shortcut("vn", "Việt Nam");
 
-        // Exact match (lowercase "vn" matches "vn")
+        // Lowercase "vn" → replacement as-is
         assert_shortcut_match(
             &table,
             "vn",
@@ -787,11 +798,27 @@ mod tests {
             InputMethod::All,
         );
 
-        // Uppercase "VN" does NOT match lowercase "vn" (case-sensitive)
-        assert_no_match(&table, "VN", Some(' '), true, InputMethod::All);
+        // Uppercase "VN" matches (case-insensitive) → smart case output
+        assert_shortcut_match(
+            &table,
+            "VN",
+            Some(' '),
+            true,
+            "VIỆT NAM ",
+            2,
+            InputMethod::All,
+        );
 
-        // Title case "Vn" does NOT match lowercase "vn" (case-sensitive)
-        assert_no_match(&table, "Vn", Some(' '), true, InputMethod::All);
+        // Title case "Vn" matches (case-insensitive) → smart case output
+        assert_shortcut_match(
+            &table,
+            "Vn",
+            Some(' '),
+            true,
+            "Việt Nam ",
+            2,
+            InputMethod::All,
+        );
     }
 
     #[test]

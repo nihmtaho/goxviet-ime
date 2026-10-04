@@ -576,7 +576,7 @@ pub extern "C" fn ime_add_shortcut_ext_v2(
         };
 
         let shortcut = Shortcut {
-            trigger: trigger_str.to_string(),
+            trigger: trigger_str.to_lowercase(),
             replacement: Shortcut::validate_replacement(replacement_str),
             condition,
             case_mode,
