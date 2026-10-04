@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Ported from the reference implementation (Phase 1)
+
+### Deviations
+
 ---
 
 ## [2.0.15] - 2026-05-01

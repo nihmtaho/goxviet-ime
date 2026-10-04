@@ -57,7 +57,7 @@ Open `platforms/macos/goxviet/goxviet.xcodeproj` in Xcode. The Rust library must
 core/                     # Rust core engine (crate: goxviet-core, lib: goxviet_core)
 platforms/
   macos/goxviet/          # Swift macOS app (AppKit + SwiftUI)
-  windows/                # C# Windows app (planned)
+  windows/                # Windows TSF text service + Rust FFI core (planned — see .docs/features/platform/windows/, Phase 4)
 .docs/features/           # Internal architecture docs (read before changing code)
 scripts/                  # Build, release, and dictionary management scripts
 ```
@@ -73,7 +73,7 @@ The core follows strict Clean Architecture with four layers inside `core/src/`:
 | **infrastructure** | `infrastructure/` | Adapters: Telex/VNI engines, validators, English detection |
 | **presentation** | `presentation/ffi/` | C FFI API (`api.rs`, `types.rs`) and DI container |
 
-Supporting modules: `shared/` (buffer, types), `features/` (shortcuts, encoding), `data/` (FSM tables, dictionaries), `unified_engine.rs` (SOLID facade).
+Supporting modules: `shared/` (buffer, types), `features/` (shortcuts, encoding), `data/` (FSM tables, dictionaries), `infrastructure/engine/mod.rs` (SOLID facade — Phase 2 will split it).
 
 > **Legacy note:** `engine/` and `engine_v2/` source directories no longer exist. They were migrated to `infrastructure/engine/` and `infrastructure/external/` in v3.0.0.
 
@@ -101,23 +101,22 @@ Key v2 characteristics: out-parameters (avoids Swift ABI issues), explicit statu
 
 ```
 platforms/macos/goxviet/goxviet/
-  FFI/                    # RustBridgeSafe – ONLY place for raw FFI calls
   Managers/
     Input/InputManager.swift         # CGEventTap singleton (HIGH RISK – careful edits)
     PerAppModeManagerEnhanced.swift  # Smart Mode per-app config
-  Core/                   # AppState – central settings source of truth
+  Core/                   # RustBridgeV2.swift – ONLY place for raw FFI calls; AppState – central settings source of truth
   UI/                     # SwiftUI settings (SettingsRootView)
 ```
 
 **Critical rules for Swift:**
-- `RustBridgeSafe` is the **only** place for raw FFI calls.
+- `Core/RustBridgeV2.swift` is the **only** place for raw FFI calls.
 - Always `defer { ime_free_string_v2(ptr) }` immediately after receiving a pointer.
 - UI updates must be on `MainActor`; engine calls are synchronous.
 - `InputManager` is the highest-risk file – changes require careful testing.
 
 ### Key Processing Patterns
 
-- **Keystroke pipeline:** `CGEventTap` → `InputManager` → `RustBridgeSafe.processKey()` → apply backspaces + insert text.
+- **Keystroke pipeline:** `CGEventTap` → `InputManager` → `RustBridgeV2.processKey()` → apply backspaces + insert text.
 - **Soft Backspace:** Engine undoes the last transformation if possible, rebuilding from token buffer rather than patching the rendered string.
 - **Smart Mode:** Per-app IME enable/disable stored in `UserDefaults`.
 - **English Auto-Restore:** If phonotactic + dictionary analysis decides the sequence is English, the engine restores original keystrokes.

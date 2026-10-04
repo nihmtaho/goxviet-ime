@@ -436,7 +436,7 @@ pub extern "C" fn ime_get_version_v2(out: *mut FfiVersionInfo) -> c_int {
     }
 
     unsafe {
-        (*out).major = 2;
+        (*out).major = 3;
         (*out).minor = 0;
         (*out).patch = 0;
         (*out).api_version = 2;
