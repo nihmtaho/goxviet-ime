@@ -26,6 +26,13 @@ fn boundary_shortcut_fires_on_enter() {
 }
 
 #[test]
+fn boundary_shortcut_fires_on_enter_with_auto_capitalise() {
+    let mut e = engine_with_shortcut("ko", "không");
+    e.set_auto_capitalise(true);
+    assert_eq!(type_word(&mut e, "ko\n"), "không\n");
+}
+
+#[test]
 fn space_trigger_still_appends_space() {
     let mut e = engine_with_shortcut("ko", "không");
     assert_eq!(type_word(&mut e, "ko "), "không ");

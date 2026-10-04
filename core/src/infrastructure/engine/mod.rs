@@ -808,14 +808,13 @@ impl Engine {
                     self.pending_punct_context.clear();
                 } else if key == keys::RETURN || key == keys::ENTER {
                     // Enter starts a new sentence immediately — no SPACE is needed after it.
-                    // We must set at_sentence_boundary AFTER commit_and_break_sequence()
-                    // because that function calls clear(), and we cannot add the flag to
-                    // clear() without breaking the DOT/!/? pending-→-boundary promotion.
-                    let result = self.commit_and_break_sequence();
+                    //  update boundary state BEFORE word-boundary shortcut handling
+                    // so Enter can still trigger shortcuts like "ko<Enter>" -> "không<Enter>".
+                    // The flag survives clear() (see Engine::clear), so we set it now and let
+                    // the common break-key path below handle commit / shortcut matching.
                     self.at_sentence_boundary = true;
                     self.sentence_punct_pending = false;
                     self.pending_punct_context.clear();
-                    return result;
                 } else {
                     // Any other break key (comma, semicolon, number, …) – clear pending
                     self.sentence_punct_pending = false;
@@ -826,14 +825,8 @@ impl Engine {
             // Examples: "ko." -> "không." or "ko<Enter>" -> "không<Enter>".
             let trigger_char = if key == keys::RETURN || key == keys::ENTER {
                 Some('\n')
-            } else if let Some(ch) = crate::utils::key_to_char_ext(key, caps, shift) {
-                if ch.is_alphanumeric() {
-                    None
-                } else {
-                    Some(ch)
-                }
             } else {
-                None
+                crate::utils::key_to_char_ext(key, caps, shift).filter(|ch| !ch.is_alphanumeric())
             };
             if let Some(ch) = trigger_char {
                 let shortcut_result = self.try_word_boundary_shortcut_with_char(ch);
