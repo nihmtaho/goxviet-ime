@@ -29,7 +29,7 @@ set; emit `ơ` and `ư` respectively without further FSM processing. No-op in VN
 markers, diacritics, or remove-keys and fall through to the pass-through path. The cleanest
 intercept point is before `is_modifier()` is called, guarded by a config flag.
 
-Key constants already defined in `core/src/data/keys.rs`:
+Key constants already defined in `core/src/data/:
 - `LBRACKET = 33`
 - `RBRACKET = 30`
 

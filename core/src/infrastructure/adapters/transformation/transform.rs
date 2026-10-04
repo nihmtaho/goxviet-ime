@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn test_mark_repositioning_when_adding_circumflex() {
-        // Updated: With safety check (Issue #211), double-vowel circumflex BLOCKED when mark exists
+        // Updated: With safety check, double-vowel circumflex BLOCKED when mark exists
         // Scenario: ie + mark → ié (mark on e)
         //        ié + e → blocked (NOT iê - circumflex blocked)
         let mut buf = setup_buffer("ie");
