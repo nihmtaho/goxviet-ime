@@ -243,6 +243,35 @@ impl Default for Engine {
 ///
 /// Returns the corrected word if found, or `None` otherwise.
 ///
+/// Check if a break key is NEUTRAL with respect to `at_sentence_boundary`,
+/// meaning it should NOT clear the pending auto-capitalize state.
+///
+/// reference: `engine/mod.rs:181-202` `should_reset_pending_capitalize`.
+/// Neutral = quote/parens/brackets/arrows/TAB/ESC; the rest of `is_break` (comma,
+/// semicolon, etc.) is non-neutral and DOES reset.
+#[inline]
+fn is_neutral_key(key: u16, shift: bool) -> bool {
+    key == keys::QUOTE
+        || key == keys::LBRACKET
+        || key == keys::RBRACKET
+        || (shift && key == keys::N9)
+        || (shift && key == keys::N0)
+        || key == keys::LEFT
+        || key == keys::RIGHT
+        || key == keys::UP
+        || key == keys::DOWN
+        || key == keys::TAB
+        || key == keys::ESC
+}
+
+/// Try to correct triple-repeated consonant patterns that may be Telex typing mistakes
+/// for English words containing doubles. For example, "assset" (raw of a-s-s-s-e-t) might
+/// be an attempt to type "asset" (a-s-s-e-t) with an extra 's'. If the candidate is in
+/// the English dictionary, return it.
+///
+/// Ported from the reference: `fn try_correct_double_tone` (similar
+/// architecture, different trigger surface).
+///
 /// # Examples
 /// - "assset" (raw of a-s-s-s-e-t) → contains "sss" → "asset" → in dict → Some("asset")
 /// - "offfer" (raw of o-f-f-f-e-r) → contains "fff" → "offer" → in dict → Some("offer")
@@ -675,9 +704,17 @@ impl Engine {
             if let Some(upper_ch) = crate::utils::key_to_char(key, true) {
                 return Result::send(0, &[upper_ch]);
             }
-        } else if self.at_sentence_boundary && key != keys::SPACE && !keys::is_letter(key) {
-            // Clear the boundary flag if a non-space, non-letter key is typed
-            // (e.g. user types another punct before starting the next sentence)
+        } else if self.auto_capitalise_enabled
+            && self.at_sentence_boundary
+            && key != keys::SPACE
+            && !keys::is_letter(key)
+            && !is_neutral_key(key, shift)
+        {
+            // Clear the boundary flag ONLY for word-breaking keys (comma, semicolon,
+            // etc.). NEUTRAL keys (quotes/parens/brackets/arrows/TAB/ESC) preserve
+            // `at_sentence_boundary` so the next letter is still auto-capitalised —
+            // reference should_reset_pending_capitalize (engine/mod.rs:181-202, reference).
+            // Word-breaking sequences like `ok. , v` still reset because `,` is non-neutral.
             self.at_sentence_boundary = false;
         }
 
