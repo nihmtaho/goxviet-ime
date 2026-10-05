@@ -28,6 +28,9 @@ Execution method: **subagent-driven** (fresh implementer per task + task review 
 | — | style baseline (whole-crate rustfmt, controller) | ✅ | `dbba1e2` |
 | 9–18 | Tasks 9–18 | ✅ complete | `9078c7b..9f6473a` (task details in SDD ledger) |
 | 19 | Phase 1 close-out | ✅ complete | This close-out commit (SHA in task-19-report.md) |
+| — | Broad whole-branch review (base `930b9e6`) | ✅ approved after fix round 1 | `524959c` → `f7990af` (re-review: all findings addressed; gates: lib 764/0, baseline 74/74, fmt clean) |
+
+**PHASE 1 COMPLETE** — 19/19 tasks + broad review approved at `f7990af` (2026-10-05). Next: Plans 2–4 (core refactor, macOS arm64 + Swift MVC, Windows TSF docs).
 
 **Gate amendment (controller ruling, applies to every task):** `cargo test` was never green at plan-base — 61 integration + 13 doc-test failures pre-date this branch (repo has a tracked-failures convention: `core/tests/failures/*.txt`). The "0 failures" gate is replaced by: **no NEW failures vs `.superpowers/sdd/2026-10-04-phase1-engine-port/baseline-failures.txt` (74)** — checked per task via `cargo test --no-fail-fast 2>&1 | grep FAILED | sort` diff; `cargo test --lib` must stay 0. Port tasks should shrink the baseline for their cluster; expectation flips require reference file:line authority.
 
