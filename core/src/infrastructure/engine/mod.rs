@@ -1234,6 +1234,51 @@ impl Engine {
     /// Main processing pipeline - pattern-based
     #[inline]
     fn process(&mut self, key: u16, caps: bool, shift: bool) -> Result {
+        //: RETROACTIVE TRIPLE-O MARK.
+        // After a triple-o circumflex revert ("booo" → "boo"), revert_tone's English
+        // bypass adds a following tone key RAW into the buffer (mirrors reference's buffer
+        // state [B,O,O,F,N,G]), so "booofng" arrives at 'g' with buffer [B,O,O,F,N]
+        // and screen "boofn". Complete the Vietnamese word now: drop the raw mark
+        // char, retroactively apply its mark to the second O, append 'g', rebuild:
+        //   "booofng" → "boòng", "booosng" → "boóng".
+        // B/C/M initials per reference — C/M partial patterns are excluded from
+        // is_vietnamese_triple_o_word (English "coos"/"moos" collision), so this
+        // retro is their only path; B is included for reference-parity robustness.
+        // Runs at the TOP of process: the early English-detection branch below would
+        // otherwise claim 'g' via its completing-digraph guard and push it raw.
+        if key == keys::G && self.method == 0 && self.had_circumflex_revert {
+            let buf_len = self.buf.len();
+            if buf_len >= 5 {
+                let first_key = self.buf.get(0).map(|c| c.key).unwrap_or(0);
+                let is_bcm_initial = matches!(first_key, keys::B | keys::C | keys::M);
+                let ends_with_n = self.buf.get(buf_len - 1).map(|c| c.key) == Some(keys::N);
+                if is_bcm_initial && ends_with_n {
+                    // Pattern: [initial] + OO + [f/s] + N  ('g' completes the final)
+                    let mark_pos = buf_len - 2;
+                    let mark_key = self.buf.get(mark_pos).map(|c| c.key).unwrap_or(0);
+                    let has_oo_before = mark_pos >= 2
+                        && self.buf.get(mark_pos - 1).map(|c| c.key) == Some(keys::O)
+                        && self.buf.get(mark_pos - 2).map(|c| c.key) == Some(keys::O);
+                    if matches!(mark_key, keys::F | keys::S) && has_oo_before {
+                        let mark_val = if mark_key == keys::F {
+                            mark::HUYEN
+                        } else {
+                            mark::SAC
+                        };
+                        let o_pos = mark_pos - 1;
+                        self.buf.remove(mark_pos);
+                        if let Some(c) = self.buf.get_mut(o_pos) {
+                            if c.key == keys::O {
+                                c.mark = mark_val;
+                                self.had_any_transform = true;
+                            }
+                        }
+                        self.buf.push(Char::new(keys::G, caps));
+                        return self.rebuild_from(o_pos);
+                    }
+                }
+            }
+        }
         // Early English pattern detection: Check BEFORE applying any transforms
         // This prevents false transforms like "release" → "rêlase" or "telex" → "tễl"
         // Note: raw_input already contains the current key (pushed in on_key_ext)
@@ -1347,11 +1392,16 @@ impl Engine {
                                         .unwrap_or(false)
                             });
 
-                        // INSTANT RESTORE: If already transformed, undo immediately
+                        // INSTANT RESTORE: If already transformed, undo immediately.
+                        //  exemption: Vietnamese triple-o partial
+                        // patterns ("đoo" + 'n' completing toward "đoòng") carry a
+                        // literal double-o nucleus that looks English-invalid; reference skips
+                        // the raw restore for them (the stroke must NOT be reverted).
                         if self.instant_restore_enabled
                             && self.has_vietnamese_transforms()
                             && !has_diacritical_modifier
                             && !is_completing_digraph
+                            && !self.is_vietnamese_triple_o_word()
                         {
                             let result = self.instant_restore_english();
                             self.sync_buffer_with_raw_input();
@@ -1740,15 +1790,23 @@ impl Engine {
                                 if is_final {
                                     // For backward application to be valid, need at least C-V-C pattern
                                     // Minimum: 3 chars (initial consonant, vowel, final consonant)
-                                    // Or 4 chars if digraph final
-                                    if self.buf.len() >= 3 {
+                                    // Or 4 chars if digraph final.
+                                    //  exception: a vowel-initial V(mark)+C buffer
+                                    // ("afma" → à + m + a → ầ + m,; the U+A(mark)+T+A
+                                    // "uất" shape) qualifies with only 2 chars when the sole
+                                    // vowel already carries an explicit tone MARK — a mark can
+                                    // only come from an explicit s/f/r/x/j keypress, i.e. clear
+                                    // Vietnamese intent (reference's allow_with_existing_mark /
+                                    // is_vowel_initial_with_mark rationale).
+                                    let buf_len = self.buf.len();
+                                    if buf_len >= 2 {
                                         // Check if there's a vowel before the consonant matching the key
                                         // Scan backwards skipping the final consonant(s)
-                                        self.buf
-                                            .iter()
-                                            .rev()
-                                            .skip(1)
-                                            .any(|c| c.key == key && c.tone == tone::NONE)
+                                        self.buf.iter().rev().skip(1).any(|c| {
+                                            c.key == key
+                                                && c.tone == tone::NONE
+                                                && (buf_len >= 3 || c.mark > 0)
+                                        })
                                     } else {
                                         false
                                     }
@@ -2808,6 +2866,24 @@ impl Engine {
                                 };
 
                                 if vowel_matches && c.tone == tone::NONE {
+                                    //  + 2444-2449 exception table: a
+                                    // same-vowel circumflex trigger whose target is IMMEDIATELY
+                                    // FOLLOWED by another vowel is only valid when that pair
+                                    // forms a valid diphthong — "coup" + "o" → [O,U] invalid →
+                                    // don't apply circumflex, the trigger stays a raw letter
+                                    // ("coupo" → "coupo"). "moi"+o → [O,I] "ôi",
+                                    // "dau"+a → [A,U] "âu", "cao"+a → [A,O] "âo" remain allowed.
+                                    if self.method == 0
+                                        && matches!(tone_type, ToneType::Circumflex)
+                                        && self.buf.get(pos + 1).is_some_and(|next| {
+                                            keys::is_vowel(next.key)
+                                                && !constants::VALID_DIPHTHONGS
+                                                    .contains(&[c.key, next.key])
+                                        })
+                                    {
+                                        continue;
+                                    }
+
                                     // Check if there are vowels between pos and end of buffer
                                     let has_vowel_between = (pos + 1..self.buf.len()).any(|i| {
                                         self.buf.get(i).map_or(false, |ch| keys::is_vowel(ch.key))
@@ -3804,6 +3880,7 @@ impl Engine {
                 && !has_active_diacritical
                 && !just_completed_digraph
                 && !self.triple_tone_suppressed
+                && !self.triple_o_raw_sync_exempt()
             {
                 // displayed = chars on screen BEFORE this keystroke (buf.len after push - 1)
                 let displayed = (self.buf.len() - 1).min(u8::MAX as usize) as u8;
@@ -4959,6 +5036,95 @@ impl Engine {
         None
     }
 
+    ///   — the buffer is a Vietnamese
+    /// triple-o word: a literal "OO" nucleus that standard NA-PAC validation
+    /// rejects, but which is valid Vietnamese when the pattern completes
+    /// ("boòng", "moóc", "đoòng"). `pending` appends one virtual consonant key so
+    /// the pre-append coda checks below can validate "[đ,o,o,n]" + 'g' → "đoòng".
+    ///
+    /// CASE 1 — final present (NG or C): single initial B/C/G/M/S/T/D with OO at 1,
+    /// CH initial with OO at 2, or vowel-initial OO at 0.
+    /// CASE 2 — partial (OO at the buffer end, no final yet): restricted to initials
+    /// without an English collision (B/D/G/T/S + CH + vowel-initial); C/M are
+    /// excluded ("coos"/"moos") — they rely on the retroactive mark handler instead.
+    fn triple_o_word(&self, pending: Option<u16>) -> bool {
+        self.triple_o_word_n(self.buf.len(), pending)
+    }
+
+    /// `triple_o_word` over an explicit buffer length (allows "buffer minus the
+    /// just-pushed consonant" checks in the raw-sync exemption below).
+    fn triple_o_word_n(&self, real_len: usize, pending: Option<u16>) -> bool {
+        let len = real_len + usize::from(pending.is_some());
+        if len < 2 {
+            return false;
+        }
+        let key_at = |i: usize| -> Option<u16> {
+            if i < real_len {
+                self.buf.get(i).map(|c| c.key)
+            } else if i == real_len {
+                pending
+            } else {
+                None
+            }
+        };
+        // Valid finals for the triple-o family: NG digraph or single C.
+        let has_ng_final = key_at(len - 2) == Some(keys::N) && key_at(len - 1) == Some(keys::G);
+        let has_c_final = key_at(len - 1) == Some(keys::C);
+        let has_valid_final = has_ng_final || has_c_final;
+
+        // First OO pair position (reference: keys.windows(2).position — no Vec, hot-path safe).
+        let oo_pos = match (0..len - 1)
+            .find(|&i| key_at(i) == Some(keys::O) && key_at(i + 1) == Some(keys::O))
+        {
+            Some(p) => p,
+            None => return false,
+        };
+
+        let first_key = key_at(0).unwrap_or(0);
+        let single_initial_match = matches!(
+            first_key,
+            keys::B | keys::C | keys::G | keys::M | keys::S | keys::T | keys::D
+        ) && oo_pos == 1;
+        let ch_initial_match =
+            first_key == keys::C && len >= 2 && key_at(1) == Some(keys::H) && oo_pos == 2;
+        let vowel_initial_match = first_key == keys::O && oo_pos == 0;
+        if !single_initial_match && !ch_initial_match && !vowel_initial_match {
+            return false;
+        }
+
+        // CASE 1: complete pattern with valid final (NG/C) → always match.
+        if has_valid_final {
+            return true;
+        }
+
+        // CASE 2: partial pattern (OO ends the buffer) → only safe initials.
+        let oo_at_end = oo_pos + 2 == len;
+        let safe_partial_initial =
+            matches!(first_key, keys::B | keys::D | keys::G | keys::T | keys::S);
+        (ch_initial_match || vowel_initial_match || (safe_partial_initial && single_initial_match))
+            && oo_at_end
+    }
+
+    ///  `is_vietnamese_triple_o_word` — buffer as-is, no pending key.
+    fn is_vietnamese_triple_o_word(&self) -> bool {
+        self.triple_o_word(None)
+    }
+
+    ///  `handle_normal_letter`'s raw-sync (the "asign"→"assign" fix) treats a
+    /// raw-input that is longer than the buffer as a reverted-modifier discrepancy and
+    /// overwrites the buffer with literal keys. For triple-o patterns the discrepancy is
+    /// legitimate — a stroke (dd→đ) or an absorbed double vowel — and syncing would revert
+    /// "đoo" + 'n' to literal "ddoon", destroying the explicit stroke (reference keeps the stroke:
+    /// its raw-restore gates carry `!is_triple_o_word`).
+    fn triple_o_raw_sync_exempt(&self) -> bool {
+        if self.is_vietnamese_triple_o_word() {
+            return true;
+        }
+        // Buffer = "[X,O,O]" + the consonant just pushed ("đoo" + 'n').
+        let len = self.buf.len();
+        len >= 3 && self.triple_o_word_n(len - 1, None)
+    }
+
     /// Check if adding `new_key` as a coda consonant would create an invalid NA-PAC combination.
     ///
     /// Only fires when: the buffer already has Vietnamese transforms, the last buffer character
@@ -4994,6 +5160,13 @@ impl Engine {
             return None;
         }
 
+        //  exemption: the literal "oo" nucleus of a triple-o word
+        // has no NA-PAC combo entry; reference exempts triple-o patterns from invalid-pattern
+        // restores. "[đ,o,o,n]" + 'g' would-complete the valid final → skip ("đoòng").
+        if self.is_vietnamese_triple_o_word() || self.triple_o_word(Some(new_key)) {
+            return None;
+        }
+
         if !syllable_structure_validator::is_valid_na_pac_combo(&vowel_cluster, &proposed_coda) {
             let result = self.instant_restore_to_raw_with_char();
             return Some(result);
@@ -5026,6 +5199,14 @@ impl Engine {
         use crate::infrastructure::adapters::validation::syllable_structure_validator;
         let vowel_cluster = self.na_pac_vowel_cluster();
         if vowel_cluster.is_empty() {
+            return None;
+        }
+
+        //  exemption: "đoo" + 'n' is the partial triple-o pattern
+        // that completes to "đoòng" (reference "ddooongf"). The literal "oo" cluster looks
+        // open-only to NA-PAC and would restore the stroke to "ddoon"; reference exempts
+        // triple-o words from invalid-pattern restores.
+        if self.is_vietnamese_triple_o_word() || self.triple_o_word(Some(new_key)) {
             return None;
         }
 
@@ -5632,6 +5813,46 @@ impl Engine {
                 .collect();
             if vowels.len() >= 2 && vowels.iter().all(|&k| k == vowels[0]) {
                 return None;
+            }
+        }
+
+        //  boundary restore (
+        // delayed_circumflex_auto_restore_space; "Auto-restore
+        // on space will revert if invalid (e.g. 'data ' → 'data ')"): a VOWEL-triggered
+        // backward circumflex (same-vowel V+C+V trigger, e.g. data→dât, toto→tôt,
+        // noto→nôt, hete→hêt) with NO explicit tone mark and a stop-consonant final
+        // (t/c/p) is "almost never real Vietnamese" → restore to English at the word
+        // boundary. Safe because:
+        // - an explicit tone key typed ("totos "→"tốt ") leaves a MARK → skipped here;
+        // - revert cases ("dataa "→"data ", "totoo "→"toto ", "cocoo "→"coco ") never
+        //   reach this branch with an active circumflex (kept/flagged upstream);
+        // - doubling circumflex ("caam "→"câm ") is not the backward path, so
+        //   had_vowel_triggered_circumflex is never set for it;
+        // - nasal/open finals ("giâm", "buồm", "dâu", "mưa") are outside the t/c/p
+        //   stop-final pattern and stay Vietnamese.
+        if self.had_vowel_triggered_circumflex {
+            let has_active_circumflex = self.buf.iter().any(|c| c.tone == tone::CIRCUMFLEX);
+            let only_circumflex_diacritics = self
+                .buf
+                .iter()
+                .all(|c| c.tone == tone::NONE || c.tone == tone::CIRCUMFLEX);
+            let no_tone_marks = self.buf.iter().all(|c| c.mark == mark::NONE);
+            let no_strokes = self.buf.iter().all(|c| !c.stroke);
+            let stop_final = self
+                .buf
+                .last()
+                .is_some_and(|c| matches!(c.key, keys::T | keys::C | keys::P));
+            if has_active_circumflex
+                && only_circumflex_diacritics
+                && no_tone_marks
+                && no_strokes
+                && stop_final
+            {
+                self.is_english_word = true;
+                let result = self.auto_restore_english_with_space(commit_char);
+                self.sync_buffer_with_raw_input();
+                self.last_transform = None;
+                return Some(result);
             }
         }
 
