@@ -962,17 +962,19 @@ impl Engine {
             }
             self.last_transform = None;
             self.cached_syllable_boundary = None;
-            //  — backspace must reset reverted_circumflex_key so a new
-            // word (or a vowel after partial delete) can re-trigger the circumflex
-            // transform. Without this, `meee`+Bs×5+`phee` would stay `phee`
-            // because the gate at try_tone() would still skip the transform.
-            // Also reset had_circumflex_revert: per reference it lives for the current
-            // word only and must re-arm after a delete.
-            if self.buf.is_empty() {
-                self.reverted_circumflex_key = None;
-                self.had_circumflex_revert = false;
-                self.had_vowel_triggered_circumflex = false;
-            }
+            //  (engine/mod.rs:1072-1077) — backspace resets the
+            // circumflex gate on EVERY press, not only when the buffer empties.
+            // Without this, a partial-delete path (e.g. `mee<e` leaves buf=`me`,
+            // then a fresh 'e' would try to re-trigger `e→ê`) silently absorbed
+            // the new vowel into the buf but skipped the transform. Reset both
+            // `reverted_circumflex_key` and `had_circumflex_revert` here. NOTE:
+            // `had_vowel_triggered_circumflex` is intentionally NOT reset on
+            // backspace (reference clears it only at word boundary / ESC, not in the
+            // per-key backspace path) — the boundary auto-restore ladder at
+            //  relies on it surviving partial deletes within the
+            // same word.
+            self.reverted_circumflex_key = None;
+            self.had_circumflex_revert = false;
 
             // Reset flags when buffer becomes empty
             if self.buf.is_empty() {

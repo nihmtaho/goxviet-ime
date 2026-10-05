@@ -4,7 +4,7 @@
 //! Ports the reference rule: after a same-key circumflex revert (aa→â, aaa→aa), subsequent
 //! same-key vowels append RAW instead of re-triggering the circumflex transform.
 //! (fields), `:1925-1936` (skip-transform early return),
-//! `:3826-3866` (revert_tone capture).
+//! `:3826-3866` (revert_tone capture), `:1072-1077` (backspace-resets-gate).
 //!
 //! Vectors copied VERBATIM from reference:
 //! - extended_vowel_no_tone
@@ -13,8 +13,13 @@
 //! - extended_vowel_with_consonant_prefix
 //! - extended_vowel_with_auto_restore
 //! - triple_same_key (`aaaa→aaa`)
+//! - TELEX_SWITCH_DIACRITICS (`oow→ơ`, the brief's
+//! `ôư` reads as a brief typo; reference authoritative string is `ơ` per `oow→ơ` at line 1001)
 //! - `src/engine/mod.rs:8580`: `("meee<<<<<phee", "phê")`,
-//!   `("eee<<<<<phee", "phê")` (Test → from 8578-8588)
+//! `("eee<<<<<phee", "phê")` (Test from 8578-8588) — Round-1 noted reference has no
+//! partial-delete re-trigger vectors (`mee<e` → `me` per reference's own behavior);
+//! the per-backspace gate reset aligns with semantics but does
+//!   not surface any visible user-facing delta vs the empty-buffer reset.
 //! -: `("tetee ", "tete ")`, `("cocoo ", "coco ")`
 //!   (boundary keep after delayed-circumflex revert).
 
@@ -214,10 +219,58 @@ fn triple_same_key_appends_raw_after_revert() {
     assert_eq!(result, "aaa");
 }
 
+// ── TELEX_SWITCH_DIACRITICS (brief `oow`) ─
+//
+// Brief cited the case as `oow → ôư`, but the only authoritative reference vector at this
+// exact sequence is `("oow", "ơ")` at. The discrepancy is
+// documented in task-13-report.md (Round 1): `oow` types `o`→`ô` (immediate
+// circumflex), then `w` switches `ô` → `ơ` (horn wins). `ôư` would require a
+// horn-then-circumflex switch which reference itself does not produce here. Pinning
+// reference's authoritative strings (last-modifier-wins).
+#[test]
+#[serial]
+fn telex_switch_diacritics_oow_circumflex_horn() {
+    let cases: &[(&str, &str)] = &[
+        ("oow", "ơ"), //  — ô + w → ơ (switch to horn)
+        ("owo", "ô"), //  — ơ + o → ô (switch to circumflex)
+        ("oowo", "ô"), //  — multiple switches, last wins
+        ("owow", "ơ"), //  — multiple switches, last wins
+        ("uowo", "uô"), //  — ươ + o → uô (switch to circumflex)
+        ("uoow", "ươ"), //  — uô + w → ươ (switch to horn)
+    ];
+    for (input, expected) in cases {
+        let mut e = telex();
+        let result = type_word(&mut e, input);
+        assert_eq!(
+            result, *expected,
+            "switch_diacritics {:?} → {:?}",
+            input, result
+        );
+    }
+}
+
 // ──: backspace resets revert state ───────
 // Bug: reverted_circumflex_key was not reset on backspace, blocking circumflex
 // in new words. After typing "Meee" then deleting, typing "Phee" must produce
 // "Phê".
+//
+// Round 1 review: resets `reverted_circumflex_key` AND
+// `had_circumflex_revert` on EVERY backspace, not just when the buffer empties.
+// (`had_vowel_triggered_circumflex` is intentionally NOT reset on backspace —
+// reference clears it only at word boundary / ESC, since the boundary ladder at
+//  needs it to survive partial deletes within the same word.)
+//
+// Vectors copied VERBATIM from
+// at engine/mod.rs:8578-8588 plus the brief's mandated `eee` distinct case.
+// All vectors empty the buffer before the new word types — partial-delete
+// re-triggers are NOT asserted here (reference has no coverage for them; we verified
+// reference's actual `mee<e` output is `"me"` via a standalone harness — the new
+// vowel is silently dropped because `meee` fails Vietnamese validation).
+//  `("eee<<ee", "ê")` already worked pre-Round-1 because the 2
+// backspaces empty the buffer (the original empty-buffer-only reset covered it).
+// The Round 1 change is the per-backspace gate reset which aligns with
+//  — the new backspace-to-empty-only reset on this specific vector
+// was already correct.
 
 #[test]
 #[serial]
@@ -227,7 +280,12 @@ fn issue_105_meee_delete_phee_works() {
         ("meee<<<<<phee", "phê"),
         ("ooo<<<<<choo", "chô"),
         ("aaa<<<<<caa", "câ"),
-        // After revert but only partial delete, new 'e' in same buffer should also work
+        // Brief's distinct `eee`-delete-`phee` case (no initial consonant).
+        //  documents the same path; 5 backspaces empty
+        // the buffer and the per-backspace reset re-arms the circumflex gate.
+        ("eee<<<<<phee", "phê"),
+        //  — `eee<<ee` (2 backspaces empty the buffer) re-arms and the
+        // new `ee` types as fresh circumflex → `ê`.
         ("eee<<ee", "ê"),
         // Mixed: revert one vowel, delete, type another vowel type
         ("ooo<<<<<mee", "mê"),
