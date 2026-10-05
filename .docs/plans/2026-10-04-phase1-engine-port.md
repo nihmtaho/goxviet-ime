@@ -4,7 +4,7 @@
 
 **Goal:** Bring `goxviet-core` to behavioral parity with the reference engine (releases + structural gaps found by audit), each port guarded by a regression test, without breaking the existing test suite, FFI v2 ABI, or hot-path rules.
 
-**Architecture:** Ports land inside `core/src/infrastructure/engine/` (the monolith `mod.rs` + `state/`, `transform/`, `buffer/` submodules) and `core/src/features/shortcut.rs`. Diff-driven method: reference implementations live in (paths abbreviated ** below; goxviet paths abbreviated **GV:** = `core/src/`). **Never** copy reference names/branding into public APIs, comments beyond `// Issue #NNN ` provenance notes, or data files' headers.
+**Architecture:** Ports land inside `core/src/infrastructure/engine/` (the monolith `mod.rs` + `state/`, `transform/`, `buffer/` submodules) and `core/src/features/shortcut.rs`. Diff-driven method: reference implementations live in the reference checkout (paths abbreviated **ref:** below; goxviet paths abbreviated **GV:** = `core/src/`). **Never** copy reference names/branding into public APIs, comments beyond `// Issue #NNN` provenance notes, or data files' headers.
 
 **Tech Stack:** Rust 2021, `cargo test` (integration tests in `core/tests/`), `rstest`/table-driven style, `serial_test` only where a test mutates process-global state, Criterion benches for the perf gate.
 
@@ -16,21 +16,21 @@ Execution method: **subagent-driven** (fresh implementer per task + task review 
 
 | # | Task | Status | Commits |
 |---|---|---|---|
-| 1 | Housekeeping — 3.0.0, checklist doc, `.rules` | ✅ reviewed | `98d72db` |
-| 1.5 | *(controller-added)* baseline triage → lib green | ✅ reviewed (1 fix round) | `47f2945 f5efbd2 b760a5b 5fe038a 2a9dd00` |
-| 2 | Centralize u8 send-cap | ✅ reviewed | `6094da7` |
-| 3 | Shortcut backspace by `chars().count()` | ✅ reviewed | `790f535` |
-| 4 | Case-insensitive triggers + MatchCase + ext-FFI | ✅ reviewed | `c8d1a82` |
-| 5 | Port multi-line regression tests | ✅ reviewed (1 fix round) | `cfdf78f 501e433` |
-| 6 | Word-boundary shortcuts on punctuation/Enter | ✅ reviewed (1 fix round) | `879a307 0e60d84` |
-| 7 | Revert-exactness base (telex_double_raw/ESC/English-keep) | ✅ reviewed (2 fix rounds) | `b029714 2876bfc 3d0638d 07f9631` |
-| 8 | Shift bit in `RawInputBuffer` | ✅ reviewed | `0f4c71c` |
-| — | style baseline (whole-crate rustfmt, controller) | ✅ | `dbba1e2` |
-| 9–18 | Tasks 9–18 | ✅ complete | `9078c7b..9f6473a` (task details in SDD ledger) |
+| 1 | Housekeeping — 3.0.0, checklist doc, `.rules` | ✅ reviewed | `ef9171e` |
+| 1.5 | *(controller-added)* baseline triage → lib green | ✅ reviewed (1 fix round) | `769613a ac8a968 95f9eea 7c66e0a 5d56c25` |
+| 2 | Centralize u8 send-cap | ✅ reviewed | `1729712` |
+| 3 | Shortcut backspace by `chars().count()` | ✅ reviewed | `bfe9535` |
+| 4 | Case-insensitive triggers + MatchCase + ext-FFI | ✅ reviewed | `cf0eb7d` |
+| 5 | Port multi-line regression tests | ✅ reviewed (1 fix round) | `9570d61 26560b9` |
+| 6 | Word-boundary shortcuts on punctuation/Enter | ✅ reviewed (1 fix round) | `e89a573 2a2205f` |
+| 7 | Revert-exactness base (telex_double_raw/ESC/English-keep) | ✅ reviewed (2 fix rounds) | `dfdad63 5c35942 8894b5d 70c41a8` |
+| 8 | Shift bit in `RawInputBuffer` | ✅ reviewed | `00bc0e6` |
+| — | style baseline (whole-crate rustfmt, controller) | ✅ | `c48b6cc` |
+| 9–18 | Tasks 9–18 | ✅ complete | `d7a5818..7071b5d` (task details in SDD ledger) |
 | 19 | Phase 1 close-out | ✅ complete | This close-out commit (SHA in task-19-report.md) |
-| — | Broad whole-branch review (base `930b9e6`) | ✅ approved after fix round 1 | `524959c` → `f7990af` (re-review: all findings addressed; gates: lib 764/0, baseline 74/74, fmt clean) |
+| — | Broad whole-branch review (base `930b9e6`) | ✅ approved after fix round 1 | `101ec76` → `02671f5` (re-review: all findings addressed; gates: lib 764/0, baseline 74/74, fmt clean) |
 
-**PHASE 1 COMPLETE** — 19/19 tasks + broad review approved at `f7990af` (2026-10-05). Next: Plans 2–4 (core refactor, macOS arm64 + Swift MVC, Windows TSF docs).
+**PHASE 1 COMPLETE** — 19/19 tasks + broad review approved at `02671f5` (2026-10-05). Next: Plans 2–4 (core refactor, macOS arm64 + Swift MVC, Windows TSF docs).
 
 **Gate amendment (controller ruling, applies to every task):** `cargo test` was never green at plan-base — 61 integration + 13 doc-test failures pre-date this branch (repo has a tracked-failures convention: `core/tests/failures/*.txt`). The "0 failures" gate is replaced by: **no NEW failures vs `.superpowers/sdd/2026-10-04-phase1-engine-port/baseline-failures.txt` (74)** — checked per task via `cargo test --no-fail-fast 2>&1 | grep FAILED | sort` diff; `cargo test --lib` must stay 0. Port tasks should shrink the baseline for their cluster; expectation flips require reference file:line authority.
 
@@ -58,8 +58,8 @@ Durable follow-up items surfaced by the Phase-1 broad whole-branch review (previ
 - Conventional Commits: `fix(core): …`, `feat(core): …`, `test(core): …`, `chore(core): …`, `docs(core): …`.
 - Gates after EVERY task: `cd core && cargo fmt && cargo clippy -- -D warnings && cargo test`. After Tasks 2, 12, 13 additionally `cargo bench --hot_engine` if present else `cargo bench 2>/dev/null | tail -5` to eyeball `process_key` bench — no regression beyond noise.
 - Conflict rule (spec §4.2): where ported behavior contradicts existing US1–US5 tests, prefer reference **only** when the reference test demonstrates a user-visible bug in goxviet's current behavior; otherwise keep goxviet behavior and record the deviation in `CHANGELOG.md [Unreleased] → Deviations`. Already-decided deviations: free-tone default stays `true` (GoxViet product decision); raw ring capacity stays 64.
-- Reference anchors — reference locations this plan cites (verify ranges with grep before editing; they are snapshot line numbers):
-   try_word_boundary_shortcut_with_char (:1497-1540), break-key handler (:931-965), DELETE/chained restore (:973-1131), revert-exactness/English-keep (:4898-5181), restore_to_raw (:8145-8198), telex_double captures (:1584-1603,:1667-1684), should_reset_pending_capitalize (:181-205), Result caps (:70-73), 3-vowel circumflex (:2465-2539), reverted_circumflex (:4775-4820), medial-W (:5333-5382), v-m-v-m (:5048-5073); lowercase storage (:77-86), case-insensitive lookup (:257-272), chars-count (:313-336), tests (:898-965); (WORDS:4, contains:10028).
+- Reference anchors — locations in the reference implementation this plan cites (verify ranges with grep before editing; they are snapshot line numbers):
+  `ref:engine/mod.rs` try_word_boundary_shortcut_with_char (:1497-1540), break-key handler (:931-965), DELETE/chained restore (:973-1131), revert-exactness/English-keep (:4898-5181), restore_to_raw (:8145-8198), telex_double captures (:1584-1603, :1667-1684), should_reset_pending_capitalize (:181-205), Result caps (:70-73), 3-vowel circumflex (:2465-2539), reverted_circumflex (:4775-4820), medial-W (:5333-5382), v-m-v-m (:5048-5073); `ref:engine/shortcut.rs` lowercase storage (:77-86), case-insensitive lookup (:257-272), chars-count (:313-336), tests (:898-965); `ref:data/telex_doubles.rs` (WORDS :4, contains :10028).
 
 ---
 
@@ -94,7 +94,7 @@ git show HEAD: \
 ```
 Prepend a note under the title: `> Trạng thái: PORT CHECKLIST cho Phase 1 (spec §4.1). Mỗi mục được gắn DONE/PORT/N-A trong plan .docs/plans/2026-10-04-phase1-engine-port.md.`
 
-- **Step 2: Bump versions.** `core/Cargo.toml` → `3.0.0`. `VERSION` file → `3.0.0`. In `CHANGELOG.md`, ensure `## [Unreleased]` exists with sub-headings `### Ported from the reference implementation (Phase 1)` and `### Deviations` (empty bullets for now; tasks append entries).
+- [ ] **Step 2: Bump versions.** `core/Cargo.toml` → `3.0.0`. `VERSION` file → `3.0.0`. In `CHANGELOG.md`, ensure `## [Unreleased]` exists with sub-headings `### Ported from the reference implementation (Phase 1)` and `### Deviations` (empty bullets for now; tasks append entries).
 
 - [ ] **Step 3: Fix stale `.rules`.** Replace `unified_engine.rs` / `presentation/ffi` module table row and `FFI/RustBridgeSafe` references with reality: core facade = `infrastructure/engine/mod.rs` (Phase 2 will split it); Swift FFI boundary = `Core/RustBridgeV2.swift` (still the ONLY raw-FFI place). Windows row: `C# Windows app (planned)` → `Windows TSF text service + Rust FFI core (planned — see .docs/features/platform/windows/, Phase 4)`.
 
@@ -116,7 +116,7 @@ git commit -m "chore(core): align version to 3.0.0, restore port checklist, fix 
 ### Task 2: Centralize u8 send-cap in `Result::send` / `Result::delete`
 
 **Files:**
-- Modify: `core/src/shared/types/types.rs` (`send`:120, `delete`:163 — cap at `u8::MAX`, matching)
+- Modify: `core/src/shared/types/types.rs` (`send` :120, `delete` :163 — cap at `u8::MAX`, matching ref:engine/mod.rs:70-73)
 - Test: `core/tests/port_send_cap_test.rs` (create)
 
 **Interfaces:**
@@ -152,7 +152,7 @@ Run: `cd core && cargo test --test port_send_cap_test`
 - [ ] **Step 5: Append CHANGELOG entry, commit**
 
 ```bash
-git commit -am "fix(core): cap Result send/delete count at u8::MAX " -m "fix(core): cap result send count at u8::MAX"
+git commit -am "fix(core): cap Result send/delete count at u8::MAX" -m "fix(core): cap result send count at u8::MAX"
 ```
 
 ---
@@ -197,7 +197,7 @@ fn multibyte_trigger_backspaces_by_char_count() {
 
 ### Task 4: Case-insensitive trigger storage + MatchCase default + ext-FFI wiring
 
-reference: triggers stored lowercase, lookup case-insensitive, `CaseMode::MatchCase` default transforms output. GV currently stores original case + matches case-sensitively (`GV:features/shortcut.rs:79,:82,:283`), and `ime_add_shortcut_ext_v2` accepts `case_mode` but never lowercases the trigger → MatchCase inert.
+reference: triggers stored lowercase, lookup case-insensitive, `CaseMode::MatchCase` default transforms output. GV currently stores original case + matches case-sensitively (`GV:features/shortcut.rs:79, :82, :283`), and `ime_add_shortcut_ext_v2` accepts `case_mode` but never lowercases the trigger → MatchCase inert.
 
 **Files:**
 - Modify: `core/src/features/shortcut.rs` (`Shortcut::new` :77-86, `lookup`/`lookup_for_method` :269-300, `add` dedupe/sort keys), `core/src/presentation/ffi/api.rs:567-585` (lowercase trigger when building), flip existing assertion `:790-794` (in-file unit test expecting "VN" NOT to match)
@@ -236,9 +236,9 @@ fn match_case_mode_transforms_output() {
 ```
 
 - [ ] **Step 2: Run — expect FAIL** (first lookup returns None).
-- **Step 3: Implement** per +:257-272: lowercase on store; lowercased compare in both lookups; sorted trigger list stays lowercase; `add()` collision detection compares lowercase. Flip the in-file unit test at:790-794 to now assert the match (and update its doc comment). Fix `api.rs` ext path: `trigger: trigger_str.to_lowercase()`.
-- **Step 4: Run full suite.** Any pre-existing goxviet test that *depends* on case-sensitivity failing → apply conflict rule: check if it models a GoxViet product decision (search its origin in CHANGELOG US-items); if not, update to reference semantics. Record each flipped test in the commit message.
-- **Step 5: CHANGELOG + commit** `feat(core): case-insensitive shortcut triggers with MatchCase `
+- [ ] **Step 3: Implement** per `ref:engine/shortcut.rs` :77-86 + :257-272: lowercase on store; lowercased compare in both lookups; sorted trigger list stays lowercase; `add()` collision detection compares lowercase. Flip the in-file unit test at :790-794 to now assert the match (and update its doc comment). Fix `api.rs` ext path: `trigger: trigger_str.to_lowercase()`.
+- [ ] **Step 4: Run full suite.** Any pre-existing goxviet test that *depends* on case-sensitivity failing → apply conflict rule: check if it models a GoxViet product decision (search its origin in CHANGELOG US-items); if not, update to reference semantics. Record each flipped test in the commit message.
+- [ ] **Step 5: CHANGELOG + commit** `feat(core): case-insensitive shortcut triggers with MatchCase`
 
 ---
 
@@ -253,7 +253,7 @@ Engine already preserves `\n` (audit: `GV:features/shortcut.rs` escape/unescape 
 **Interfaces:**
 - Consumes: Task 3 (char-count) + Task 4 (MatchCase) results. Produces: committed vectors (used again in Phase 2 golden corpus).
 
-- **Step 1: Read**, then write the equivalent table:
+- [ ] **Step 1: Read**, then write the equivalent table:
 
 ```rust
 //! reference multi-line shortcut replacement vectors.
@@ -299,7 +299,7 @@ fn single_newline_replacement() {
 ```
 
 - [ ] **Step 2: Run** `cargo test --test port_shortcut_multiline_test` — fix any failures within shortcut.rs ONLY if caused by Task 3/4 interaction (e.g. `\n`-upper invariance); if all pass, that is a valid outcome (test-only port).
-- **Step 3: CHANGELOG note + commit** `test(core): port reference multiline shortcut vectors`
+- [ ] **Step 3: CHANGELOG note + commit** `test(core): port reference multiline shortcut vectors`
 
 ---
 
@@ -308,7 +308,7 @@ fn single_newline_replacement() {
 GV fires `try_word_boundary_shortcut` on SPACE only (`GV:infrastructure/engine/mod.rs:659`); reference fires on any break key incl. ENTER, appends the trigger char only for space.
 
 **Files:**
-- Modify: `core/src/infrastructure/engine/mod.rs` — refactor `try_word_boundary_shortcut` (:1897) into `try_word_boundary_shortcut_with_char(trigger_char: char) -> Result` (space → `Some(' ')`, punct/enter → `None`, per reference comment: platform types punctuation itself); call it from the break-key path (:766-835, incl. RETURN/ENTER keys:36/76) and keep SPACE path using it with `' '`; also accumulate break chars into `shortcut_prefix` on the break path (check `try_break_char_shortcut`:1867-1895 — likely already at parity, verify).
+- Modify: `core/src/infrastructure/engine/mod.rs` — refactor `try_word_boundary_shortcut` (:1897) into `try_word_boundary_shortcut_with_char(trigger_char: char) -> Result` (space → `Some(' ')`, punct/enter → `None`, per the reference's comment: platform types punctuation itself); call it from the break-key path (:766-835, incl. RETURN/ENTER keys:36/76) and keep SPACE path using it with `' '`; also accumulate break chars into `shortcut_prefix` on the break path (check `try_break_char_shortcut` :1867-1895 — likely already at parity, verify).
 - Test: `core/tests/port_shortcut_boundary_test.rs` (create)
 
 **Interfaces:**
@@ -352,15 +352,15 @@ fn space_trigger_still_appends_space() {
 ```
 
 - [ ] **Step 2: Run — expect FAIL** (`ko.` stays `ko.` — no match on period).
-- **Step 3: Implement** — port semantics into GV: the function may fire from both `on_key` break branch and SPACE branch; guard `has_non_letter_prefix` and empty-buffer-without-prefix exactly as reference (:1501-1512). Keep `word_history` push/clearing behavior of GV's existing space path (do NOT change commit flow — space path must keep its `check_and_restore_english_at_boundary` ordering at:641-659: English check BEFORE shortcut).
+- [ ] **Step 3: Implement** — port semantics into GV: the function may fire from both `on_key` break branch and SPACE branch; guard `has_non_letter_prefix` and empty-buffer-without-prefix exactly as the reference (:1501-1512). Keep `word_history` push/clearing behavior of GV's existing space path (do NOT change commit flow — space path must keep its `check_and_restore_english_at_boundary` ordering at :641-659: English check BEFORE shortcut).
 - [ ] **Step 4: Full suite green; bench peek.**
-- **Step 5: CHANGELOG + commit** `feat(core): fire word-boundary shortcuts on punctuation and Enter `
+- [ ] **Step 5: CHANGELOG + commit** `feat(core): fire word-boundary shortcuts on punctuation and Enter`
 
 ---
 
 ### Task 7: Revert-exactness base — telex_double_raw capture + ESC semantics + English-keep at boundary
 
-This is the big cluster: reference tracks the exact raw string before a telex revert (`telex_double_raw` + len,, captures at:1584-1603 &:1667-1684), uses it in `restore_to_raw` (:8145-8198, incl. restore-after-revert even when no active transform), and gates auto-restore with: telex-doubles whitelist lookup (:4898-4919), keep-displayed if buffer valid-English/keep.dic (:4947-4969), ss/ff final check (:4974-5008), `had_mark_revert`/`had_circumflex_revert`/`ends_with_double_modifier` guards (:5128-5181). Go to tests first.
+This is the big cluster: reference tracks the exact raw string before a telex revert (`telex_double_raw` + len, captures at :1584-1603 & :1667-1684), uses it in `restore_to_raw` (:8145-8198, incl. restore-after-revert even when no active transform), and gates auto-restore with: telex-doubles whitelist lookup (:4898-4919), keep-displayed if buffer valid-English/keep.dic (:4947-4969), ss/ff final check (:4974-5008), `had_mark_revert`/`had_circumflex_revert`/`ends_with_double_modifier` guards (:5128-5181). Go to tests first.
 
 **Files:**
 - Test: `core/tests/port_revert_keep_english_test.rs` (create)
@@ -369,7 +369,7 @@ This is the big cluster: reference tracks the exact raw string before a telex re
 **Interfaces:**
 - Produces (decided by outcomes): `had_mark_revert: bool`, `telex_double_raw: Option<String>`, `telex_double_raw_len: usize` fields on `Engine`; `restore_to_raw` prefers stored base. Consumes Task 2 caps.
 
-- **Step 1: Write the battery** — one table test per reference vector, expected values verbatim from reference tests (open each reference before asserting):
+- [ ] **Step 1: Write the battery** — one table test per reference vector, expected values verbatim from reference tests (open each reference before asserting):
 
 ```rust
 //! reference revert-exactness cluster: /off-ESC, hiss,
@@ -400,16 +400,16 @@ fn telex() -> Engine {
 
 - [ ] **Step 2: Run.** Record pass/fail per vector — passes are DONE-evidence (note in CHANGELOG Deviations table), failures are the port targets. Expect most to fail.
 - [ ] **Step 3: Implement in two commits.**
-  (a) **telex-doubles data port**: copy → `core/src/data/telex_doubles.rs`; replace reference header comment; expose `pub fn contains(word_lower: &str) -> bool` (binary search, same algorithm); register `mod telex_doubles;` in `core/src/data/mod.rs`; unit tests: `contains("poor")`, `contains("daddy")`, `!contains("zzqq")`. Commit `feat(core): add telex-doubles English whitelist `.
-  (b) **revert-state port**: add fields `had_mark_revert`, `telex_double_raw: Option<String>`, `telex_double_raw_len`, `had_any_transform` + capture sites (mirror ww→w &:1667-1684 ddd→dd: capture BEFORE revert), `ends_with_double_modifier()`, `is_raw_input_valid_english()`; integrate into `check_and_restore_english_at_boundary` (GV:4470+) the decision ladder from &:5128-5181: (i) if telex revert happened, build candidate from `telex_double_raw`+subsequent and check `telex_doubles::contains` + `english_dict` + `keep_english` → keep DISPLAYED buffer form, not raw; (ii) `had_mark_revert` + short raw (≤4) + last-two keys equal `r` → keep; (iii) `is_buffer_invalid_vietnamese` equivalent — goxviet uses phonotactic+dict scoring: reuse `language_decision` adapters, do NOT port reference's bespoke validator wholesale. `restore_to_raw`: use stored base + don't early-exit when transform already reverted. Commit `fix(core): keep displayed English after telex revert and restore exact raw on ESC `.
-- **Step 4: Full suite green.** Any pre-existing GV test now failing (e.g. double-tone tests asserting raw restore): resolve per conflict rule with a *behavior-diff note* in commit body; reference wins on user-visible English-word bugs, GoxViet's explicit-Vietnamese-tone guard (GV:4590-4619) is RETAINED.
+  (a) **telex-doubles data port**: copy → `core/src/data/telex_doubles.rs`; replace reference header comment; expose `pub fn contains(word_lower: &str) -> bool` (binary search, same algorithm); register `mod telex_doubles;` in `core/src/data/mod.rs`; unit tests: `contains("poor")`, `contains("daddy")`, `!contains("zzqq")`. Commit `feat(core): add telex-doubles English whitelist`.
+  (b) **revert-state port**: add fields `had_mark_revert`, `telex_double_raw: Option<String>`, `telex_double_raw_len`, `had_any_transform` + capture sites (mirror :1584-1603 ww→w & :1667-1684 ddd→dd: capture BEFORE revert), `ends_with_double_modifier()`, `is_raw_input_valid_english()`; integrate into `check_and_restore_english_at_boundary` (GV:4470+) the decision ladder from :4898-5008 & :5128-5181: (i) if telex revert happened, build candidate from `telex_double_raw`+subsequent and check `telex_doubles::contains` + `english_dict` + `keep_english` → keep DISPLAYED buffer form, not raw; (ii) `had_mark_revert` + short raw (≤4) + last-two keys equal `r` → keep; (iii) `is_buffer_invalid_vietnamese` equivalent — goxviet uses phonotactic+dict scoring: reuse `language_decision` adapters, do NOT port reference's bespoke validator wholesale. `restore_to_raw`: use stored base + don't early-exit when transform already reverted. Commit `fix(core): keep displayed English after telex revert and restore exact raw on ESC`.
+- [ ] **Step 4: Full suite green.** Any pre-existing GV test now failing (e.g. double-tone tests asserting raw restore): resolve per conflict rule with a *behavior-diff note* in commit body; reference wins on user-visible English-word bugs, GoxViet's explicit-Vietnamese-tone guard (GV:4590-4619) is RETAINED.
 - [ ] **Step 5: CHANGELOG + bench peek + commit** (already two commits; final `git commit --amend`-free follow-up if docs changed).
 
 ---
 
 ### Task 8: Shift bit in `RawInputBuffer` — symbols survive restore
 
-reference stores `(key, caps, shift)` (`key_to_char_ext`); GV ring stores `(u16, bool)` (`GV:shared/buffer/raw_input_buffer.rs:51,:90,:115`), so `@ # $` built via Shift re-restore as `2 3 4`.
+reference stores `(key, caps, shift)` (`key_to_char_ext`); GV ring stores `(u16, bool)` (`GV:shared/buffer/raw_input_buffer.rs:51, :90, :115`), so `@ # $` built via Shift re-restore as `2 3 4`.
 
 **Files:**
 - Modify: `core/src/shared/buffer/raw_input_buffer.rs` (entry → `(u16, bool, bool)`; `push(key, caps, shift)`, `pop() -> Option<(u16,bool,bool)>`, `as_slice`, iterator item), all call sites (`infrastructure/engine/mod.rs` push/pop/iter sites, `state/restore.rs`, `state/history.rs`), rebuild paths use `utils::key_to_char_ext(key, caps, shift)` (exists, GV:utils.rs:17)
@@ -441,7 +441,7 @@ fn shift_symbol_survives_esc_restore() {
 (Executor: open + `utils::key_to_char_ext` and pin the exact expected string; the invariant is: **no shift-symbol key ever re-materializes as its base digit**.)
 
 - [ ] **Step 2: Run — expect FAIL** (restore emits `2`).
-- **Step 3: Implement** the tuple change, compiler-guided through all call sites; when pushing from `on_key` (non-ext), pass `shift = caps` fallback consistent with reference (`on_key` treats `caps || shift` — see GV:587).
+- [ ] **Step 3: Implement** the tuple change, compiler-guided through all call sites; when pushing from `on_key` (non-ext), pass `shift = caps` fallback consistent with reference (`on_key` treats `caps || shift` — see GV:587).
 - [ ] **Step 4: Full suite green; clippy.**
 - [ ] **Step 5: CHANGELOG + commit** `fix(core): preserve shift flag in raw input history so symbols survive restores`
 
@@ -463,9 +463,9 @@ fn shift_symbol_survives_esc_restore() {
 ```
 
 - [ ] **Step 2: Run — expect FAIL.**
-- **Step 3: Port** verbatim logic (V-M-V-M scan over buffer keys), hook at the same ladder position (before raw-restore fallback, after dict checks).
+- [ ] **Step 3: Port** verbatim logic (V-M-V-M scan over buffer keys), hook at the same ladder position (before raw-restore fallback, after dict checks).
 - [ ] **Step 4: Suite green.**
-- **Step 5: commit** `fix(core): keep displayed form for alternating v-m-v-m revert words `
+- [ ] **Step 5: commit** `fix(core): keep displayed form for alternating v-m-v-m revert words`
 
 ---
 
@@ -481,13 +481,13 @@ fn shift_symbol_survives_esc_restore() {
 plus a regression guard copied verbatim from the existing passing vector in `core/tests/foreign_consonants_test.rs` (the `test_w_at_word_start_is_literal…` case — keep its exact input/expectation) so the port does not regress word-start literal-w behavior.
 
 - [ ] **Step 1: Run new test — expect FAIL** (`banwfg ` restores to raw `banwfg `).
-- **Step 2: Port** medial-W skip into the boundary/mid-word restore decision.
+- [ ] **Step 2: Port** medial-W skip into the boundary/mid-word restore decision.
 - [ ] **Step 3: Full suite green — `foreign_consonants_test.rs` MUST stay green.**
-- **Step 4: CHANGELOG + commit** `fix(core): do not auto-restore Vietnamese words with medial w `
+- [ ] **Step 4: CHANGELOG + commit** `fix(core): do not auto-restore Vietnamese words with medial w`
 
 ### Task 11: Edit-after-restore state machine ()
 
-Add `restored_pending_clear: bool`, `restored_is_ascii: bool`, `auto_capitalize_used` re-pending + `re_detect_last_transform()` + `re_detect_pending_u_horn()` (:973-993,:1078-1131,:4590-4648) to GV restore-on-backspace path (`GV:mod.rs:848-879`), replacing GV's blunt `invalidate_last`-on-any-key at:925-928 where reference semantics apply.
+Add `restored_pending_clear: bool`, `restored_is_ascii: bool`, `auto_capitalize_used` re-pending + `re_detect_last_transform()` + `re_detect_pending_u_horn()` (:973-993, :1078-1131, :4590-4648) to GV restore-on-backspace path (`GV:mod.rs:848-879`), replacing GV's blunt `invalidate_last`-on-any-key at :925-928 where reference semantics apply.
 
 **Files:** Modify `core/src/infrastructure/engine/mod.rs`; Test `core/tests/port_edit_after_restore_test.rs` (create)
 
@@ -506,25 +506,25 @@ use goxviet_core::utils::type_word;
     assert_eq!(type_word(&mut telex(), "sow w"), "sow");  // sow→sơ Sp Bs restores 'sơ'; then w reverts to 'sow'
 }
 #[test] fn horn_reappears_after_restore() {
-    assert_eq!(type_word(&mut telex(), "duow c"), "dươc"); //  family
+    assert_eq!(type_word(&mut telex(), "duow c"), "dươc");
 }
 ```
 (If `type_word` semantics differ for the space flow, mirror `word_history_test.rs` style: drive `keys::DELETE` manually — copy that file's helpers.)
 
 - [ ] **Step 2: Run — expect FAILs.**
-- **Step 3: Implement** per reference excerpts (restored_pending_clear armed on history-pop restore; cleared by next key; consonant→clear buffer first, modifier→keep restored buffer; ASCII-only restore clears on any letter; re_detect_* rebuild `last_transform`/`pending_u_horn` from restored buffer exactly as).
+- [ ] **Step 3: Implement** per reference excerpts (restored_pending_clear armed on history-pop restore; cleared by next key; consonant→clear buffer first, modifier→keep restored buffer; ASCII-only restore clears on any letter; re_detect_* rebuild `last_transform`/`pending_u_horn` from restored buffer exactly as :4590-4648).
 - [ ] **Step 4: Suite green — word_history_test.rs & backspace_spec_compliance_test.rs especially.**
-- **Step 5: commit** `fix(core): restored words remain editable by modifiers `
+- [ ] **Step 5: commit** `fix(core): restored words remain editable by modifiers`
 
 ### Task 12: Chained multi-word restore + break-key retention + restore-on-break (/131, dd.)
 
-**Files:** Modify `core/src/infrastructure/engine/mod.rs` (DELETE path:848-880 re-arm per; break path:766-835 push history + `spaces_after_commit = 1` + punct-vs-navigation rule + `try_auto_restore_on_break` per,:8111-8143); Test `core/tests/port_break_and_chain_test.rs` (create)
+**Files:** Modify `core/src/infrastructure/engine/mod.rs` (DELETE path :848-880 re-arm per :1078-1099; break path :766-835 push history + `spaces_after_commit = 1` + punct-vs-navigation rule + `try_auto_restore_on_break` per :931-965, :8111-8143); Test `core/tests/port_break_and_chain_test.rs` (create)
 
 - [ ] **Step 1: Failing tests**
 
 ```rust
 #[test] fn break_then_backspace_then_tone() {
-    assert_eq!(type_word(&mut telex(), "ddu. f"), "Đu.ù "); // EXACT expected per: "ddu."+Bs+"f" ⇒ "đù"
+    assert_eq!(type_word(&mut telex(), "ddu. f"), "Đu.ù "); // EXACT expected (ref:bug_reports_test.rs:2143-2152): "ddu."+Bs+"f" ⇒ "đù"
 }
 #[test] fn chained_multiword_restore() {
     // "dươc vẫn " → 5×DELETE → "j" ⇒ "được"
@@ -540,9 +540,9 @@ use goxviet_core::utils::type_word;
 (Pin exact expectations by RUNNING the same sequences against the reference: compile a tiny scratch — or read the reference tests' asserted strings at cited lines. Do not guess.)
 
 - [ ] **Step 2: Run — expect FAIL.**
-- **Step 3: Implement** both paths per reference anchors; navigation keys (TAB/RETURN/arrows) clear history; `;` `,` `.` increment the spaces counter.
+- [ ] **Step 3: Implement** both paths per reference anchors; navigation keys (TAB/RETURN/arrows) clear history; `;` `,` `.` increment the spaces counter.
 - [ ] **Step 4: Suite green; bench peek (extra pop loops are O(1) ring ops).**
-- **Step 5: commit** `fix(core): chained backspace restore across break keys `
+- [ ] **Step 5: commit** `fix(core): chained backspace restore across break keys`
 
 ### Task 13: Circumflex revert cluster (`oow→ôư`, `eee→phee→phê`, `totoo`-keep)
 
@@ -550,34 +550,34 @@ Add `had_circumflex_revert: bool`, `reverted_circumflex_key: Option<u16>`, `had_
 
 **Files:** Modify `core/src/infrastructure/engine/mod.rs` (+ `transform/` submodule as needed); Test `core/tests/port_circumflex_revert_test.rs`
 
-- **Step 1: Failing tests** — vectors straight from + item: `oow` → `ôư`; `meee`+DELETE×5+`phee` → `phê`; `totoo`+space keeps `toto`; `eee`-delete-`phee` case; assert exact strings from reference test file citations.
+- [ ] **Step 1: Failing tests** — vectors straight from ref:engine_test.rs:384-532 + release item: `oow` → `ôư`; `meee`+DELETE×5+`phee` → `phê`; `totoo`+space keeps `toto`; `eee`-delete-`phee` case; assert exact strings from reference test file citations.
 - [ ] **Step 2: Run — expect FAIL.**
-- **Step 3: Implement** — three fields, capture on circumflex-revert sites, and in mark/extended-vowel handlers allow the reverted vowel key to start a NEW circumflex pair. Also add `had_mark_revert`-driven `pending_mark_revert_pop` ONLY if the `totoo` case requires it (minimal port; note in commit).
+- [ ] **Step 3: Implement** — three fields, capture on circumflex-revert sites, and in mark/extended-vowel handlers allow the reverted vowel key to start a NEW circumflex pair. Also add `had_mark_revert`-driven `pending_mark_revert_pop` ONLY if the `totoo` case requires it (minimal port; note in commit).
 - [ ] **Step 4: Suite green — telex_circumflex_vowel_tone_block_test.rs MUST stay green (it covers DONE tafoo guard).**
-- **Step 5: commit** `fix(core): valid extended-vowel transforms after circumflex revert `
+- [ ] **Step 5: commit** `fix(core): valid extended-vowel transforms after circumflex revert`
 
 ### Task 14: Three-vowel backward circumflex — `xuất/buồm/muốn` + `hojpow → hợp` + `dataad` guard + `booofng` verification
 
 **Files:** Modify `core/src/infrastructure/engine/mod.rs` backward-circumflex region (:1561-1609) per exceptions; Test `core/tests/port_circumflex_3vowel_test.rs`
 
-- **Step 1: Tests** — from reference: `xuata`→`xuất`, `buomfsm`/`muons` family (read comment block for exact vectors, incl. its cases), plus verification vectors `hojpow`→`hợp`, `dataad`→`data`-family, `booofng`→`boòng`. Run FIRST: hojpow/dataad/booofng may pass (DONE-UNCERTAIN); keep passing ones as regression tests regardless.
+- [ ] **Step 1: Tests** — from reference: `xuata`→`xuất`, `buomfsm`/`muons` family (read comment block for exact vectors, incl. its cases), plus verification vectors `hojpow`→`hợp`, `dataad`→`data`-family, `booofng`→`boòng`. Run FIRST: hojpow/dataad/booofng may pass (DONE-UNCERTAIN); keep passing ones as regression tests regardless.
 - [ ] **Step 2: Run — record failures; failing ones drive implementation.**
-- **Step 3: Implement** only what fails: extend GV backward-circumflex to 3-vowel nucleus cases per reference exception table; do not port DelayedCircumflex Transform variant unless a test demands it (goxviet circumflex is immediate — likely DONE by existing paths; verify).
+- [ ] **Step 3: Implement** only what fails: extend GV backward-circumflex to 3-vowel nucleus cases per reference exception table; do not port DelayedCircumflex Transform variant unless a test demands it (goxviet circumflex is immediate — likely DONE by existing paths; verify).
 - [ ] **Step 4: Suite green.**
-- **Step 5: commit** `fix(core): backward circumflex for three-vowel words xuất/buồm/muốn ` (adjust subject to what actually got ported)
+- [ ] **Step 5: commit** `fix(core): backward circumflex for three-vowel words xuất/buồm/muốn` (adjust subject to what actually got ported)
 
 ### Task 15: skip_w→ư at all positions + pending-capitalize neutral keys + shortcut-after-clear retype
 
 Three small independent engine tweaks — one task, three commits.
 
-- **15a skip_w:** change `GV:mod.rs:2007` `if self.skip_w_shortcut && self.buf.is_empty()` → unconditional skip when `skip_w_shortcut`, keeping horn path (`ow→ơ`, `uw→ư`) alive. Test `core/tests/port_skip_w_test.rs`: set `skip_w` true: `nhw`→`nhw` (no ư), `tfowr`→`tơ`? — mirror reference test file vectors; `ow→ơ`, `uw→ư` still work. Commit `fix(core): skip_w option blocks w→ư mid-word `.
-- **15b capitalize neutral keys:** port `should_reset_pending_capitalize` into GV punct handler:626-629 — quotes/parens/brackets/tab do NOT cancel pending capitalization; add `auto_capitalize_used` re-pending on DELETE. Test: `."v` flow → `."V`? — pin from reference test; assert neutral keys keep pending, plain letters after non-punctuation still lowercase. Commit `fix(core): neutral keys preserve pending auto-capitalise `.
-- **15c shortcut retype after clear:** reset `has_non_letter_prefix = false` when a letter starts typing into an empty buffer (— GV letter path ~:1050 lacks it; GV:902 already clears elsewhere — verify which path the reference fix guards, port minimally). Port the 3 reference vectors from. Commit `fix(core): shortcuts fire again after clear-all and retype `.
+- [ ] **15a skip_w:** change `GV:mod.rs:2007` `if self.skip_w_shortcut && self.buf.is_empty()` → unconditional skip when `skip_w_shortcut`, keeping horn path (`ow→ơ`, `uw→ư`) alive. Test `core/tests/port_skip_w_test.rs`: set `skip_w` true: `nhw`→`nhw` (no ư), `tfowr`→`tơ`? — mirror reference test file vectors; `ow→ơ`, `uw→ư` still work. Commit `fix(core): skip_w option blocks w→ư mid-word`.
+- [ ] **15b capitalize neutral keys:** port `should_reset_pending_capitalize` into GV punct handler :626-629 — quotes/parens/brackets/tab do NOT cancel pending capitalization; add `auto_capitalize_used` re-pending on DELETE. Test: `."v` flow → `."V`? — pin from reference test; assert neutral keys keep pending, plain letters after non-punctuation still lowercase. Commit `fix(core): neutral keys preserve pending auto-capitalise`.
+- [ ] **15c shortcut retype after clear:** reset `has_non_letter_prefix = false` when a letter starts typing into an empty buffer (:1133 — GV letter path ~:1050 lacks it; GV:902 already clears elsewhere — verify which path the reference fix guards, port minimally). Port the 3 reference vectors from `ref:core/tests/integration_test.rs:3598-3679`. Commit `fix(core): shortcuts fire again after clear-all and retype`.
 
 ### Task 16: Dictionary data — `đoòng`/`sơn đoòng` + verify `lwu`/`moef`/`nurses`
 
 - [ ] **Step 1:** `./scripts/manage_dict.py add đoòng` and `add "sơn đoòng"` (compound → follow script's compound convention; check `manage_dict.py --help` + existing entries for multiword). `./scripts/manage_dict.py sync`.
-- **Step 2: Failing/verification tests** in `core/tests/port_dict_data_test.rs`: `gooongf`-style: `ddoowfng` → `đoòng` (verify encoding from `dictionary_vietnamese_test.rs:1029-1031` conventions), `lwu`→`lưu` flow, `moef`→`moè`? (reference: says `moef` → "mè"? — the item says huyền on oe ⇒ read reference commit test at citation), `nurses ` stays `nurses ` in Telex (region + auto-restore). Run to classify DONE vs PORT; implement only real failures using reference anchors.
+- [ ] **Step 2: Failing/verification tests** in `core/tests/port_dict_data_test.rs`: `gooongf`-style: `ddoowfng` → `đoòng` (verify encoding from `dictionary_vietnamese_test.rs:1029-1031` conventions), `lwu`→`lưu` flow, `moef`→`moè`? (reference: says `moef` → "mè"? — the item says huyền on oe ⇒ read reference commit test at citation), `nurses ` stays `nurses ` in Telex (region + auto-restore). Run to classify DONE vs PORT; implement only real failures using reference anchors.
 - [ ] **Step 3:** full suite green → commit `feat(core): extend VN dictionary with đoòng compounds; pin lwu/moef/nurses vectors`.
 
 ### Task 17: FFI correctness — `key_consumed` in basic process + deviation docs
@@ -592,16 +592,16 @@ Audit finding: `ime_process_key_v2` never writes `key_consumed` (hardcoded false
 
 ### Task 18: Golden corpus for Phase 2
 
-- **Step 1: Create** `core/tests/golden_corpus_test.rs`: a `const SEQUENCES: &[&str]` (≥150 entries: all /212/167/ vectors from this plan + the vector tables in `double_tone_english_test.rs`, `esc_restore_test.rs`, `word_history_test.rs`, `dictionary_vietnamese_test.rs` sample 60 + `telex_circumflex_vowel_tone_block_test.rs` + `auto_capitalise_test.rs`), run through `type_word` with a fixed Engine (Telex, defaults identical to `Engine::default()` config snapshot), compare against `core/tests/data/golden_phase1.json`.
+- [ ] **Step 1: Create** `core/tests/golden_corpus_test.rs`: a `const SEQUENCES: &[&str]` (≥150 entries: all /212/167/ vectors from this plan + the vector tables in `double_tone_english_test.rs`, `esc_restore_test.rs`, `word_history_test.rs`, `dictionary_vietnamese_test.rs` sample 60 + `telex_circumflex_vowel_tone_block_test.rs` + `auto_capitalise_test.rs`), run through `type_word` with a fixed Engine (Telex, defaults identical to `Engine::default()` config snapshot), compare against `core/tests/data/golden_phase1.json`.
 - [ ] **Step 2: Generate:** run test with env `GOLDEN_UPDATE=1` (test code: when env set, write file instead of assert) — commit the generated JSON as truth.
 - [ ] **Step 3:** run normally → PASS. `cargo test` full suite green.
 - [ ] **Step 4: commit** `test(core): capture phase-1 golden output corpus for phase-2 refactor`
 
 ### Task 19: Phase 1 close-out — checklist classification write-back
 
-- **Step 1:** Open; annotate every →143 line as `- ✅ DONE (pre-existing)`, `- ✅ PORTED (Phase 1: <task>)`, `- ✅ PORTED (cluster: reference #NNN)`, `- ⏭ macOS (Phase 3)`, `- ⏭ N/A (reason)`. Use this plan's audit tables as source.
+- [ ] **Step 1:** Open; annotate every →143 line as `- ✅ DONE (pre-existing)`, `- ✅ PORTED (Phase 1: <task>)`, `- ✅ PORTED (cluster: reference #NNN)`, `- ⏭ macOS (Phase 3)`, `- ⏭ N/A (reason)`. Use this plan's audit tables as source.
 - [ ] **Step 2:** `cargo test` + `cargo bench` final gate; record bench numbers in commit body.
-- **Step 3: commit** `docs(core): finalize port checklist classification (Phase 1 complete)`
+- [ ] **Step 3: commit** `docs(core): finalize port checklist classification (Phase 1 complete)`
 
 ---
 

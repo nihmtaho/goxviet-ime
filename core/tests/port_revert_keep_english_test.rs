@@ -103,8 +103,7 @@ fn daddy_no_restore_when_auto_restore_disabled() {
     assert_eq!(type_word(&mut e, "daddy "), "dady ");
 }
 
-// General telex-doubles whitelist ladder (
-// english_auto_restore_test.rs:763-767,:232-243).
+// General telex-doubles whitelist ladder (english_auto_restore_test.rs:763-767, :232-243).
 #[test]
 fn daddy_space_restores() {
     assert_eq!(type_word(&mut telex(), "daddy "), "daddy ");
@@ -258,7 +257,7 @@ fn alternating_tail_shift_modifiers_emit_capital_r() {
 // after it is a horn/breve attempt (Vietnamese), NOT an English pattern, so
 // the boundary auto-restore ladder must skip the raw restore.
 // `banwfg ` → `bằng ` (b-a-n + w breve on a + f huyền + g → "bằng").
-// Vectors copied from
+// Vectors copied from the reference's tests/english_auto_restore_test.rs:1432-1447
 // (`w_medial_vowel_modifier_pattern`).
 
 #[test]

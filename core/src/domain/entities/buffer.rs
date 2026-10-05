@@ -8,7 +8,7 @@ use std::fmt;
 /// Maximum buffer size (characters)
 ///
 /// Matches the reference engine's `Buffer::MAX` (`MAX = 256` in
-///). The buffer is considered
+/// `engine/buffer.rs`). The buffer is considered
 /// full once it reaches this many characters.
 const MAX_BUFFER_SIZE: usize = 256;
 

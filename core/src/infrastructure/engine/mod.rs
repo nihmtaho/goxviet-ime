@@ -193,16 +193,16 @@ pub struct Engine {
     had_mark_revert: bool,
     /// Tracks if a circumflex vowel pattern (aa/ee/oo) was reverted in the current word.
     had_circumflex_revert: bool,
-    ///  — Tracks the vowel key that triggered a circumflex revert (e.g. the
+    /// — Tracks the vowel key that triggered a circumflex revert (e.g. the
     /// 3rd 'o' in `ooo` which reverted `ô` back to `oo`). When `Some(key)`, the
     /// next same-key vowel press skips the circumflex transform in `try_tone`,
     /// appending the vowel raw instead. Cleared on backspace
     /// so a new word can re-trigger circumflex cleanly.
     reverted_circumflex_key: Option<u16>,
-    ///  — Tracks if a V+C+V delayed-circumflex pattern was triggered by a
+    /// — Tracks if a V+C+V delayed-circumflex pattern was triggered by a
     /// vowel key (e.g. `toto` → 2nd 'o' triggers circumflex on first 'o'). Used
     /// by the boundary auto-restore ladder so e.g. `totoo ` keeps `toto`
-    ///  instead of restoring to English.
+    /// instead of restoring to English.
     had_vowel_triggered_circumflex: bool,
     /// Tracks if any Vietnamese transform was ever applied during the current word,
     /// even if later reverted. Used by ESC restore to decide raw restoration.
@@ -485,23 +485,23 @@ impl Engine {
 
     /// Helper to handle break sequence commit.
     ///
-    ///   — break keys
+    /// — break keys
     /// RETAIN the committed word: the buffer is pushed to word history and the
     /// break char counts as one separator in the backspace-restore window
     /// (`spaces_after_commit = 1`), so `word.` + Backspace + tone modifier can
     /// still edit the word. With an empty buffer, any key with VISIBLE output
     /// extends the window (reference's `break_key_to_char` map for punctuation, plus
     /// plain digits which reference treats as backspace-undoable buffer content,
-    ///  +); navigation keys (TAB/RETURN/arrows)
+    /// :76-106 + :4080-4087); navigation keys (TAB/RETURN/arrows)
     /// clear the history.
     fn commit_and_break_sequence(&mut self, key: u16, caps: bool, shift: bool) -> Result {
-        //  — run the auto-restore ladder before the buffer is committed.
+        // — run the auto-restore ladder before the buffer is committed.
         // When it fires, the ladder already left the buffer in plain-keystroke
         // form (repopulates from raw_input; GV does this via
         // sync_buffer_with_raw_input() inside each restore branch).
         let restore_result = self.try_auto_restore_on_break();
 
-        //  — push committed buffer to history and arm the restore
+        // — push committed buffer to history and arm the restore
         // window; visible characters extend it, navigation keys clear it.
         if !self.buf.is_empty() {
             if self.word_history_enabled {
@@ -510,7 +510,7 @@ impl Engine {
             self.spaces_after_commit = 1; // Break char counts as 1 space for restore
         } else if self.spaces_after_commit > 0 && utils::key_to_char_ext(key, caps, shift).is_some()
         {
-            //  — visible output keeps the word one more backspace away.
+            // — visible output keeps the word one more backspace away.
             // reference's map here is `break_key_to_char` (punctuation incl. shifted
             // symbols); plain digits are NOT break keys in reference —
             // they are pushed into the buffer as ordinary content
@@ -521,7 +521,7 @@ impl Engine {
             // digit never clears the history/window.
             self.spaces_after_commit = self.spaces_after_commit.saturating_add(1);
         } else {
-            //  — keys with NO visible output (TAB, RETURN, arrows)
+            // — keys with NO visible output (TAB, RETURN, arrows)
             // indicate the user moved away: clear the history and the window.
             self.word_history.clear();
             self.spaces_after_commit = 0;
@@ -890,7 +890,7 @@ impl Engine {
                     self.pending_punct_context.clear();
                 } else if key == keys::RETURN || key == keys::ENTER {
                     // Enter starts a new sentence immediately — no SPACE is needed after it.
-                    //  update boundary state BEFORE word-boundary shortcut handling
+                    // update boundary state BEFORE word-boundary shortcut handling
                     // so Enter can still trigger shortcuts like "ko<Enter>" -> "không<Enter>".
                     // The flag survives clear() (see Engine::clear), so we set it now and let
                     // the common break-key path below handle commit / shortcut matching.
@@ -903,7 +903,7 @@ impl Engine {
                     self.pending_punct_context.clear();
                 }
             }
-            //: Word-boundary shortcuts fire on punctuation and Enter too.
+            // Word-boundary shortcuts fire on punctuation and Enter too.
             // Examples: "ko." -> "không." or "ko<Enter>" -> "không<Enter>".
             let trigger_char = if key == keys::RETURN || key == keys::ENTER {
                 Some('\n')
@@ -916,7 +916,7 @@ impl Engine {
                     self.clear();
                     self.is_english_word = false;
                     self.raw_input.clear();
-                    //  — a fired word-boundary shortcut ends the editing
+                    // — a fired word-boundary shortcut ends the editing
                     // context: drop the pending restore window with it.
                     self.word_history.clear();
                     self.spaces_after_commit = 0;
@@ -949,7 +949,7 @@ impl Engine {
 
             // Backspace-after-space / backspace-after-break feature: restore the
             // previous word once every separator is undone.
-            //  (/) — ONE unified counter:
+            // :970-1000 — ONE unified counter:
             // break keys commit into the same spaces_after_commit window, so
             // "word." + Backspace + modifier re-opens the committed word for
             // editing exactly like "word " + Backspace + modifier.
@@ -972,7 +972,7 @@ impl Engine {
             }
 
             // DON'T reset spaces_after_commit when the buffer is non-empty!
-            //  The user might delete all new input and still want to
+            // The user might delete all new input and still want to
             // restore the previous word. Reset happens only on: break-key commit,
             // ESC, ctrl, or a new word commit.
 
@@ -994,7 +994,7 @@ impl Engine {
             }
             self.last_transform = None;
             self.cached_syllable_boundary = None;
-            //  (engine/mod.rs:1072-1077) — backspace resets the
+            // (engine/mod.rs:1072-1077) — backspace resets the
             // circumflex gate on EVERY press, not only when the buffer empties.
             // Without this, a partial-delete path (e.g. `mee<e` leaves buf=`me`,
             // then a fresh 'e' would try to re-trigger `e→ê`) silently absorbed
@@ -1003,14 +1003,14 @@ impl Engine {
             // `had_vowel_triggered_circumflex` is intentionally NOT reset on
             // backspace (reference clears it only at word boundary / ESC, not in the
             // per-key backspace path) — the boundary auto-restore ladder at
-            //  relies on it surviving partial deletes within the
+            // relies on it surviving partial deletes within the
             // same word.
             self.reverted_circumflex_key = None;
             self.had_circumflex_revert = false;
 
             // Reset flags when buffer becomes empty
             if self.buf.is_empty() {
-                //   — CHAINED multi-word
+                // — CHAINED multi-word
                 // restore: when a restored buffer is fully deleted via continuous
                 // backspaces and history still holds the previous word, re-arm the
                 // window so the NEXT Backspace pops that word. restored_pending_clear
@@ -1064,7 +1064,7 @@ impl Engine {
             self.restored_is_ascii = false;
         }
 
-        //  (engine/mod.rs:1133-1138) — reset `has_non_letter_prefix` when the
+        // (engine/mod.rs:1133-1138) — reset `has_non_letter_prefix` when the
         // user starts typing a letter into an empty buffer. Without this, the DELETE
         // path's line 991 sets `has_non_letter_prefix = true` whenever the user empties
         // the buffer (whether via the restore-from-history window at line 924 or the
@@ -1281,7 +1281,7 @@ impl Engine {
     /// Main processing pipeline - pattern-based
     #[inline]
     fn process(&mut self, key: u16, caps: bool, shift: bool) -> Result {
-        //: RETROACTIVE TRIPLE-O MARK.
+        // :4232-4286: RETROACTIVE TRIPLE-O MARK.
         // After a triple-o circumflex revert ("booo" → "boo"), revert_tone's English
         // bypass adds a following tone key RAW into the buffer (mirrors reference's buffer
         // state [B,O,O,F,N,G]), so "booofng" arrives at 'g' with buffer [B,O,O,F,N]
@@ -1440,7 +1440,7 @@ impl Engine {
                             });
 
                         // INSTANT RESTORE: If already transformed, undo immediately.
-                        //  exemption: Vietnamese triple-o partial
+                        // exemption: Vietnamese triple-o partial
                         // patterns ("đoo" + 'n' completing toward "đoòng") carry a
                         // literal double-o nucleus that looks English-invalid; reference skips
                         // the raw restore for them (the stroke must NOT be reverted).
@@ -1838,7 +1838,7 @@ impl Engine {
                                     // For backward application to be valid, need at least C-V-C pattern
                                     // Minimum: 3 chars (initial consonant, vowel, final consonant)
                                     // Or 4 chars if digraph final.
-                                    //  exception: a vowel-initial V(mark)+C buffer
+                                    // exception: a vowel-initial V(mark)+C buffer
                                     // ("afma" → à + m + a → ầ + m,; the U+A(mark)+T+A
                                     // "uất" shape) qualifies with only 2 chars when the sole
                                     // vowel already carries an explicit tone MARK — a mark can
@@ -2109,7 +2109,7 @@ impl Engine {
     /// The `trigger_char` determines whether the trigger char is appended to the output
     /// (space appends, punctuation/Enter do not — the platform types those).
     fn try_word_boundary_shortcut_with_char(&mut self, trigger_char: char) -> Result {
-        //: Allow shortcuts with special char prefix (like "#fne").
+        // Allow shortcuts with special char prefix (like "#fne").
         // If shortcut_prefix is set, we still try to match even with empty buffer.
         if self.buf.is_empty() && self.shortcut_prefix.is_empty() {
             return Result::none();
@@ -2259,7 +2259,7 @@ impl Engine {
         }
 
         // If user disabled w→ư shortcut, skip w→ư conversion entirely.
-        //   — unconditional suppression: skip applies
+        // — unconditional suppression: skip applies
         // EVERYWHERE the standalone shortcut would fire, not just at word start.
         // The horn modifier path ("ow"→"ơ", "uw"→"ư") lives in `try_tone` and
         // is intentionally NOT gated by skip_w_shortcut, so horn transforms survive.
@@ -2734,7 +2734,7 @@ impl Engine {
             }
         }
 
-        //  — Extended vowel mode: skip circumflex transform after revert.
+        // — Extended vowel mode: skip circumflex transform after revert.
         // After `aaa→aa` revert, the next same-key vowel must append RAW instead of
         // re-triggering `aa→â`. Only blocks Circumflex (tone_type); other modifiers
         // (sắc/huyền/hỏi/ngã/nặng) still work normally on the buffer.
@@ -2917,7 +2917,7 @@ impl Engine {
                                 };
 
                                 if vowel_matches && c.tone == tone::NONE {
-                                    //  + 2444-2449 exception table: a
+                                    // + 2444-2449 exception table: a
                                     // same-vowel circumflex trigger whose target is IMMEDIATELY
                                     // FOLLOWED by another vowel is only valid when that pair
                                     // forms a valid diphthong — "coup" + "o" → [O,U] invalid →
@@ -3106,7 +3106,7 @@ impl Engine {
 
         self.last_transform = Some(Transform::Tone(key, tone_val));
         self.had_any_transform = true;
-        //  — V+C+V delayed circumflex was applied via the vowel-trigger
+        // — V+C+V delayed circumflex was applied via the vowel-trigger
         // backward path (e.g. `toto` → 2nd 'o' puts circumflex on 1st 'o'). Track it
         // so the boundary auto-restore ladder can keep the reverted buffer later
         // (e.g. `totoo ` keeps `toto ` instead of restoring to English).
@@ -3545,7 +3545,7 @@ impl Engine {
     /// Revert tone transformation
     fn revert_tone(&mut self, key: u16, caps: bool) -> Result {
         self.last_transform = None;
-        //  — Track which vowel triggered the circumflex revert so subsequent
+        // — Track which vowel triggered the circumflex revert so subsequent
         // same-key vowels (extended vowel mode) append raw instead of re-triggering
         // the circumflex transform. Cleared on backspace.
         self.reverted_circumflex_key = Some(key);
@@ -3978,7 +3978,7 @@ impl Engine {
             //
             // Both cases need to reposition the tone mark based on Vietnamese phonology.
             //
-            //  — Skip reposition when we're in extended-vowel mode (after a
+            // — Skip reposition when we're in extended-vowel mode (after a
             // circumflex revert). The new char is a LITERAL append (`aaa→aa`,
             // `aaaa→aaa`); repositioning the sắc/huyền etc. would silently move
             // the mark and produce e.g. `aáa` instead of `áaa`. The tone stays on
@@ -4057,7 +4057,7 @@ impl Engine {
         // e.g., "phát" is valid Vietnamese → won't restore even if "phat" looks English
         // e.g., "cóst" is invalid Vietnamese + "cost" in dictionary → restores correctly
         //
-        //  — skip the confidence restore while we're in extended-vowel mode
+        // — skip the confidence restore while we're in extended-vowel mode
         // (post circumflex revert). The new char is a literal append (`aaaa→aaa`),
         // and the buf (e.g. `hảaa`) intentionally looks like English phonotactically
         // — every literal vowel extension past 3 of a kind triggers the L2 cluster
@@ -4324,7 +4324,7 @@ impl Engine {
         self.re_detect_last_transform();
     }
 
-    ///  — restore the deferred
+    /// — restore the deferred
     /// u-horn marker from a trailing `u(no tone) + o(horn)` buffer pattern.
     fn re_detect_pending_u_horn(&mut self) {
         self.pending_u_horn_pos = None;
@@ -4341,7 +4341,7 @@ impl Engine {
         }
     }
 
-    ///  — reconstruct modifier
+    /// — reconstruct modifier
     /// toggle state from the restored buffer so a repeated modifier can revert it.
     fn re_detect_last_transform(&mut self) {
         self.last_transform = None;
@@ -4498,7 +4498,7 @@ impl Engine {
         .is_valid
     }
 
-    ///: Detect an alternating V-M-V-M / V-M-V-M-V pattern at the END of
+    /// Detect an alternating V-M-V-M / V-M-V-M-V pattern at the END of
     /// `raw_input` where the same vowel and same mark alternate. Used by the boundary
     /// keep-English ladder to recognise English words that absorbed a Telex tone
     /// modifier mid-word and then reverted it (e.g. `herere` → `here`).
@@ -4512,7 +4512,7 @@ impl Engine {
     ///    - or last 4 keys form V-M-V-M with same vowel & same mark (e.g. `herer`);
     /// 4. buffer has no stroke (đ) — stroke indicates a different intent path.
     ///
-    /// Ported from. GoxViet's per-keystroke
+    /// Ported from :5048-5116. GoxViet's per-keystroke
     /// logic differs from reference (it doesn't revert marks on already-circumflexed vowels),
     /// so the buf can be dirty at boundary — the ladder's `reconstruct_alternating_tail`
     /// rebuilds the clean form for emission.
@@ -4584,7 +4584,7 @@ impl Engine {
         is_vmvmv || is_vmvm
     }
 
-    ///  helper: returns `true` if the alternating pattern detected by
+    /// helper: returns `true` if the alternating pattern detected by
     /// `is_alternating_mark_pattern` is V-M-V-M-V (5-tail, ends with vowel); `false`
     /// if it is V-M-V-M (4-tail, ends with mark). Used by the ladder to pick the
     /// correct tail length for `tail_start = n - tail_len`. Caller must have
@@ -4599,7 +4599,7 @@ impl Engine {
         crate::data::keys::is_vowel(raw[n - 1].0)
     }
 
-    ///: Reconstruct ONLY the alternating tail of raw_input. The detector
+    /// Reconstruct ONLY the alternating tail of raw_input. The detector
     /// (`is_alternating_mark_pattern`) has already classified the pattern type
     /// (V-M-V-M-V at last 5 keys, or V-M-V-M at last 4 keys); this walker only walks
     /// those tail keys with revert-aware logic so the ladder can emit the clean form
@@ -4872,11 +4872,11 @@ impl Engine {
         false
     }
 
-    ///  (`is_raw_input_valid_english`) — structural English
+    /// :6065-6091 (`is_raw_input_valid_english`) — structural English
     /// qualification of the raw keystrokes for the unified auto-restore ladder: every
     /// key must be a letter (consonant or vowel) and, for inputs longer than 2 keys,
     /// at least one vowel is required. Consumed by the boundary restores that gate on
-    /// it (Check 4 and siblings at:5193/:5275/:5285) — raw containing
+    /// it (Check 4 and siblings at :5193/:5275/:5285) — raw containing
     /// digits/symbols can NEVER be English-qualified, so Vietnamese-intent garbage
     /// like "to1to" keeps its transform instead of being rewritten to raw.
     fn is_raw_input_valid_english(&self) -> bool {
@@ -5120,7 +5120,7 @@ impl Engine {
         None
     }
 
-    ///   — the buffer is a Vietnamese
+    /// — the buffer is a Vietnamese
     /// triple-o word: a literal "OO" nucleus that standard NA-PAC validation
     /// rejects, but which is valid Vietnamese when the pattern completes
     /// ("boòng", "moóc", "đoòng"). `pending` appends one virtual consonant key so
@@ -5202,12 +5202,12 @@ impl Engine {
             && oo_at_end
     }
 
-    ///  `is_vietnamese_triple_o_word` — buffer as-is, no pending key.
+    /// `is_vietnamese_triple_o_word` — buffer as-is, no pending key.
     fn is_vietnamese_triple_o_word(&self) -> bool {
         self.triple_o_word(None)
     }
 
-    ///  `handle_normal_letter`'s raw-sync (the "asign"→"assign" fix) treats a
+    /// `handle_normal_letter`'s raw-sync (the "asign"→"assign" fix) treats a
     /// raw-input that is longer than the buffer as a reverted-modifier discrepancy and
     /// overwrites the buffer with literal keys. For triple-o patterns the discrepancy is
     /// legitimate — a stroke (dd→đ) or an absorbed double vowel — and syncing would revert
@@ -5257,7 +5257,7 @@ impl Engine {
             return None;
         }
 
-        //  exemption: the literal "oo" nucleus of a triple-o word
+        // exemption: the literal "oo" nucleus of a triple-o word
         // has no NA-PAC combo entry; reference exempts triple-o patterns from invalid-pattern
         // restores. "[đ,o,o,n]" + 'g' would-complete the valid final → skip ("đoòng").
         if self.is_vietnamese_triple_o_word() || self.triple_o_word(Some(new_key)) {
@@ -5299,7 +5299,7 @@ impl Engine {
             return None;
         }
 
-        //  exemption: "đoo" + 'n' is the partial triple-o pattern
+        // exemption: "đoo" + 'n' is the partial triple-o pattern
         // that completes to "đoòng" (reference "ddooongf"). The literal "oo" cluster looks
         // open-only to NA-PAC and would restore the stroke to "ddoon"; reference exempts
         // triple-o words from invalid-pattern restores.
@@ -5354,7 +5354,7 @@ impl Engine {
         restore::instant_restore_english(&self.buf, &self.raw_input)
     }
 
-    ///  — auto-restore invalid Vietnamese to raw
+    /// — auto-restore invalid Vietnamese to raw
     /// English when a BREAK key is pressed (not SPACE). Unlike the space
     /// boundary, the break char itself is NOT emitted — the app types it.
     /// Example: "tẽt" (from "text") + '.' → "text" then the '.' passes
@@ -5379,7 +5379,7 @@ impl Engine {
     fn auto_restore_english_with_space(&self, commit_char: Option<char>) -> Result {
         let mut result = restore::auto_restore_english(&self.buf, &self.raw_input);
         if commit_char.is_none() && result.count > 0 {
-            //  — "Does NOT include the break key (it's passed through
+            // — "Does NOT include the break key (it's passed through
             // by the app)". The shared helper always appends a trailing space;
             // trim it for break-boundary restores.
             result.count -= 1;
@@ -5390,7 +5390,7 @@ impl Engine {
     /// Build the candidate raw string used for telex_doubles whitelist lookup.
     /// When a double revert happened, reconstruct from the captured base plus any
     /// subsequent keys; otherwise use the full raw_input history.
-    // Phase-2 perf: boundary-path String allocation, parity with
+    // Phase-2 perf: boundary-path String allocation, parity with :4947-4969.
     fn build_telex_double_candidate(&self) -> String {
         if let Some(ref stored) = self.telex_double_raw {
             let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
@@ -5413,7 +5413,7 @@ impl Engine {
     /// Build raw chars from telex_double_raw (if stored) + subsequent raw_input,
     /// or fall back to converting all of raw_input to chars. Mirrors reference's
     /// collect_raw_chars so whitelist-based restore outputs the exact English word.
-    // Phase-2 perf: boundary-path Vec<char> allocation, parity with
+    // Phase-2 perf: boundary-path Vec<char> allocation, parity with :4981-5008.
     fn build_raw_chars_exact(&self) -> Option<Vec<char>> {
         if let Some(ref stored) = self.telex_double_raw {
             let mut chars: Vec<char> = stored.chars().collect();
@@ -5486,15 +5486,15 @@ impl Engine {
         if self.method != 0 {
             return false;
         }
-        //  — evaluated only when the buffer has no stroke (đ).
+        // — evaluated only when the buffer has no stroke (đ).
         if self.buf.iter().any(|c| c.stroke) {
             return false;
         }
-        //  — buffer must be structurally valid Vietnamese.
+        // — buffer must be structurally valid Vietnamese.
         if self.is_buffer_invalid_vietnamese() {
             return false;
         }
-        //, applied at — VN-specific vowel shape. In GV,
+        // :4882-4886, applied at :5376 — VN-specific vowel shape. In GV,
         // breve ă shares tone::HORN (see data::chars::tone), matching reference where
         // "breve uses HORN value".
         let has_vn_specific_mark = self
@@ -5505,26 +5505,26 @@ impl Engine {
             return false;
         }
         // Phase-2 perf: boundary-only Vec copy of the raw buffer (reads raw_input
-        // positionally; reference does the same on its Vec at:5347-5373).
+        // positionally; reference does the same on its Vec at :5347-5373).
         let raw: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
-        //  — 'w' at final position is English ("law"/"saw"/"raw" keep
+        // — 'w' at final position is English ("law"/"saw"/"raw" keep
         // restoring via the trailing-W branch).
         let w_at_end = raw.last().map(|(k, _, _)| *k == keys::W).unwrap_or(false);
         if w_at_end {
             return false;
         }
-        //  — context is judged around the LAST 'w' in the sequence.
+        // — context is judged around the LAST 'w' in the sequence.
         let Some(w_pos) = raw.iter().rposition(|(k, _, _)| *k == keys::W) else {
             return false;
         };
-        //  — a real consonant must follow 'w' (tone modifiers excluded).
+        // — a real consonant must follow 'w' (tone modifiers excluded).
         let has_consonants_after_w = raw[w_pos + 1..].iter().any(|(k, _, _)| {
             keys::is_consonant(*k) && !matches!(*k, keys::S | keys::F | keys::R | keys::X | keys::J)
         });
         if !has_consonants_after_w {
             return false;
         }
-        //  — 'w' must be medial (a vowel precedes it); word-initial 'w'
+        // — 'w' must be medial (a vowel precedes it); word-initial 'w'
         // ("west", "water") keeps its English restore behaviour.
         raw[..w_pos].iter().any(|(k, _, _)| keys::is_vowel(*k))
     }
@@ -5756,7 +5756,7 @@ impl Engine {
                 }
             }
 
-            //  ALTERNATING V-M-V-M KEEP (ported):
+            // ALTERNATING V-M-V-M KEEP (ported):
             // Detect an alternating vowel-mark-vowel-mark pattern at the end of raw_input
             // (e.g. `herere` = e-r-e-r-e with one hỏi mark reverted → buf "here"). When the
             // raw string is NOT a real English word, the buf has no diacritic marks, and the
@@ -5783,8 +5783,8 @@ impl Engine {
                 if !self.instant_restore_enabled {
                     // Fall through; downstream ladder runs as if no pattern detected.
                 } else {
-                    //  no-diacritic safety (adapted for GV): a marked buf can be
-                    // reinterpreted before GV's explicit-tone guard at:5313. Port reference's check
+                    // no-diacritic safety (adapted for GV): a marked buf can be
+                    // reinterpreted before GV's explicit-tone guard at :5313. Port reference's check
                     // but adapted: fire unless BOTH the buf has diacritic marks AND the last
                     // raw key is a tone modifier (the explicit-tone guard's "explicit" condition).
                     // For V-M-V-M-V the last raw key is always a vowel, so the guard doesn't apply.
@@ -5894,7 +5894,7 @@ impl Engine {
             return None;
         }
 
-        //  EXTENDED VOWEL keep — boundary rule.
+        // EXTENDED VOWEL keep — boundary rule.
         // When we're in extended-vowel mode (`reverted_circumflex_key.is_some()`)
         // AND every vowel in the buffer is the same key, the user is typing a
         // literal extended pattern (`hảaa`, `áaa`, `nhéee`). The buf looks
@@ -5913,7 +5913,7 @@ impl Engine {
             }
         }
 
-        //  Check 4 — V+C+V circumflex with stop-consonant
+        // Check 4 — V+C+V circumflex with stop-consonant
         // final (reference; `data `/`toto `/
         // `noto `/`hete ` → English; "Auto-restore on space
         // will revert if invalid"). Mirrored line by line:
@@ -6029,7 +6029,7 @@ impl Engine {
             }
         }
 
-        // MEDIAL-W VIETNAMESE SKIP (ported from, reference):
+        // MEDIAL-W VIETNAMESE SKIP (ported from :5333-5382):
         // `w` after a vowel with consonants after it is a horn/breve attempt on a
         // structurally valid Vietnamese syllable ("banwfg" → "bằng", "canwfg" →
         // "cằng"), NOT an English letter — skip the phonotactic raw-restore runs
@@ -6061,7 +6061,7 @@ impl Engine {
             if !is_real_vietnamese {
                 use crate::data::keys as k;
 
-                //,5337-5384 — raw restore is warranted when
+                // :5274-5277,5337-5384 — raw restore is warranted when
                 // the composed buffer is structurally invalid Vietnamese and the raw
                 // sequence matches an English modifier pattern. Keep structurally valid,
                 // horned Vietnamese even when the dictionary lacks the open form (e.g.
@@ -7157,7 +7157,7 @@ mod tests {
         // returns `Result::none()` (no backspace count, no replacement text) — the OS
         // deletes the grapheme itself. See commit 52fd06d ("Simplified DELETE handling
         // to fix Spotlight autocomplete bug") and the reference
-        //.
+        // (engine/mod.rs:1101).
         let mut e = Engine::new();
         e.set_method(0); // Telex
         e.set_enabled(true);
@@ -7254,7 +7254,7 @@ mod tests {
         // The engine no longer computes a "fast path" backspace count; it returns
         // `Result::none()` and the OS deletes each screen char (commit 52fd06d
         // "Simplified DELETE handling to fix Spotlight autocomplete bug", matching
-        // the reference at).
+        // the reference at engine/mod.rs:1101).
         let mut e = Engine::new();
         e.set_method(0); // Telex
         e.set_enabled(true);

@@ -1,9 +1,9 @@
-//! reference backspace reset,,,
-//!,, — Circumflex-revert cluster.
+//! Reference backspace reset — Circumflex-revert cluster.
+//!
 //!
 //! Ports the reference rule: after a same-key circumflex revert (aa→â, aaa→aa), subsequent
 //! same-key vowels append RAW instead of re-triggering the circumflex transform.
-//! (fields), `:1925-1936` (skip-transform early return),
+//! :318-326 (fields), `:1925-1936` (skip-transform early return),
 //! `:3826-3866` (revert_tone capture), `:1072-1077` (backspace-resets-gate).
 //!
 //! Vectors copied VERBATIM from reference:
@@ -226,7 +226,7 @@ fn triple_same_key_appends_raw_after_revert() {
 // ── TELEX_SWITCH_DIACRITICS (brief `oow`) ─
 //
 // Brief cited the case as `oow → ôư`, but the only authoritative reference vector at this
-// exact sequence is `("oow", "ơ")` at. The discrepancy is
+// exact sequence is `("oow", "ơ")` at typing_test.rs:1001. The discrepancy is
 // documented in task-13-report.md (Round 1): `oow` types `o`→`ô` (immediate
 // circumflex), then `w` switches `ô` → `ơ` (horn wins). `ôư` would require a
 // horn-then-circumflex switch which reference itself does not produce here. Pinning
@@ -235,12 +235,12 @@ fn triple_same_key_appends_raw_after_revert() {
 #[serial]
 fn telex_switch_diacritics_oow_circumflex_horn() {
     let cases: &[(&str, &str)] = &[
-        ("oow", "ơ"), //  — ô + w → ơ (switch to horn)
-        ("owo", "ô"), //  — ơ + o → ô (switch to circumflex)
-        ("oowo", "ô"), //  — multiple switches, last wins
-        ("owow", "ơ"), //  — multiple switches, last wins
-        ("uowo", "uô"), //  — ươ + o → uô (switch to circumflex)
-        ("uoow", "ươ"), //  — uô + w → ươ (switch to horn)
+        ("oow", "ơ"),   //  — ô + w → ơ (switch to horn)
+        ("owo", "ô"),   //  — ơ + o → ô (switch to circumflex)
+        ("oowo", "ô"),  //  — multiple switches, last wins
+        ("owow", "ơ"),  //  — multiple switches, last wins
+        ("uowo", "uô"), // — ươ + o → uô (switch to circumflex)
+        ("uoow", "ươ"), // — uô + w → ươ (switch to horn)
     ];
     for (input, expected) in cases {
         let mut e = telex();
@@ -262,9 +262,9 @@ fn telex_switch_diacritics_oow_circumflex_horn() {
 // `had_circumflex_revert` on EVERY backspace, not just when the buffer empties.
 // (`had_vowel_triggered_circumflex` is intentionally NOT reset on backspace —
 // reference clears it only at word boundary / ESC, since the boundary ladder at
-//  needs it to survive partial deletes within the same word.)
+// :5415-5439 needs it to survive partial deletes within the same word.)
 //
-// Vectors copied VERBATIM from
+// Vectors copied VERBATIM from `test_circumflex_revert_reset_on_backspace`
 // at engine/mod.rs:8578-8588 plus the brief's mandated `eee` distinct case.
 // All vectors empty the buffer before the new word types — those cover the
 // reference-authored cases.
@@ -283,7 +283,7 @@ fn telex_switch_diacritics_oow_circumflex_horn() {
 //     revert; 2 backspaces leave `àa`; fresh `aa` is treated as a brand-new
 //     circumflex pair — but the existing hỏi tone on the first vowel blocks
 //     the doubling transform via the tafoo guard, so the output stays `àa`).
-// These three vectors are the round-2 TDD anchor — pre-fix (b2be8b5) they
+// These three vectors are the round-2 TDD anchor — pre-fix (79946b6) they
 // were `nhee`, `nheee`, `àaa` respectively. Confirmed green against current
 // code via the same harness the re-reviewer used.
 
@@ -296,10 +296,10 @@ fn issue_105_meee_delete_phee_works() {
         ("ooo<<<<<choo", "chô"),
         ("aaa<<<<<caa", "câ"),
         // Brief's distinct `eee`-delete-`phee` case (no initial consonant).
-        //  documents the same path; 5 backspaces empty
+        // documents the same path; 5 backspaces empty
         // the buffer and the per-backspace reset re-arms the circumflex gate.
         ("eee<<<<<phee", "phê"),
-        //  — `eee<<ee` (2 backspaces empty the buffer) re-arms and the
+        // — `eee<<ee` (2 backspaces empty the buffer) re-arms and the
         // new `ee` types as fresh circumflex → `ê`.
         ("eee<<ee", "ê"),
         // Mixed: revert one vowel, delete, type another vowel type
@@ -315,16 +315,12 @@ fn issue_105_meee_delete_phee_works() {
     for (input, expected) in cases {
         let mut e = telex();
         let result = type_word(&mut e, input);
-        assert_eq!(
-            result, *expected,
-            " reset: {:?} → {:?}",
-            input, result
-        );
+        assert_eq!(result, *expected, " reset: {:?} → {:?}", input, result);
     }
 }
 
 // ──: delayed-circumflex revert boundary keep ─────────────────────
-//  ("tetee ", "tete "), ("cocoo ", "coco ").
+// engine_test.rs:778 ("tetee ", "tete "), ("cocoo ", "coco ").
 // After V+C+V → V(CIRCUMFLEX)+C+V revert (e.g. "toto"→"tôt"→"toto" then
 // typing one more 'o' reverts via double-key rule), SPACE must keep the
 // reverted buffer (no English auto-restore).
@@ -336,7 +332,7 @@ fn issue_105_meee_delete_phee_works() {
 #[test]
 #[serial]
 fn issue_367_delayed_circumflex_revert_boundary_keep() {
-    //  "totoo " → "toto " — same cluster shape as reference test "tetee "→"tete ".
+    // "totoo " → "toto " — same cluster shape as reference test "tetee "→"tete ".
     let mut e = telex();
     let result = type_word(&mut e, "totoo ");
     assert_eq!(result, "toto ", " totoo: got {:?}", result);
@@ -345,7 +341,7 @@ fn issue_367_delayed_circumflex_revert_boundary_keep() {
 #[test]
 #[serial]
 fn issue_367_tetee_keeps_tete() {
-    //  (`("tetee ", "tete ")`).
+    // engine_test.rs:778 (`("tetee ", "tete ")`).
     let mut e = telex();
     let result = type_word(&mut e, "tetee ");
     assert_eq!(result, "tete ", "tetee: got {:?}", result);
@@ -354,7 +350,7 @@ fn issue_367_tetee_keeps_tete() {
 #[test]
 #[serial]
 fn issue_367_cocoo_keeps_coco() {
-    //  (`("cocoo ", "coco ")`).
+    // engine_test.rs:779 (`("cocoo ", "coco ")`).
     let mut e = telex();
     let result = type_word(&mut e, "cocoo ");
     assert_eq!(result, "coco ", "cocoo: got {:?}", result);

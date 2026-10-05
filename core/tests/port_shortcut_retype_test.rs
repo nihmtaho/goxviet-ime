@@ -11,7 +11,7 @@
 //! }
 //! ```
 //!
-//! reference test vectors from:
+//! reference test vectors (integration_test.rs:3605-3705):
 //! - `:3605` `shortcut_works_after_delete_all_and_retype` — `ko` + SPACE → "không ", then
 //!   DELETE × 6 → `ko`, then SPACE → should trigger "không " again.
 //! - `:3648` `shortcut_works_after_partial_delete_and_retype` — same with DELETE × 3, SPACE,
@@ -40,7 +40,7 @@ fn engine_with_ko_shortcut() -> Engine {
     e
 }
 
-///  shortcut_works_after_delete_all_and_retype.
+/// shortcut_works_after_delete_all_and_retype.
 /// Type `ko` + SPACE → expands to `không `; DELETE × 6 (deletes "không "); type
 /// `ko` again + SPACE → must expand to `không ` a second time.
 #[test]
@@ -84,7 +84,7 @@ fn shortcut_fires_after_delete_all_and_retype() {
     let _ = (r4, r5); // silence unused
 }
 
-///  shortcut_works_after_partial_delete_and_retype.
+/// shortcut_works_after_partial_delete_and_retype.
 /// "ko" → "không " → DELETE × 3 (partial) → SPACE → "ko" → SPACE.
 #[test]
 #[serial]
@@ -117,7 +117,7 @@ fn shortcut_fires_after_partial_delete_and_retype() {
     );
 }
 
-///  shortcut_works_multiple_delete_retype_cycles.
+/// shortcut_works_multiple_delete_retype_cycles.
 /// 3 successive cycles of expand → delete all → retype → expand.
 #[test]
 #[serial]

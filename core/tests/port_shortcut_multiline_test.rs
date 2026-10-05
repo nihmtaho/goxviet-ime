@@ -13,7 +13,7 @@ fn table(trigger: &str, replacement: &str) -> ShortcutTable {
 #[test]
 fn multiline_replacement() {
     let t = table("addr", "123 Nguyễn Huệ\nQuận 1\nTP.HCM");
-    //  — dropped backspace_count==4 assert; char-count backspacing
+    // — dropped backspace_count==4 assert; char-count backspacing
     // is covered by port_shortcut_case_test.rs (multibyte_trigger_backspaces_by_char_count)
     assert_eq!(
         t.try_match("addr", Some(' '), true).unwrap().output,
@@ -23,9 +23,9 @@ fn multiline_replacement() {
 
 #[test]
 fn multiline_preserves_newlines() {
-    //  — trigger renamed "ml" → "sig2" (avoids clashing with the "sig" vectors below)
+    // — trigger renamed "ml" → "sig2" (avoids clashing with the "sig" vectors below)
     let s = Shortcut::new("sig2", "Dòng 1\nDòng 2\nDòng 3");
-    //  — dropped assert_eq!(shortcut.replacement, replacement); the
+    // — dropped assert_eq!(shortcut.replacement, replacement); the
     // exact-output asserts in tests 1/3/4/5 imply stored-replacement equality
     assert!(s.replacement.contains('\n'));
 }
@@ -33,7 +33,7 @@ fn multiline_preserves_newlines() {
 #[test]
 fn multiline_case_matching_upper() {
     let t = table("sig", "Trân trọng\nNguyễn Văn A");
-    //  — dropped backspace_count==3 assert; covered by
+    // — dropped backspace_count==3 assert; covered by
     // port_shortcut_case_test.rs (multibyte_trigger_backspaces_by_char_count)
     assert_eq!(
         t.try_match("SIG", Some(' '), true).unwrap().output,
@@ -56,14 +56,14 @@ fn multiline_titlecase_leaves_later_lines() {
 #[test]
 fn single_newline_replacement() {
     let t = table("br", "\n");
-    //  — dropped backspace_count==2 assert; covered by
+    // — dropped backspace_count==2 assert; covered by
     // port_shortcut_case_test.rs (multibyte_trigger_backspaces_by_char_count)
     assert_eq!(t.try_match("br", Some(' '), true).unwrap().output, "\n ");
 }
 
 #[test]
 fn multiline_immediate_shortcut() {
-    //  — immediate-trigger vector: matches on the
+    // — immediate-trigger vector: matches on the
     // non-boundary path (key_char=None, is_word_boundary=false)
     let mut t = ShortcutTable::new();
     let mut s = Shortcut::immediate("---", "━━━━━━━━━━\n");
@@ -74,5 +74,5 @@ fn multiline_immediate_shortcut() {
     assert!(result.is_some());
     let m = result.unwrap();
     assert_eq!(m.output, "━━━━━━━━━━\n"); //
-    assert!(!m.include_trigger_key); //  — immediate path never includes the trigger key
+    assert!(!m.include_trigger_key); // — immediate path never includes the trigger key
 }

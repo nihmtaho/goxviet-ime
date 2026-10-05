@@ -14,9 +14,9 @@
 //!   `afma`→`ầm` (`:2544`).
 //! - delayed_circumflex_horn_switching:
 //!   `hojpw`→`hợp`, `hojpow`→`hợp`, `hojpo`→`hộp`, `hopjw`→`hợp`.
-//! - bug_dataad_false_stroke_after_circumflex_revert
-//!: `dataad`→`datad`, `dduotoj`→`đuột`.
-//! - (family): `xuatas`→`xuất` (:30007),
+//! - `bug_reports_test.rs:2117-2122` bug_dataad_false_stroke_after_circumflex_revert
+//!   `dataad`→`datad`, `dduotoj`→`đuột`.
+//! - `vietnamese_telex_pairs.txt`: `xuatas`→`xuất` (:30007),
 //!   `buomfo`→`buồm` (:1320), `muonsgo`/`muonsog`→`muống` (:17610/:17612),
 //!   `muonso`→`muốn` (:17611), `muonsw`→`mướn` (:17613).
 //! - (typing-order variants):
@@ -56,12 +56,12 @@ fn three_vowel_backward_circumflex_comment_block() {
         ("giama", "giâm"),   // gi-initial + any single-consonant final (:2514)
         ("afma", "ầm"),      // marked target + coda m + same-vowel trigger: à+m → ầ+m (:2544)
         ("coupo", "coupo"),  // [O,U] invalid diphthong → circumflex BLOCKED (:2449)
-        ("data ", "data "), // English false positive auto-restores on space (:2443;)
-        ("toto ", "toto "), // no-mark stop-final V+C+V restore
-        ("noto ", "noto "), //
-        ("hete ", "hete "), //
-        ("dataa ", "data "), //  (revert then boundary-keep)
-        ("dataas", "datas"), //  (revert then 's' stays a letter)
+        ("data ", "data "),  // English false positive auto-restores on space (:2443;)
+        ("toto ", "toto "),  // no-mark stop-final V+C+V restore
+        ("noto ", "noto "),  //
+        ("hete ", "hete "),  //
+        ("dataa ", "data "), // (revert then boundary-keep)
+        ("dataas", "datas"), // (revert then 's' stays a letter)
     ];
     for (input, expected) in cases {
         let mut e = telex();
@@ -82,7 +82,7 @@ fn three_vowel_backward_circumflex_comment_block() {
 // key — here the VNI '6' circumflex modifier, which IS recorded in raw_input — fails
 // the qualification, so the Vietnamese transform is KEPT, never rewritten to raw.
 // reference never restores these: its flag only ever fires on Telex same-vowel triggers
-//, and its Check 4 additionally demands raw_input_valid_en.
+// (:2583), and its Check 4 additionally demands raw_input_valid_en (:5415-5419).
 // Vectors derive from reference semantics (structure is pinned; reference has no literal VNI test —
 // digits in Telex raw die to a pre-existing word-commit quirk orthogonal to Check 4).
 
@@ -111,17 +111,17 @@ fn boundary_restore_requires_english_qualified_raw() {
 #[test]
 #[serial]
 fn three_vowel_backward_circumflex_xuat_family() {
-    // xuất variants — +
-    //  (all five canonical orders).
+    // xuất variants — vietnamese_telex_pairs.txt:30007 +
+    // vietnamese_22k_typing_variants.txt:957 (all five canonical orders).
     let cases: &[(&str, &str)] = &[
         ("xuatas", "xuất"),
         ("xuaast", "xuất"),
         ("xuaats", "xuất"),
         ("xuatsa", "xuất"),
-        // NOT included: ("xuasat","xuất") — reference 22k-variants corpus row:957.
+        // NOT included: ("xuasat","xuất") — reference 22k-variants corpus row :957.
         // Fails on tone-PLACEMENT (GV puts sắc on 'u' for the open "ua" nucleus
         // before the trigger arrives — "xúa"), not on the backward-circumflex
-        // exception table; fixing it needs uâ/iê reposition work orthogonal to.
+        // exception table; fixing it needs uâ/iê reposition work.
     ];
     for (input, expected) in cases {
         let mut e = telex();
@@ -133,8 +133,8 @@ fn three_vowel_backward_circumflex_xuat_family() {
 #[test]
 #[serial]
 fn three_vowel_backward_circumflex_buom_family() {
-    // buồm variants — +
-    //.
+    // buồm variants — vietnamese_telex_pairs.txt:1320 +
+    // vietnamese_22k_typing_variants.txt:4350.
     let cases: &[(&str, &str)] = &[
         ("buomfo", "buồm"),
         ("buomo", "buôm"),
@@ -153,8 +153,8 @@ fn three_vowel_backward_circumflex_buom_family() {
 #[test]
 #[serial]
 fn three_vowel_backward_circumflex_muon_family() {
-    // muốn/muống/mướn variants — +
-    //.
+    // muốn/muống/mướn variants — vietnamese_telex_pairs.txt:17610-17613 +
+    // vietnamese_22k_typing_variants.txt:16479/20915.
     let cases: &[(&str, &str)] = &[
         ("muonso", "muốn"),
         ("muonos", "muốn"),
@@ -173,7 +173,7 @@ fn three_vowel_backward_circumflex_muon_family() {
 }
 
 // ── hojpow — backward circumflex + horn switch on marked target ────────
-//  (delayed_circumflex_horn_switching).
+// engine_test.rs:1436-1442 (delayed_circumflex_horn_switching).
 
 #[test]
 #[serial]
@@ -192,7 +192,7 @@ fn hojpow_circumflex_horn_switch() {
 }
 
 // ── dataad — no false stroke after circumflex revert ───────────────────
-//.
+// bug_reports_test.rs:2117-2122.
 
 #[test]
 #[serial]
@@ -209,7 +209,7 @@ fn dataad_false_stroke_after_circumflex_revert() {
 }
 
 // ── triple-o + late tone before final consonant ────────────────────────
-//  test table.
+// test table.
 
 #[test]
 #[serial]
@@ -228,10 +228,6 @@ fn triple_o_marked_final_patterns() {
     for (input, expected) in cases {
         let mut e = telex();
         let result = type_word(&mut e, input);
-        assert_eq!(
-            result, *expected,
-            " triple-o: {:?} → {:?}",
-            input, result
-        );
+        assert_eq!(result, *expected, " triple-o: {:?} → {:?}", input, result);
     }
 }

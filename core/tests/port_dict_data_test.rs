@@ -141,7 +141,7 @@ fn test_dictionary_son_doong_compound() {
 fn test_lwu_flow() {
     // Test: lwu -> lưu flow
     // In Telex, w before vowel adds horn: l + w + u = l + ư = lưu
-    //  reference: has tests for horn-before-vowel patterns (e.g., mua_horn_case)
+    // reference: has tests for horn-before-vowel patterns (e.g., mua_horn_case)
     // File: ("mwa" -> "mưa")
     let config = EngineConfig {
         input_method: InputMethodId::Telex,
@@ -209,7 +209,7 @@ fn test_moef_huyen_on_oe() {
 #[test]
 fn test_nurses_auto_restore_telex() {
     // Test: nurses stays nurses in Telex (auto-restore path)
-    //  region + auto-restore - "nurses" has r and s as tone modifiers
+    // region + auto-restore - "nurses" has r and s as tone modifiers
     // but should be detected as English and restored.
     // Reference: has "nurses"
     // Reference test:

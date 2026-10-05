@@ -185,7 +185,7 @@ impl WordHistory {
     /// Revive (un-invalidate) the most recent history entry.
     ///
     /// Used by the chained multi-word restore path (reference,
-    ///): when continuous backspaces have fully
+    /// :1078-1093): when continuous backspaces have fully
     /// undone the restored word — and thereby the input that triggered the
     /// FR-009 invalidation — the previous entry becomes restorable again.
     ///

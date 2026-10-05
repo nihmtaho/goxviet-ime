@@ -6,19 +6,19 @@
 //! modifier path (`try_tone`) is a SEPARATE code path (`uw → ư`, `ow → ơ`) — it is
 //! intentionally NOT gated by skip_w_shortcut (see comment).
 //!
-//! reference vectors mirrored from:
+//! reference vectors mirrored from `integration_test.rs`:
 //! - :1576 skip_w_shortcut_hw_stays_hw
 //! - :1587 skip_w_shortcut_nhw_stays_nhw  ← THE Task 15a fix vector (mid-word suppression)
 //! - :1623 skip_w_shortcut_full_word_nhw_stays
 //! - :1634 skip_w_shortcut_full_word_tw_stays
 //! - :1657 skip_w_shortcut_uppercase_w_stays_w (uppercase)
 //! - :1669 skip_w_shortcut_uppercase_hw_stays_hw
-//! -:1695 skip_w_shortcut_multiple_words ("uw" → "ư" via horn modifier — reference asserts horn still works)
+//! - :1695 skip_w_shortcut_multiple_words ("uw" → "ư" via horn modifier — reference asserts horn still works)
 //!
 //! reference vectors NOT mirrored (pre-existing GV architectural differences, NOT Task 15a):
 //! - :1563 skip_w_shortcut_standalone_w_stays_w and :1657
 //!   skip_w_shortcut_uppercase_w_stays_w are both skip-ENABLED vectors (set_skip_w_shortcut(true);
-//! reference's skip-disabled counterpart is:1598 skip_w_shortcut_disabled_w_converts, asserting
+//! reference's skip-disabled counterpart is :1598 skip_w_shortcut_disabled_w_converts, asserting
 //!   `w → ư`). These skip-enabled vectors are REDUNDANT against GV's existing behavior:
 //!   the `process` early-English-detection rule at mod.rs:1353-1362 ("LAYER 0: words starting
 //!   with F, J, W, Z are ALWAYS English — W is never a Vietnamese initial consonant")
@@ -57,13 +57,13 @@ fn telex_skip_w() -> Engine {
 }
 
 // ── reference: mid-word w is suppressed under skip_w ───────────────────────────
-//,:1587,:1623,:1634,:1669 — the actual behavior
+// :1576, :1587, :1623, :1634, :1669 — the actual behavior
 // change Task 15a ports (previously GV skipped only when buffer was empty).
 
 #[test]
 #[serial]
 fn skip_w_hw_stays_hw_midword() {
-    //  — buffer not empty at w-arrival, so the OLD
+    // — buffer not empty at w-arrival, so the OLD
     // `&& buf.is_empty()` gate let w→ư fire and produced "hư". The fix makes
     // it stay "hw" regardless of buffer state.
     let mut e = telex_skip_w();
@@ -77,7 +77,7 @@ fn skip_w_hw_stays_hw_midword() {
 #[test]
 #[serial]
 fn skip_w_nhw_stays_nhw_midword() {
-    //  /:1585 — THE Task 15a signature vector.
+    // / :1585 — THE Task 15a signature vector.
     let mut e = telex_skip_w();
     let output = type_word(&mut e, "nhw");
     assert_eq!(
@@ -89,7 +89,7 @@ fn skip_w_nhw_stays_nhw_midword() {
 #[test]
 #[serial]
 fn skip_w_tw_stays_tw_midword() {
-    //  — same pattern as nhw, just different initial.
+    // — same pattern as nhw, just different initial.
     let mut e = telex_skip_w();
     let output = type_word(&mut e, "tw");
     assert_eq!(
@@ -101,14 +101,14 @@ fn skip_w_tw_stays_tw_midword() {
 #[test]
 #[serial]
 fn skip_w_uppercase_hw_stays_hw() {
-    //  — same logic for uppercase.
+    // — same logic for uppercase.
     let mut e = telex_skip_w();
     let output = type_word(&mut e, "HW");
     assert_eq!(output, "HW", "uppercase 'HW' must NOT convert under skip_w");
 }
 
 // ── Horn modifier path stays alive under skip_w (try_tone is NOT gated) ──────
-//  — multiple_words vector's third word asserts that
+// — multiple_words vector's third word asserts that
 // the horn modifier path is independent of skip_w. Per-engine probes show
 // handles the horn target lookup; in GV the equivalent is `find_horn_target_with_switch`
 // (mod.rs:2749), which is reached BEFORE try_w_as_vowel in the modifier path and

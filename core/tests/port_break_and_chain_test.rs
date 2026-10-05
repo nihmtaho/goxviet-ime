@@ -1,5 +1,5 @@
 //! Task 12 — Chained multi-word restore + break-key retention + restore-on-break
-//!.
+//!
 //!
 //! Vector provenance (reference assertions read verbatim):
 //! - — `"ddu.<f"` ⇒ `"đù"`
@@ -7,7 +7,7 @@
 //! - — `"duow;;<<c"` ⇒ `"dươc"`
 //! - — `"dduowc;<<j"` ⇒ `"được"`
 //! - — `"duowc vaaxn <<<<<j"` ⇒ `"dược"`
-//! (the brief's "được" was a mis-quote; the reference assert at:2224 is "dược")
+//! (the brief's "được" was a mis-quote; the reference assert at :2224 is "dược")
 //! - (/) —
 //!   standalone "Đ" is NOT restored to "DD" on break keys
 //! - — "ễpct" + comma → "expect" + comma
@@ -29,26 +29,26 @@ fn telex() -> Engine {
 
 #[test]
 fn break_then_backspace_then_tone() {
-    //  ("ddu." + Bs + "f" ⇒ "đù")
+    // bug_reports_test.rs:2148-2157 ("ddu." + Bs + "f" ⇒ "đù")
     assert_eq!(type_word(&mut telex(), "ddu.<f"), "đù");
 }
 
 #[test]
 fn break_then_backspace_then_final_consonant() {
-    //  ("dduow." + Bs + "c" ⇒ "đươc")
+    // bug_reports_test.rs:2166-2174 ("dduow." + Bs + "c" ⇒ "đươc")
     assert_eq!(type_word(&mut telex(), "dduow.<c"), "đươc");
 }
 
 #[test]
 fn double_break_then_backspaces_then_horn() {
-    //  ("duow" + ";;" + Bs×2 + "c" ⇒ "dươc"):
+    // bug_reports_test.rs:2184-2192 ("duow" + ";;" + Bs×2 + "c" ⇒ "dươc"):
     // each visible punctuation char counts as one separator for the restore window.
     assert_eq!(type_word(&mut telex(), "duow;;<<c"), "dươc");
 }
 
 #[test]
 fn space_then_break_then_backspaces_then_mark() {
-    //  ("dduowc" + " " + ";" + Bs×2 + "j" ⇒ "được"):
+    // bug_reports_test.rs:2201-2210 ("dduowc" + " " + ";" + Bs×2 + "j" ⇒ "được"):
     // a punctuation typed after a space commit must NOT clear the history.
     assert_eq!(type_word(&mut telex(), "dduowc ;<<j"), "được");
 }
@@ -57,7 +57,7 @@ fn space_then_break_then_backspaces_then_mark() {
 
 #[test]
 fn chained_multiword_restore() {
-    //  ("duowc" + " " + "vaaxn" + " " + Bs×5 + "j" ⇒ "dược"):
+    // bug_reports_test.rs:2218-2227 ("duowc" + " " + "vaaxn" + " " + Bs×5 + "j" ⇒ "dược"):
     // fully deleting a restored word with continuous backspaces re-arms the
     // previous word in history; a modifier then edits the re-restored word.
     assert_eq!(type_word(&mut telex(), "duowc vaaxn <<<<<j"), "dược");
@@ -67,7 +67,7 @@ fn chained_multiword_restore() {
 
 #[test]
 fn restore_on_break_trailing_w_word() {
-    //  (try_auto_restore_on_break): the boundary ladder
+    // engine/mod.rs:8123-8137 (try_auto_restore_on_break): the boundary ladder
     // must run when a break key commits a word, not only on SPACE.
     // "below" composes to "belơ" (structurally INVALID Vietnamese — the Task 11
     // horned-buffer keep must not swallow it); the '.' triggers the trailing-W
@@ -91,7 +91,7 @@ fn instant_restored_word_passes_through_break_unchanged() {
 
 #[test]
 fn standalone_dont_break_to_dd() {
-    //: "DD" + '.' keeps "Đ." (not restored to "DD.").
+    // integration_test.rs:3707-3761: "DD" + '.' keeps "Đ." (not restored to "DD.").
     assert_eq!(type_word(&mut telex(), "DD."), "Đ.");
 }
 
@@ -122,7 +122,7 @@ fn digits_after_space_commit_keep_restore_window() {
     assert_eq!(
         engine.get_buffer(),
         "xin",
-        "unshifted digits must not clear the backspace-restore window "
+        "unshifted digits must not clear the backspace-restore window"
     );
 }
 
@@ -161,7 +161,7 @@ fn break_pushes_history_and_backspace_rearms_edit() {
 
 #[test]
 fn navigation_key_clears_history() {
-    //  — TAB/RETURN/arrows indicate the user moved away: clear history.
+    // — TAB/RETURN/arrows indicate the user moved away: clear history.
     let mut engine = telex();
     type_word(&mut engine, "xin ");
     engine.on_key(keys::TAB, false, false);
@@ -180,7 +180,7 @@ fn navigation_key_clears_history() {
 
 #[test]
 fn punctuation_after_space_keeps_restore_window() {
-    //  — a visible punctuation char after a space commit extends the
+    // — a visible punctuation char after a space commit extends the
     // restore window instead of clearing history.
     let mut engine = telex();
     type_word(&mut engine, "xin ;");
@@ -210,7 +210,7 @@ fn word_history_disabled_no_restore_across_break() {
 
 #[test]
 fn break_restore_respects_instant_restore_gate() {
-    //  — should_auto_restore gates on the user switch; the break
+    // — should_auto_restore gates on the user switch; the break
     // boundary must not bypass it ("no bypass" ladder rule). With auto-restore
     // OFF, the transformed display is committed as-is.
     let mut engine = Engine::new();

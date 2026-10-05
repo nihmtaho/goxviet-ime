@@ -18,8 +18,8 @@
 //!
 //! GV already has the `auto_capitalise_used` re-arm on DELETE (mod.rs:950-953 sets
 //! `at_sentence_boundary = true` when the buffer is empty and `auto_capitalise_used` was
-//! set), which is structurally equivalent to The Task 15b addition is the
-//! DELETE-re-arm extension when the buffer had the letter and gets popped to empty (
+//! set), which is structurally equivalent to the reference (:1094-1099). The Task 15b addition is the
+//! DELETE-re-arm extension when the buffer had the letter and gets popped to empty (:1094-1099
 //! is unconditional; GV's empty-buffer gate at mod.rs:980 also covers this for fully-deleted
 //! words, but a mid-buffer delete that ends with the last capitalised letter being popped needs
 //! to re-pend too — see `delete_clearing_capitalised_letter_restores_pending`).
@@ -37,14 +37,14 @@ fn telex_cap() -> Engine {
     e
 }
 
-//  quote_after_dot — quote doesn't reset, next letter capitalizes.
+// quote_after_dot — quote doesn't reset, next letter capitalizes.
 // Sequence: 'ok', '.', ' ', '"', 'b', 'a', 'n', '"' → 'ok. "Ban"'.
 // On GV this needs type_word to track the screen via the engine's Send actions.
 
 #[test]
 #[serial]
 fn quote_after_dot_preserves_pending_capitalize() {
-    //  — ok. "ban" → ok. "Ban".
+    // — ok. "ban" → ok. "Ban".
     // reference authority: should_reset_pending_capitalize keys::QUOTE returns false (line 188-198),
     // preserving pending_capitalize. Then 'b' arrives at the active boundary and capitalises.
     //
@@ -83,17 +83,13 @@ fn quote_after_dot_preserves_pending_capitalize() {
             screen.push(expected_char);
         }
     }
-    assert_eq!(
-        screen, "ok. \"Ban\"",
-        " quote_after_dot — got {:?}",
-        screen
-    );
+    assert_eq!(screen, "ok. \"Ban\"", " quote_after_dot — got {:?}", screen);
 }
 
 #[test]
 #[serial]
 fn parenthesis_after_dot_preserves_pending_capitalize() {
-    //  — ok. (di) → ok. (Di).
+    // — ok. (di) → ok. (Di).
     // Parens (Shift+9, Shift+0) are also in should_reset_pending_capitalize's neutral list.
     let mut e = telex_cap();
     let mut screen = String::new();
@@ -134,7 +130,7 @@ fn parenthesis_after_dot_preserves_pending_capitalize() {
 #[test]
 #[serial]
 fn bracket_after_dot_preserves_pending_capitalize() {
-    //  — LBRACKET and RBRACKET are neutral, too.
+    // — LBRACKET and RBRACKET are neutral, too.
     // Drive 'ok. [d]' → 'ok. [D]' to exercise the bracket pair.
     let mut e = telex_cap();
     // GV's bracket_shortcut is OFF by default; quotes/brackets in engine-without-shortcut
@@ -176,7 +172,7 @@ fn bracket_after_dot_preserves_pending_capitalize() {
 #[test]
 #[serial]
 fn arrows_after_dot_preserve_pending_capitalize() {
-    //  arrow_keys_preserve_pending — LEFT/RIGHT/UP/DOWN
+    // arrow_keys_preserve_pending — LEFT/RIGHT/UP/DOWN
     // after `ok. ` should not reset pending_capitalize.
     let mut e = telex_cap();
     // Type 'ok. '
@@ -212,7 +208,7 @@ fn arrows_after_dot_preserve_pending_capitalize() {
 #[test]
 #[serial]
 fn tab_after_dot_preserves_pending_capitalize() {
-    //  tab_preserves_pending — TAB after `. ` should
+    // tab_preserves_pending — TAB after `. ` should
     // not reset pending.
     let mut e = telex_cap();
     for &k in &[keys::O, keys::K, keys::DOT, keys::SPACE] {
@@ -243,7 +239,7 @@ fn tab_after_dot_preserves_pending_capitalize() {
 #[test]
 #[serial]
 fn delete_clearing_capitalised_letter_restores_pending() {
-    //  when user deletes the auto-capitalised letter,
+    // when user deletes the auto-capitalised letter,
     // re-pend `pending_capitalize` so the next typed letter is again capitalised.
     //
     // reference flow: 'ok' + '.' + ' ' + 'b' (auto-cap → 'B') + DELETE + 'c' → 'ok. C'.
@@ -307,7 +303,7 @@ fn delete_clearing_capitalised_letter_restores_pending() {
 #[test]
 #[serial]
 fn comma_after_dot_still_resets_pending_capitalize() {
-    //  should_reset_pending_capitalize — comma/semicolon are NOT
+    // should_reset_pending_capitalize — comma/semicolon are NOT
     // neutral, so they DO reset pending_capitalize. After `ok. ,` typing 'v' must remain
     // lowercase (regression: the neutral-key fix must not silence legitimate resets).
     let mut e = telex_cap();
