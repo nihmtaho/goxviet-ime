@@ -4821,6 +4821,39 @@ impl Engine {
         false
     }
 
+    ///  (`is_raw_input_valid_english`) — structural English
+    /// qualification of the raw keystrokes for the unified auto-restore ladder: every
+    /// key must be a letter (consonant or vowel) and, for inputs longer than 2 keys,
+    /// at least one vowel is required. Consumed by the boundary restores that gate on
+    /// it (Check 4 and siblings at:5193/:5275/:5285) — raw containing
+    /// digits/symbols can NEVER be English-qualified, so Vietnamese-intent garbage
+    /// like "to1to" keeps its transform instead of being rewritten to raw.
+    fn is_raw_input_valid_english(&self) -> bool {
+        if self.raw_input.is_empty() {
+            return false;
+        }
+
+        // All keys must be ASCII letters (consonants and vowels are valid English letters)
+        let all_ascii_letters = self
+            .raw_input
+            .iter()
+            .all(|(k, _, _)| keys::is_consonant(k) || keys::is_vowel(k));
+
+        if !all_ascii_letters {
+            return false;
+        }
+
+        // Simplified structural check: must have at least one vowel
+        // (short 1-2 key inputs may be abbreviations).
+        let has_vowel = self.raw_input.iter().any(|(k, _, _)| keys::is_vowel(k));
+
+        if self.raw_input.len() <= 2 {
+            return true;
+        }
+
+        has_vowel
+    }
+
     /// Check if current buffer is English using phonotactic analysis only (no dictionary).
     ///
     /// Pipeline:
@@ -5072,12 +5105,25 @@ impl Engine {
         let has_c_final = key_at(len - 1) == Some(keys::C);
         let has_valid_final = has_ng_final || has_c_final;
 
-        // First OO pair position (reference: keys.windows(2).position — no Vec, hot-path safe).
-        let oo_pos = match (0..len - 1)
-            .find(|&i| key_at(i) == Some(keys::O) && key_at(i + 1) == Some(keys::O))
-        {
-            Some(p) => p,
-            None => return false,
+        // First OO pair position — reference's `keys.windows(2).position` expressed as O(1)
+        // exact-position checks: reference's three matchers each pin OO to a fixed position
+        // (0 vowel-initial, 1 single initial, 2 CH-initial), and a pair at an earlier
+        // position necessarily breaks the later shape's initial-char requirement
+        // (single: B/C/G/M/S/T/D ∉ {O} kills pair-at-0; CH: keys[1]==H kills pairs
+        // at 0/1), so testing the three candidate positions in order reproduces the
+        // first occurrence exactly.
+        let oo_candidate =
+            |p: usize| p + 1 < len && key_at(p) == Some(keys::O) && key_at(p + 1) == Some(keys::O);
+        let oo_pos = if oo_candidate(0) {
+            0
+        } else if oo_candidate(1) {
+            1
+        } else if oo_candidate(2) {
+            2
+        } else {
+            // reference: first OO at position ≥3 (or none) — every matcher's oo_pos
+            // requirement fails, so the word can never match.
+            return false;
         };
 
         let first_key = key_at(0).unwrap_or(0);
@@ -5816,38 +5862,41 @@ impl Engine {
             }
         }
 
-        //  boundary restore (
-        // delayed_circumflex_auto_restore_space; "Auto-restore
-        // on space will revert if invalid (e.g. 'data ' → 'data ')"): a VOWEL-triggered
-        // backward circumflex (same-vowel V+C+V trigger, e.g. data→dât, toto→tôt,
-        // noto→nôt, hete→hêt) with NO explicit tone mark and a stop-consonant final
-        // (t/c/p) is "almost never real Vietnamese" → restore to English at the word
-        // boundary. Safe because:
-        // - an explicit tone key typed ("totos "→"tốt ") leaves a MARK → skipped here;
-        // - revert cases ("dataa "→"data ", "totoo "→"toto ", "cocoo "→"coco ") never
-        //   reach this branch with an active circumflex (kept/flagged upstream);
-        // - doubling circumflex ("caam "→"câm ") is not the backward path, so
-        //   had_vowel_triggered_circumflex is never set for it;
-        // - nasal/open finals ("giâm", "buồm", "dâu", "mưa") are outside the t/c/p
-        //   stop-final pattern and stay Vietnamese.
-        if self.had_vowel_triggered_circumflex {
-            let has_active_circumflex = self.buf.iter().any(|c| c.tone == tone::CIRCUMFLEX);
-            let only_circumflex_diacritics = self
-                .buf
-                .iter()
-                .all(|c| c.tone == tone::NONE || c.tone == tone::CIRCUMFLEX);
+        //  Check 4 — V+C+V circumflex with stop-consonant
+        // final (reference; `data `/`toto `/
+        // `noto `/`hete ` → English; "Auto-restore on space
+        // will revert if invalid"). Mirrored line by line:
+        //   is_word_complete (this boundary fn) ∧ had_vowel_triggered_circumflex ∧
+        //   !has_stroke ∧ raw_input_valid_en (structural, — digits/
+        //   symbols in the raw keystrokes disqualify English, so Vietnamese-intent
+        //   garbage like "to1to"→"tô1t" is KEPT, never rewritten to raw) →
+        //   then !has_marks ∧ the lowercased rendered buffer ends with one of reference's
+        //   nine circumflex+stop endings {"ât","êt","ôt","âc","êc","ôc","âp","êp",
+        //   "ôp"} (; "dât", "tât", "pâp"…). The endings are expressed
+        //   O(1) structurally: buffer[len-2] is A/E/O carrying tone::CIRCUMFLEX and
+        //   buffer[len-1] is T/C/P — the no-mark gate makes tone+key render exactly
+        //   â/ê/ô, and caps are case-insensitive like reference's to_lowercase(). reference's
+        //   comparison: "hôm" (circumflex+m) and "sân" (circumflex+n) are valid
+        //   Vietnamese → nasal/other endings never restore.
+        // Upstream keeps still protect the revert cases ("dataa "→"data ",
+        // "totoo "→"toto ", "cocoo "→"coco " — no active circumflex when reached);
+        // an explicit tone key ("totos "→"tốt ") leaves a mark → skipped; doubling
+        // circumflex ("caam "→"câm ") never sets had_vowel_triggered_circumflex.
+        if self.had_vowel_triggered_circumflex
+            && !self.buf.iter().any(|c| c.stroke)
+            && self.is_raw_input_valid_english()
+        {
             let no_tone_marks = self.buf.iter().all(|c| c.mark == mark::NONE);
-            let no_strokes = self.buf.iter().all(|c| !c.stroke);
-            let stop_final = self
-                .buf
-                .last()
-                .is_some_and(|c| matches!(c.key, keys::T | keys::C | keys::P));
-            if has_active_circumflex
-                && only_circumflex_diacritics
-                && no_tone_marks
-                && no_strokes
-                && stop_final
-            {
+            let len = self.buf.len();
+            let ends_circumflex_stop = len >= 2
+                && self.buf.get(len - 2).is_some_and(|prev| {
+                    prev.tone == tone::CIRCUMFLEX && matches!(prev.key, keys::A | keys::E | keys::O)
+                })
+                && self
+                    .buf
+                    .last()
+                    .is_some_and(|last| matches!(last.key, keys::T | keys::C | keys::P));
+            if no_tone_marks && ends_circumflex_stop {
                 self.is_english_word = true;
                 let result = self.auto_restore_english_with_space(commit_char);
                 self.sync_buffer_with_raw_input();

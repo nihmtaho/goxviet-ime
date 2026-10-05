@@ -5,13 +5,13 @@
 //! (same-vowel trigger with non-extending middle consonant t/m/p: block invalid
 //! diphthongs like `coupo`, allow 3-vowel ua/uo nuclei like `xuata`/`buomo`,
 //! allow `gi`-initial patterns like `giama` → `giâm`, allow marked-target
-//! patterns like `afma` → `àm` and `U+A(mark)+T+A` → `uất`).
+//! patterns like `afma` → `ầm` and `U+A(mark)+T+A` → `uất`).
 //!
 //! Vectors copied VERBATIM from reference:
 //! - `engine/mod.rs:2465` comment block: `xuata`→`xuât`, `buomo`→`buôm`,
 //!   `toto`→`tôt` (`:2442`), `data `→`data ` auto-restore (`:2444`),
 //!   `coupo` blocked (`:2444-2445`), `giama`→`giâm` (`:2514`),
-//!   `afma`→`àm` (`:2534-2536`).
+//!   `afma`→`ầm` (`:2544`).
 //! - delayed_circumflex_horn_switching:
 //!   `hojpw`→`hợp`, `hojpow`→`hợp`, `hojpo`→`hộp`, `hopjw`→`hợp`.
 //! - bug_dataad_false_stroke_after_circumflex_revert
@@ -69,6 +69,40 @@ fn three_vowel_backward_circumflex_comment_block() {
         assert_eq!(
             result, *expected,
             "exception-table: {:?} → {:?}",
+            input, result
+        );
+    }
+}
+
+// ── Check 4 — English qualification gates the restore ──
+// The no-mark vowel-triggered circumflex boundary restore (Check 4 mirror) fires ONLY
+// when the raw keystrokes qualify as English (is_raw_input_valid_english,
+// every key a letter, ≥1 vowel) AND the rendered buffer ends with one of reference's nine
+// circumflex+stop endings {ât,êt,ôt,âc,êc,ôc,âp,êp,ôp}. Raw carrying a non-letter
+// key — here the VNI '6' circumflex modifier, which IS recorded in raw_input — fails
+// the qualification, so the Vietnamese transform is KEPT, never rewritten to raw.
+// reference never restores these: its flag only ever fires on Telex same-vowel triggers
+//, and its Check 4 additionally demands raw_input_valid_en.
+// Vectors derive from reference semantics (structure is pinned; reference has no literal VNI test —
+// digits in Telex raw die to a pre-existing word-commit quirk orthogonal to Check 4).
+
+#[test]
+#[serial]
+fn boundary_restore_requires_english_qualified_raw() {
+    let vni_cases: &[(&str, &str)] = &[
+        ("cat6 ", "cât "), // VNI explicit circumflex + t stop + no mark — reference keeps
+        ("toc6 ", "tôc "),
+        ("lap6 ", "lâp "),
+        ("vet6 ", "vêt "),
+    ];
+    for (input, expected) in vni_cases {
+        let mut e = Engine::new();
+        e.set_method(1);
+        e.set_enabled(true);
+        let result = type_word(&mut e, input);
+        assert_eq!(
+            result, *expected,
+            " raw_en (VNI digit raw): {:?} → {:?}",
             input, result
         );
     }
