@@ -201,9 +201,6 @@ pub struct Engine {
     telex_double_raw: Option<String>,
     /// Length of raw_input at the time telex_double_raw was stored.
     telex_double_raw_len: usize,
-    /// Track number of non-space break characters types (e.g. numbers)
-    /// Used to restore word history when backspacing over them
-    break_after_commit: u8,
     /// True if the last keystroke was a suppressed triple-tone marker
     triple_tone_suppressed: bool,
     /// True when the engine is at a sentence boundary (after `.`/`!`/`?` + space)
@@ -346,7 +343,6 @@ impl Engine {
             restored_pending_clear: false,
             restored_is_ascii: false,
             pending_u_horn_pos: None,
-            break_after_commit: 0,
             cached_syllable_boundary: None,
             is_english_word: false,
             had_mark_revert: false,
@@ -450,29 +446,47 @@ impl Engine {
         }
     }
 
-    /// Helper to handle break sequence commit
-    fn commit_and_break_sequence(&mut self) -> Result {
-        // FIX: Save history before clearing so we can restore on backspace
+    /// Helper to handle break sequence commit.
+    ///
+    ///   — break keys
+    /// RETAIN the committed word: the buffer is pushed to word history and the
+    /// break char counts as one separator in the backspace-restore window
+    /// (`spaces_after_commit = 1`), so `word.` + Backspace + tone modifier can
+    /// still edit the word. With an empty buffer, visible punctuation (`;` `,`
+    /// `.` …) extends the window; navigation keys (TAB/RETURN/arrows) and plain
+    /// digits indicate the user moved away and clear the history.
+    fn commit_and_break_sequence(&mut self, key: u16, caps: bool, shift: bool) -> Result {
+        //  — run the auto-restore ladder before the buffer is committed.
+        // When it fires, the ladder already left the buffer in plain-keystroke
+        // form (repopulates from raw_input; GV does this via
+        // sync_buffer_with_raw_input() inside each restore branch).
+        let restore_result = self.try_auto_restore_on_break();
+
+        //  — push committed buffer to history and arm the restore
+        // window; punctuation extends it, navigation keys clear it.
         if !self.buf.is_empty() {
             if self.word_history_enabled {
                 self.word_history.push(&self.buf, &self.raw_input);
             }
-            self.break_after_commit = 1;
-        } else if self.break_after_commit > 0 {
-            // If we are continuing a break sequence (e.g. 123), increment
-            self.break_after_commit = self.break_after_commit.saturating_add(1);
+            self.spaces_after_commit = 1; // Break char counts as 1 space for restore
+        } else if self.spaces_after_commit > 0
+            && utils::key_to_char_ext(key, caps, shift).is_some_and(|ch| !ch.is_alphanumeric())
+        {
+            //  — punctuation with visible output (reference's break_key_to_char
+            // map: ; , . : - = ' / \ [ ] ` plus shifted symbols) keeps the word
+            // one more backspace away.
+            self.spaces_after_commit = self.spaces_after_commit.saturating_add(1);
         } else {
-            // Buffer empty and not in break sequence - hard reset history
-            // This handles "word <space> number" - don't link number to word
+            //  — navigation keys (TAB, RETURN, arrows), digits and other
+            // invisible break keys clear the window.
             self.word_history.clear();
-            self.break_after_commit = 0;
+            self.spaces_after_commit = 0;
         }
 
         self.clear();
-        self.spaces_after_commit = 0;
         self.cached_syllable_boundary = None;
         self.is_english_word = false;
-        Result::none()
+        restore_result
     }
 
     /// Handle Shift+Backspace - delete entire word
@@ -507,26 +521,6 @@ impl Engine {
                 }
 
                 return Result::send(spaces_to_delete, &[]);
-            }
-
-            // Check break_after_commit similarly
-            if self.break_after_commit > 0 {
-                let breaks_to_delete = self.break_after_commit;
-                self.break_after_commit = 0;
-
-                if self.word_history_enabled {
-                    if let Some((restored_buf, _)) = self.word_history.pop() {
-                        // SAFETY: Clamp to u8::MAX to prevent overflow
-                        let word_len = restored_buf
-                            .to_full_string()
-                            .chars()
-                            .count()
-                            .min(u8::MAX as usize) as u8;
-                        return Result::send(breaks_to_delete + word_len, &[]);
-                    }
-                }
-
-                return Result::send(breaks_to_delete, &[]);
             }
 
             return Result::none();
@@ -652,13 +646,12 @@ impl Engine {
         {
             self.at_sentence_boundary = false;
             self.auto_capitalise_used = true;
-            // Clear both word-restore counters: the sentence boundary starts a new editing
-            // context. Without this, the next Backspace would enter the word-restore path
-            // (via spaces_after_commit or break_after_commit) and pop the word committed
-            // before the sentence-ending punct — instead of deleting the capitalised letter.
-            // (US4 × US5 interaction bug)
+            // Clear the word-restore counter: the sentence boundary starts a new
+            // editing context. Without this, the next Backspace would enter the
+            // word-restore path (via spaces_after_commit) and pop the word committed
+            // before the sentence-ending punct — instead of deleting the capitalised
+            // letter. (US4 × US5 interaction bug)
             self.spaces_after_commit = 0;
-            self.break_after_commit = 0;
             if let Some(upper_ch) = crate::utils::key_to_char(key, true) {
                 return Result::send(0, &[upper_ch]);
             }
@@ -682,7 +675,7 @@ impl Engine {
             // This catches English words where mid-word phonotactic had insufficient signal
             // (e.g. V+R rhotic patterns like "bar", "firm", double-vowels like "book", "beer").
             // Must run BEFORE shortcuts so shortcut handling sees the already-restored buffer.
-            if let Some(english_result) = self.check_and_restore_english_at_boundary() {
+            if let Some(english_result) = self.check_and_restore_english_at_boundary(Some(' ')) {
                 if !self.buf.is_empty() {
                     if self.word_history_enabled {
                         self.word_history.push(&self.buf, &self.raw_input);
@@ -812,34 +805,32 @@ impl Engine {
             // Auto-capitalise: detect sentence-ending punctuation before committing.
             if self.auto_capitalise_enabled {
                 if key == keys::DOT && !shift {
-                    // DOT key: could be decimal separator or sentence-end.
-                    // If raw_input is empty and a number break was just committed,
-                    // this is a decimal dot (e.g. "3.14") – do not set pending.
-                    if self.raw_input.is_empty() && self.break_after_commit > 0 {
+                    // DOT key: build the sentence token (context + raw + '.') and check
+                    // the abbreviation table. Decimal dots ("3.14") need no special case:
+                    // the '.' may set pending, but the following DIGIT reaches the else
+                    // branch below and clears it — same net effect as reference's pending
+                    // reset on numbers. The former `break_after_commit`
+                    // guard was dropped with the unified counter (/).
+                    // Build token in a stack buffer: pending_context + current_raw + '.'
+                    // No heap allocation — uses AbbrevBuf (fixed 32-byte array).
+                    let mut token = self.pending_punct_context;
+                    for ch in self
+                        .raw_input
+                        .iter()
+                        .filter_map(|(k, c, s)| crate::utils::key_to_char_ext(k, c, s))
+                    {
+                        // key_to_char returns ASCII chars only for raw key codes
+                        token.push_byte(ch as u8);
+                    }
+                    token.push_byte(b'.');
+                    if crate::data::auto_capitalise::is_abbreviation(token.as_str()) {
+                        // Known abbreviation (e.g. "v.v.", "tr.") – suppress boundary
                         self.sentence_punct_pending = false;
                         self.pending_punct_context.clear();
                     } else {
-                        // Build token in a stack buffer: pending_context + current_raw + '.'
-                        // No heap allocation — uses AbbrevBuf (fixed 32-byte array).
-                        let mut token = self.pending_punct_context;
-                        for ch in self
-                            .raw_input
-                            .iter()
-                            .filter_map(|(k, c, s)| crate::utils::key_to_char_ext(k, c, s))
-                        {
-                            // key_to_char returns ASCII chars only for raw key codes
-                            token.push_byte(ch as u8);
-                        }
-                        token.push_byte(b'.');
-                        if crate::data::auto_capitalise::is_abbreviation(token.as_str()) {
-                            // Known abbreviation (e.g. "v.v.", "tr.") – suppress boundary
-                            self.sentence_punct_pending = false;
-                            self.pending_punct_context.clear();
-                        } else {
-                            // Possible sentence end – keep accumulating (multi-dot abbreviations)
-                            self.pending_punct_context = token;
-                            self.sentence_punct_pending = true;
-                        }
+                        // Possible sentence end – keep accumulating (multi-dot abbreviations)
+                        self.pending_punct_context = token;
+                        self.sentence_punct_pending = true;
                     }
                 } else if (key == keys::N1 && shift) || (key == keys::SLASH && shift) {
                     // ! (Shift+1) or ? (Shift+/) – always a sentence-ending punct
@@ -873,6 +864,10 @@ impl Engine {
                     self.clear();
                     self.is_english_word = false;
                     self.raw_input.clear();
+                    //  — a fired word-boundary shortcut ends the editing
+                    // context: drop the pending restore window with it.
+                    self.word_history.clear();
+                    self.spaces_after_commit = 0;
                     return shortcut_result;
                 }
             }
@@ -886,7 +881,7 @@ impl Engine {
                     }
                 }
             }
-            return self.commit_and_break_sequence();
+            return self.commit_and_break_sequence(key, caps, shift);
         }
 
         if key == keys::DELETE {
@@ -900,11 +895,16 @@ impl Engine {
             // New approach: Simple buf.pop() + return none() → let OS handle deletion
             // This matches example-project's proven approach
 
-            // Backspace-after-space feature: restore previous word when all spaces deleted
+            // Backspace-after-space / backspace-after-break feature: restore the
+            // previous word once every separator is undone.
+            //  (/) — ONE unified counter:
+            // break keys commit into the same spaces_after_commit window, so
+            // "word." + Backspace + modifier re-opens the committed word for
+            // editing exactly like "word " + Backspace + modifier.
             if self.spaces_after_commit > 0 && self.buf.is_empty() {
                 self.spaces_after_commit -= 1;
                 if self.spaces_after_commit == 0 && self.word_history_enabled {
-                    // All spaces deleted - restore the word buffer (if feature enabled)
+                    // All separators deleted - restore the word buffer (if feature enabled)
                     if let Some((restored_buf, restored_raw)) = self.word_history.pop() {
                         self.buf = restored_buf;
                         self.raw_input = restored_raw;
@@ -914,27 +914,15 @@ impl Engine {
                         self.arm_restored_buffer();
                     }
                 }
-                // Delete one space
-                // Delete one space
+                // Delete one separator character (space or retained punctuation)
+                // — consumes the Backspace and emits its own.
                 return Result::send(1, &[]);
             }
 
-            // Backspace-after-break feature: restore previous word when break chars deleted
-            // Corresponds to break_after_commit logic (numbers, etc)
-            if self.break_after_commit > 0 && self.buf.is_empty() {
-                self.break_after_commit -= 1;
-                if self.break_after_commit == 0 && self.word_history_enabled {
-                    if let Some((restored_buf, restored_raw)) = self.word_history.pop() {
-                        self.buf = restored_buf;
-                        self.raw_input = restored_raw;
-                        // FIX: Clear cached state to allow tone application after restoration
-                        self.cached_syllable_boundary = None;
-                        self.is_english_word = false;
-                        self.arm_restored_buffer();
-                    }
-                }
-                return Result::none();
-            }
+            // DON'T reset spaces_after_commit when the buffer is non-empty!
+            //  The user might delete all new input and still want to
+            // restore the previous word. Reset happens only on: break-key commit,
+            // ESC, ctrl, or a new word commit.
 
             // If buffer is already empty, user is deleting content from previous word
             // that we don't track. Mark this to prevent false shortcut matches.
@@ -1836,7 +1824,7 @@ impl Engine {
                         if keys::is_number(key) {
                             // Fallback: VNI tone number (e.g. 1) failed to apply to vowel.
                             // It should act as a number (break key).
-                            return self.commit_and_break_sequence();
+                            return self.commit_and_break_sequence(key, caps, shift);
                         }
 
                         // CRITICAL FIX: For Telex a/e/o double-key patterns, if try_tone fails
@@ -1926,7 +1914,7 @@ impl Engine {
                 } else if keys::is_number(key) {
                     // Fallback: VNI mark number (e.g. 6) failed to apply.
                     // Act as break key.
-                    return self.commit_and_break_sequence();
+                    return self.commit_and_break_sequence(key, caps, shift);
                 }
             }
         }
@@ -1939,7 +1927,7 @@ impl Engine {
             } else if keys::is_number(key) {
                 // Fallback: VNI remove number (0) failed to remove anything.
                 // Act as break key.
-                return self.commit_and_break_sequence();
+                return self.commit_and_break_sequence(key, caps, shift);
             }
         }
 
@@ -4984,9 +4972,37 @@ impl Engine {
         restore::instant_restore_english(&self.buf, &self.raw_input)
     }
 
-    /// Restore to raw ASCII with trailing space (used at word boundary / SPACE key)
-    fn auto_restore_english_with_space(&self) -> Result {
-        restore::auto_restore_english(&self.buf, &self.raw_input)
+    ///  — auto-restore invalid Vietnamese to raw
+    /// English when a BREAK key is pressed (not SPACE). Unlike the space
+    /// boundary, the break char itself is NOT emitted — the app types it.
+    /// Example: "tẽt" (from "text") + '.' → "text" then the '.' passes
+    /// through → "text.".
+    ///
+    /// Gating mirrors reference's `should_auto_restore` entry checks:
+    /// the user's auto-restore switch must be ON and the buffer non-empty —
+    /// the break path never bypasses `instant_restore_enabled`.
+    fn try_auto_restore_on_break(&mut self) -> Result {
+        if !self.instant_restore_enabled || self.buf.is_empty() {
+            return Result::none();
+        }
+        self.check_and_restore_english_at_boundary(None)
+            .unwrap_or_else(Result::none)
+    }
+
+    /// Build a boundary restore result: raw keystrokes + optional boundary char.
+    ///
+    /// `commit_char` is `Some(' ')` on the SPACE boundary (the engine emits the
+    /// space and consumes the key) and `None` on the break-key boundary, where
+    /// the punctuation itself passes through to the app.
+    fn auto_restore_english_with_space(&self, commit_char: Option<char>) -> Result {
+        let mut result = restore::auto_restore_english(&self.buf, &self.raw_input);
+        if commit_char.is_none() && result.count > 0 {
+            //  — "Does NOT include the break key (it's passed through
+            // by the app)". The shared helper always appends a trailing space;
+            // trim it for break-boundary restores.
+            result.count -= 1;
+        }
+        result
     }
 
     /// Build the candidate raw string used for telex_doubles whitelist lookup.
@@ -5050,10 +5066,14 @@ impl Engine {
         }
     }
 
-    /// Build a boundary restore result from the exact raw keystrokes + trailing space.
-    fn restore_english_exact(&self) -> Option<Result> {
+    /// Build a boundary restore result from the exact raw keystrokes, appending
+    /// `commit_char` when the boundary consumes it (SPACE emits ' ', break keys
+    /// pass their char through —).
+    fn restore_english_exact(&self, commit_char: Option<char>) -> Option<Result> {
         let mut chars = self.build_raw_chars_exact()?;
-        chars.push(' ');
+        if let Some(cc) = commit_char {
+            chars.push(cc);
+        }
         let backspace = self.buf.len().min(u8::MAX as usize) as u8;
         Some(Result::send(backspace, &chars))
     }
@@ -5133,7 +5153,20 @@ impl Engine {
     /// after the complete word is in raw_input, giving phonotactic much richer signal.
     /// Returns `Some(result)` with trailing space included, or `None` to let SPACE
     /// fall through to normal shortcut / commit handling.
-    fn check_and_restore_english_at_boundary(&mut self) -> Option<Result> {
+    /// English keep/restore ladder at a word boundary.
+    ///
+    /// `commit_char` selects the boundary flavour:
+    /// * `Some(' ')` — SPACE boundary: restores emit the raw word + space (the
+    ///   engine consumes the key).
+    /// * `None` — break-key boundary: restores emit
+    ///   ONLY the raw word; the punctuation itself passes through to the app.
+    ///   Ladder branches whose space-path behaviour was "display already
+    ///   correct, just emit the space" return `None` here so the caller runs the
+    ///   normal commit-and-push path with the buffer intact.
+    fn check_and_restore_english_at_boundary(
+        &mut self,
+        commit_char: Option<char>,
+    ) -> Option<Result> {
         // keep_english: short common English words ("as", "is", "of", "has"...) that Telex
         // tone modifiers corrupt. Restore immediately if raw input matches.
         {
@@ -5144,7 +5177,7 @@ impl Engine {
                 .collect();
             if crate::data::keep_english::is_keep_english(&raw_str) {
                 self.is_english_word = true;
-                let result = self.auto_restore_english_with_space();
+                let result = self.auto_restore_english_with_space(commit_char);
                 self.sync_buffer_with_raw_input();
                 self.last_transform = None;
                 return Some(result);
@@ -5170,13 +5203,18 @@ impl Engine {
                 // the display already shows "asset" so we only need to add SPACE.
                 let buf_rendered = self.buf.to_full_string();
                 if corrected == buf_rendered {
-                    // Already correct — just commit with SPACE, no backspace/rewrite needed
+                    // Already correct — just commit with SPACE, no backspace/rewrite needed.
+                    // On a break boundary the display is already final: let the caller run
+                    // its normal commit/history-push with the buffer intact.
+                    let cc = commit_char?;
                     self.clear();
-                    return Some(Result::send(0, &[' ']));
+                    return Some(Result::send(0, &[cc]));
                 }
                 let backspace = self.buf.len().min(u8::MAX as usize) as u8;
                 let mut chars: Vec<char> = corrected.chars().collect();
-                chars.push(' ');
+                if let Some(cc) = commit_char {
+                    chars.push(cc);
+                }
                 let result = Result::send(backspace, &chars);
                 self.is_english_word = true;
                 self.sync_buffer_with_raw_input();
@@ -5195,24 +5233,40 @@ impl Engine {
             if let Some(corrected) = try_correct_double_tone(&raw_str) {
                 let buf_rendered = self.buf.to_full_string();
                 if corrected == buf_rendered {
-                    // Buffer already shows the correct word — just commit with SPACE.
+                    // Buffer already shows the correct word — just commit with SPACE
+                    // (break boundary: fall through to the normal commit path).
+                    let cc = commit_char?;
                     self.clear();
-                    return Some(Result::send(0, &[' ']));
+                    return Some(Result::send(0, &[cc]));
                 }
                 // Buffer shows the wrong word — erase and rewrite.
                 let backspace = self.buf.len().min(u8::MAX as usize) as u8;
                 let mut chars: Vec<char> = corrected.chars().collect();
-                chars.push(' ');
-                self.clear();
-                return Some(Result::send(backspace, &chars));
+                match commit_char {
+                    Some(cc) => {
+                        chars.push(cc);
+                        self.clear();
+                        return Some(Result::send(backspace, &chars));
+                    }
+                    // Break boundary: repopulate the buffer with plain
+                    // keystrokes so the committed word lands in history.
+                    None => {
+                        let result = Result::send(backspace, &chars);
+                        self.is_english_word = true;
+                        self.sync_buffer_with_raw_input();
+                        self.last_transform = None;
+                        return Some(result);
+                    }
+                }
             }
 
             // If a triple tone was suppressed during typing but neither triple-consonant
             // nor double-consonant correction fired (e.g. "offfet" → "offet" is not a
             // known word), the word is still definitely English. Commit with SPACE.
             if self.triple_tone_suppressed {
+                let cc = commit_char?;
                 self.clear();
-                return Some(Result::send(0, &[' ']));
+                return Some(Result::send(0, &[cc]));
             }
         }
 
@@ -5250,7 +5304,7 @@ impl Engine {
                 }
 
                 if restore && self.instant_restore_enabled {
-                    if let Some(result) = self.restore_english_exact() {
+                    if let Some(result) = self.restore_english_exact(commit_char) {
                         self.sync_buffer_with_raw_input();
                         self.last_transform = None;
                         return Some(result);
@@ -5282,7 +5336,7 @@ impl Engine {
                                     return None;
                                 }
                                 if self.instant_restore_enabled {
-                                    if let Some(result) = self.restore_english_exact() {
+                                    if let Some(result) = self.restore_english_exact(commit_char) {
                                         self.sync_buffer_with_raw_input();
                                         self.last_transform = None;
                                         return Some(result);
@@ -5412,7 +5466,9 @@ impl Engine {
                                 emit.push(ch);
                             }
                         }
-                        emit.push(' ');
+                        if let Some(cc) = commit_char {
+                            emit.push(cc);
+                        }
                         let backspace = self.buf.len().min(u8::MAX as usize) as u8;
                         let result = Result::send(backspace, &emit);
                         self.is_english_word = true;
@@ -5522,7 +5578,7 @@ impl Engine {
                     return None;
                 }
                 self.is_english_word = true;
-                let result = self.auto_restore_english_with_space();
+                let result = self.auto_restore_english_with_space(commit_char);
                 self.sync_buffer_with_raw_input();
                 self.last_transform = None;
                 return Some(result);
@@ -5586,7 +5642,7 @@ impl Engine {
                     && matches!(self.raw_input.iter().last(), Some((lk, _, _)) if lk == k::W);
                 if last_raw_is_w && raw_len >= 4 {
                     self.is_english_word = true;
-                    let result = self.auto_restore_english_with_space();
+                    let result = self.auto_restore_english_with_space(commit_char);
                     self.sync_buffer_with_raw_input();
                     self.last_transform = None;
                     return Some(result);
@@ -5605,7 +5661,7 @@ impl Engine {
                     let phonotactic = crate::infrastructure::external::english::phonotactic::PhonotacticEngine::analyze(&raw_keys);
                     if phonotactic.english_confidence >= 80 {
                         self.is_english_word = true;
-                        let result = self.auto_restore_english_with_space();
+                        let result = self.auto_restore_english_with_space(commit_char);
                         self.sync_buffer_with_raw_input();
                         self.last_transform = None;
                         return Some(result);
@@ -5688,7 +5744,7 @@ impl Engine {
 
         if should_restore {
             self.is_english_word = true;
-            let result = self.auto_restore_english_with_space();
+            let result = self.auto_restore_english_with_space(commit_char);
             self.sync_buffer_with_raw_input();
             self.last_transform = None;
             return Some(result);
