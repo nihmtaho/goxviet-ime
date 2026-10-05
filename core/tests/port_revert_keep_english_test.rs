@@ -5,6 +5,7 @@
 use goxviet_core::data::keys;
 use goxviet_core::engine::Engine;
 use goxviet_core::utils::type_word;
+use serial_test::serial;
 
 fn telex() -> Engine {
     let mut e = Engine::new();
@@ -248,5 +249,75 @@ fn alternating_tail_shift_modifiers_emit_capital_r() {
         "alternating-tail rebuild must emit Shift-typed `r` modifiers as \
          literal `R` chars (key_to_char_ext path); dropping shift \
          (key_to_char) collapses `R` → `r` and the test REDs"
+    );
+}
+
+// ── Task 10: medial-W Vietnamese skip ───────────
+//
+// Reference: — W after a vowel with consonants
+// after it is a horn/breve attempt (Vietnamese), NOT an English pattern, so
+// the boundary auto-restore ladder must skip the raw restore.
+// `banwfg ` → `bằng ` (b-a-n + w breve on a + f huyền + g → "bằng").
+// Vectors copied from
+// (`w_medial_vowel_modifier_pattern`).
+
+#[test]
+fn banwfg_is_vietnamese() {
+    assert_eq!(type_word(&mut telex(), "banwfg "), "bằng ");
+}
+
+#[test]
+fn medial_w_vowel_modifier_vectors() {
+    // (raw + space, expected output). reference w_medial_vowel_modifier_pattern.
+    let cases = [
+        ("banwfg ", "bằng "),   // b-a-n-w-f-g → bằng (w applies breve to a)
+        ("thanwfg ", "thằng "), // th-a-n-w-f-g → thằng
+        ("canwfg ", "cằng "),   // c-a-n-w-f-g → cằng
+        ("manwfg ", "mằng "),   // m-a-n-w-f-g → mằng
+        // Alternate typing order: w before final consonants
+        ("bawngf ", "bằng "),   // b-a-w-n-g-f → bằng (standard order)
+        ("thawngf ", "thằng "), // th-a-w-n-g-f → thằng
+        // With different tones
+        ("banwsg ", "bắng "), // sắc tone
+        ("banwrg ", "bẳng "), // hỏi tone
+        ("banwxg ", "bẵng "), // ngã tone
+        ("banwjg ", "bặng "), // nặng tone
+    ];
+    for (input, expected) in cases {
+        let mut engine = telex();
+        assert_eq!(
+            type_word(&mut engine, input),
+            expected,
+            "medial-W pattern: {:?} should stay Vietnamese",
+            input
+        );
+    }
+}
+
+#[test]
+fn word_start_w_still_restores_after_medial_w_port() {
+    // "west" has W at position 0 (no vowel before) — English restore must
+    // still fire ("west" has W at pos 0 → initial → English).
+    let mut engine = telex();
+    assert_eq!(type_word(&mut engine, "west "), "west ");
+}
+
+// Regression guard — copied VERBATIM from foreign_consonants_test.rs
+// (`test_w_at_word_start_is_literal_when_foreign_consonants_enabled`).
+// The medial-W skip must not change word-start literal-w behaviour.
+#[test]
+#[serial]
+fn test_w_at_word_start_is_literal_when_foreign_consonants_enabled() {
+    let mut engine = Engine::new();
+    engine.set_method(0); // Telex
+    engine.set_enabled(true);
+    engine.set_foreign_consonants(true);
+
+    // With foreign_consonants_enabled, pressing 'w' at word-start should
+    // pass through as literal 'w', NOT emit 'ư' via the horn shortcut.
+    let result = engine.on_key(keys::W, false, false);
+    assert_eq!(
+        result.action, 0,
+        "w at word-start should pass through as literal consonant when foreign consonants enabled"
     );
 }

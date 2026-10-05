@@ -4928,6 +4928,75 @@ impl Engine {
         Some(Result::send(backspace, &chars))
     }
 
+    /// Medial-W Vietnamese skip — Ported from the reference implementation engine/mod.rs:5333-5382
+    /// (regression: `banwfg` must commit as `bằng`, not restore to raw).
+    ///
+    /// In Telex, `w` typed AFTER a vowel and BEFORE consonants applies a horn/breve
+    /// (banw → băn, w → ư family): it is a Vietnamese vowel-modifier attempt, not an
+    /// English letter `w`. When the rendered buffer is structurally valid Vietnamese
+    /// AND carries a VN-specific mark (circumflex â/ê/ô, horn/breve ơ/ư/ă), the
+    /// boundary ladder must skip the phonotactic raw-restore for the whole word —
+    /// including non-dictionary syllables like `cằng`/`mằng`/`bẳng` that the TuDien
+    /// keep-guard alone would miss.
+    ///
+    /// Mirrors reference's five-condition skip and its exclusions:
+    /// - stroke buffer (đ) → `!has_stroke` gate; GV keeps current ladder behaviour
+    ///   for stroke words (real Vietnamese survives via the dictionary checks anyway);
+    /// - `w` as the LAST raw key → English tail: "law", "saw", "raw";
+    /// - no vowel BEFORE `w` → English onset: "west", "water";
+    /// - consonants after `w` exclude Telex tone modifiers s/f/r/x/j — they encode
+    ///   tones, not letters: in `banwfg` only `g` counts after the `f` (huyền);
+    /// - buffer structurally invalid Vietnamese → normal restore ladder continues
+    ///   (`buffer_valid_vn`).
+    fn is_medial_w_vietnamese_skip(&self) -> bool {
+        // Telex only: in VNI, 'w' is a literal letter, never a horn modifier
+        // (same method gate as the trailing-W restore branch below).
+        if self.method != 0 {
+            return false;
+        }
+        //  — evaluated only when the buffer has no stroke (đ).
+        if self.buf.iter().any(|c| c.stroke) {
+            return false;
+        }
+        //  — buffer must be structurally valid Vietnamese.
+        if self.is_buffer_invalid_vietnamese() {
+            return false;
+        }
+        //, applied at — VN-specific vowel shape. In GV,
+        // breve ă shares tone::HORN (see data::chars::tone), matching reference where
+        // "breve uses HORN value".
+        let has_vn_specific_mark = self
+            .buf
+            .iter()
+            .any(|c| c.tone == tone::CIRCUMFLEX || c.tone == tone::HORN);
+        if !has_vn_specific_mark {
+            return false;
+        }
+        // Phase-2 perf: boundary-only Vec copy of the raw buffer (reads raw_input
+        // positionally; reference does the same on its Vec at:5347-5373).
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
+        //  — 'w' at final position is English ("law"/"saw"/"raw" keep
+        // restoring via the trailing-W branch).
+        let w_at_end = raw.last().map(|(k, _, _)| *k == keys::W).unwrap_or(false);
+        if w_at_end {
+            return false;
+        }
+        //  — context is judged around the LAST 'w' in the sequence.
+        let Some(w_pos) = raw.iter().rposition(|(k, _, _)| *k == keys::W) else {
+            return false;
+        };
+        //  — a real consonant must follow 'w' (tone modifiers excluded).
+        let has_consonants_after_w = raw[w_pos + 1..].iter().any(|(k, _, _)| {
+            keys::is_consonant(*k) && !matches!(*k, keys::S | keys::F | keys::R | keys::X | keys::J)
+        });
+        if !has_consonants_after_w {
+            return false;
+        }
+        //  — 'w' must be medial (a vowel precedes it); word-initial 'w'
+        // ("west", "water") keeps its English restore behaviour.
+        raw[..w_pos].iter().any(|(k, _, _)| keys::is_vowel(*k))
+    }
+
     /// Word-boundary English detection: runs at SPACE keypress on the FULL word.
     ///
     /// Unlike `check_and_restore_english` (mid-word, partial evidence), this runs
@@ -5328,6 +5397,16 @@ impl Engine {
                 self.last_transform = None;
                 return Some(result);
             }
+        }
+
+        // MEDIAL-W VIETNAMESE SKIP (ported from, reference):
+        // `w` after a vowel with consonants after it is a horn/breve attempt on a
+        // structurally valid Vietnamese syllable ("banwfg" → "bằng", "canwfg" →
+        // "cằng"), NOT an English letter — skip the phonotactic raw-restore runs
+        // below. Ladder position mirrors reference: after the dictionary keep/restore
+        // checks, before the invalid-output fallback restore.
+        if self.is_medial_w_vietnamese_skip() {
+            return None;
         }
 
         // Fallback: detect mid-word tone absorption that produces invalid Vietnamese output.
