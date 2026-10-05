@@ -237,3 +237,4 @@ gha-creds-*.json
 .uvasx/
 .worktrees/
 .serena/
+.superpowers/
