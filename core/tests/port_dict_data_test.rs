@@ -78,9 +78,9 @@ fn matches_either_style(expected: &str, actual: &str) -> bool {
 
 #[test]
 fn test_dictionary_doong_compound() {
-    // Test: ddooongf -> doan (per dictionary_vietnamese_test.rs:1029-1031 conventions)
-    // Reference: "goong" encoded as "gooongf" (triple-o for o-circumflex + ng + huyen f)
-    // "doan" = d + o-circumflex + ng + huyen -> dd + ooo + ng + f = ddooongf
+    // Test: ddooongf -> đoòng (per dictionary_vietnamese_test.rs:1029-1031 conventions)
+    // Reference: "goòng" encoded as "gooongf" (triple-o for ô + ng + huyền f)
+    // "đoòng" = đ + ô + ng + huyền -> dd + ooo + ng + f = ddooongf
     let config = EngineConfig {
         input_method: InputMethodId::Telex,
         tone_strategy: ToneStrategy::Modern,
@@ -99,20 +99,20 @@ fn test_dictionary_doong_compound() {
     let mut container = Container::with_config(config);
     let result = type_word(&mut container, "ddooongf ");
 
-    println!("ddooongf -> '{}' (expected: 'doan ')", result.trim());
+    println!("ddooongf -> '{}' (expected: 'đoòng ')", result);
 
-    assert!(
-        matches_either_style("đoòng", result.trim()),
-        "ddooongf should produce 'đoòng', got '{}'",
-        result.trim()
+    assert_eq!(
+        result, "đoòng ",
+        "ddooongf should produce 'đoòng ', got '{}'",
+        result
     );
 }
 
 #[test]
 fn test_dictionary_son_doong_compound() {
-    // Test compound word "son doan" - multiword dictionary entry
-    // "son" = s + o-circumflex + n (ngang/no tone) -> s + oo + n = soon
-    // "doan" = d + o-circumflex + ng + huyen -> dd + ooo + ng + f = ddooongf
+    // Test compound word "sơn đoòng" - multiword dictionary entry
+    // "sơn" = s + o + w + n (ow = ô circumflex) -> sown
+    // "đoòng" = đ + ô + ng + huyền -> dd + ooo + ng + f = ddooongf
     let config = EngineConfig {
         input_method: InputMethodId::Telex,
         tone_strategy: ToneStrategy::Modern,
@@ -129,30 +129,25 @@ fn test_dictionary_son_doong_compound() {
         ..Default::default()
     };
     let mut container = Container::with_config(config);
-    // Type "son" + space + "doan"
-    let result = type_word(&mut container, "soon ddooongf ");
+    // Type "sơn" + space + "đoòng"
+    let result = type_word(&mut container, "sown ddooongf ");
 
-    println!(
-        "soon ddooongf -> '{}' (expected: 'son doan ')",
-        result.trim()
-    );
+    println!("sown ddooongf -> '{}' (expected: 'sơn đoòng ')", result);
 
-    // This may need dictionary lookup for multi-word entries
-    // "sơn" = s + ô + n (U+00F4), "đoòng" = đ + ô + ò + ng
-    assert!(
-        matches_either_style("s\u{00f4}n \u{111}o\u{00f2}ng", result.trim())
-            || result.trim().contains("s\u{00f4}n") && result.trim().contains("\u{111}o\u{00f2}ng"),
-        "soon ddooongf should produce 'sơn đoòng', got '{}'",
-        result.trim()
+    // Exact match including trailing space; no fallback acceptance
+    assert_eq!(
+        result, "sơn đoòng ",
+        "sown ddooongf should produce 'sơn đoòng ', got '{}'",
+        result
     );
 }
 
 #[test]
 fn test_lwu_flow() {
-    // Test: lwu -> luu flow
-    // In Telex, w before vowel adds horn: l + w + u = l + u-horn = luu
+    // Test: lwu -> lưu flow
+    // In Telex, w before vowel adds horn: l + w + u = l + ư = lưu
     //  reference: has tests for horn-before-vowel patterns (e.g., mua_horn_case)
-    // File: ("mwa" -> "mua")
+    // File: ("mwa" -> "mưa")
     let config = EngineConfig {
         input_method: InputMethodId::Telex,
         tone_strategy: ToneStrategy::Modern,
@@ -171,25 +166,23 @@ fn test_lwu_flow() {
     let mut container = Container::with_config(config);
     let result = type_word(&mut container, "lwu ");
 
-    println!("lwu -> '{}' (expected: 'luu ')", result.trim());
+    println!("lwu -> '{}' (expected: 'lưu ')", result);
 
     // reference anchor:
-    assert!(
-        matches_either_style("lưu", result.trim()),
-        "lwu should produce 'lưu', got '{}'",
-        result.trim()
+    assert_eq!(
+        result, "lưu ",
+        "lwu should produce 'lưu ', got '{}'",
+        result
     );
 }
 
 #[test]
 fn test_moef_huyen_on_oe() {
-    // Test: moef -> huyen-on-oe case
-    // reference commit test at
-    // Comment: "This allows 'moef' -> 'moe', 'boef' -> 'boe' (Vietnamese huyen)"
-    // This means moef with 'f' (huyen) should produce "moe" (Vietnamese oe diphthong with huyen)
+    // Test: moef -> moè (huyền on oe diphthong)
+    // reference at states:
+    // "This allows 'moef' -> 'moè', 'boef' -> 'boè' (Vietnamese huyền)"
+    // This means moef with 'f' (huyền) should produce "moè" (Vietnamese oe diphthong with huyền)
     // and NOT be auto-restored to English "moef".
-    //
-    // reference file:line authority:
     let config = EngineConfig {
         input_method: InputMethodId::Telex,
         tone_strategy: ToneStrategy::Modern,
@@ -208,13 +201,13 @@ fn test_moef_huyen_on_oe() {
     let mut container = Container::with_config(config);
     let result = type_word(&mut container, "moef ");
 
-    println!("moef -> '{}' (expected per reference: 'moe ')", result.trim());
+    println!("moef -> '{}' (expected per reference: 'moè ')", result);
 
-    // reference explicitly allows moef -> moe (Vietnamese huyen on oe)
-    assert!(
-        matches_either_style("moè", result.trim()),
-        "moef should produce 'moè', got '{}'",
-        result.trim()
+    // reference explicitly allows moef -> moè (Vietnamese huyền on oe)
+    assert_eq!(
+        result, "moè ",
+        "moef should produce 'moè ', got '{}'",
+        result
     );
 }
 
@@ -245,14 +238,13 @@ fn test_nurses_auto_restore_telex() {
     let mut container = Container::with_config(config);
     let result = type_word(&mut container, "nurses ");
 
-    println!("nurses -> '{}' (expected: 'nurses ')", result.trim());
+    println!("nurses -> '{}' (expected: 'nurses ')", result);
 
-    // Should auto-restore to English "nurses" on space
+    // Exact match including trailing space; .trim() would incorrectly pass without the boundary space
     assert_eq!(
-        result.trim(),
-        "nurses",
-        "nurses should auto-restore to 'nurses', got '{}'",
-        result.trim()
+        result, "nurses ",
+        "nurses should auto-restore to 'nurses ', got '{}'",
+        result
     );
 }
 
@@ -279,42 +271,47 @@ fn test_classification_summary() {
 
     let mut results = HashMap::new();
 
-    // Test 1: ddooongf -> doan
+    // Test 1: ddooongf -> đoòng
     {
         let mut container = Container::with_config(config.clone());
         let result = type_word(&mut container, "ddooongf ");
-        let pass = matches_either_style("đoòng", result.trim());
+        let pass = result == "đoòng ";
+        results.insert("ddooongf->đoòng", (pass, format!("got: '{}'", result)));
+    }
+
+    // Test 2: sown ddooongf -> sơn đoòng (compound)
+    {
+        let mut container = Container::with_config(config.clone());
+        let result = type_word(&mut container, "sown ddooongf ");
+        let pass = result == "sơn đoòng ";
         results.insert(
-            "ddooongf->doan",
-            (pass, format!("got: '{}'", result.trim())),
+            "sown ddooongf->sơn đoòng",
+            (pass, format!("got: '{}'", result)),
         );
     }
 
-    // Test 2: lwu -> luu
+    // Test 3: lwu -> lưu
     {
         let mut container = Container::with_config(config.clone());
         let result = type_word(&mut container, "lwu ");
-        let pass = matches_either_style("lưu", result.trim());
-        results.insert("lwu->luu", (pass, format!("got: '{}'", result.trim())));
+        let pass = result == "lưu ";
+        results.insert("lwu->lưu", (pass, format!("got: '{}'", result)));
     }
 
-    // Test 3: moef -> moe
+    // Test 4: moef -> moè (comment allows this)
     {
         let mut container = Container::with_config(config.clone());
         let result = type_word(&mut container, "moef ");
-        let pass = matches_either_style("moè", result.trim());
-        results.insert("moef->moe", (pass, format!("got: '{}'", result.trim())));
+        let pass = result == "moè ";
+        results.insert("moef->moè", (pass, format!("got: '{}'", result)));
     }
 
-    // Test 4: soon ddooongf -> son doan (compound)
+    // Test 5: nurses -> nurses (auto-restore on space)
     {
         let mut container = Container::with_config(config.clone());
-        let result = type_word(&mut container, "soon ddooongf ");
-        let pass = matches_either_style("s\u{00f4}n \u{111}o\u{00f2}ng", result.trim());
-        results.insert(
-            "soon ddooongf->son doan",
-            (pass, format!("got: '{}'", result.trim())),
-        );
+        let result = type_word(&mut container, "nurses ");
+        let pass = result == "nurses ";
+        results.insert("nurses->nurses", (pass, format!("got: '{}'", result)));
     }
 
     println!("\n=== TASK 16 CLASSIFICATION SUMMARY ===");
@@ -323,6 +320,7 @@ fn test_classification_summary() {
         println!("  {}: {} - {}", status, name, detail);
     }
 
-    // This test always passes; it's for reporting classification
-    assert!(true);
+    // All five vectors should be DONE
+    let all_done = results.values().all(|(p, _)| *p);
+    assert!(all_done, "All vectors should be DONE");
 }
