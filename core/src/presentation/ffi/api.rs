@@ -172,7 +172,11 @@ pub extern "C" fn ime_process_key_v2(
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
 
         // Process key
-        let transform_result = match locked.process_key(key_event) {
+        // NOTE: mirrors ime_process_key_ext_v2 — `process_key_ext` calls the same
+        // engine entry point as `process_key` but also surfaces the engine's
+        // FLAG_KEY_CONSUMED (flags & 0x01), which the platform needs to avoid
+        // re-inserting a trigger key consumed by an immediate shortcut.
+        let (transform_result, key_consumed) = match locked.process_key_ext(key_event) {
             Ok(result) => result,
             Err(_) => {
                 return FfiStatusCode::ErrorProcessingFailed;
@@ -187,6 +191,7 @@ pub extern "C" fn ime_process_key_v2(
             (*out).text = ffi_result.text;
             (*out).backspace_count = ffi_result.backspace_count;
             (*out).consumed = ffi_result.consumed;
+            (*out).key_consumed = key_consumed;
         }
 
         FfiStatusCode::Success

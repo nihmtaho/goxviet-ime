@@ -375,4 +375,20 @@ mod tests {
             actual
         );
     }
+
+    #[test]
+    fn test_ffi_process_result_v2_offsets_stable() {
+        // Task 17: the basic `ime_process_key_v2` path now writes `key_consumed`
+        // in place. Guard the exact field offsets so the frozen ABI (and the
+        // Swift mirror in RustBridgeV2.swift: text, backspace_count, consumed,
+        // key_consumed) cannot drift without failing here.
+        assert_eq!(std::mem::offset_of!(FfiProcessResult_v2, text), 0);
+        assert_eq!(
+            std::mem::offset_of!(FfiProcessResult_v2, backspace_count),
+            8
+        );
+        assert_eq!(std::mem::offset_of!(FfiProcessResult_v2, consumed), 9);
+        assert_eq!(std::mem::offset_of!(FfiProcessResult_v2, key_consumed), 10);
+        assert_eq!(std::mem::align_of::<FfiProcessResult_v2>(), 8);
+    }
 }

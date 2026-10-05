@@ -342,7 +342,8 @@ impl ProcessorService {
     }
 
     /// Process keystroke, also returning whether the trigger key was consumed.
-    /// Used by FFI layer for ime_process_key_ext_v2 and ime_key_with_char_v2.
+    /// Used by FFI layer for ime_process_key_v2, ime_process_key_ext_v2 and
+    /// ime_key_with_char_v2.
     pub fn process_key_ext(
         &mut self,
         key_event: crate::domain::entities::key_event::KeyEvent,
