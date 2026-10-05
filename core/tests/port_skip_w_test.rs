@@ -16,15 +16,17 @@
 //! -:1695 skip_w_shortcut_multiple_words ("uw" → "ư" via horn modifier — reference asserts horn still works)
 //!
 //! reference vectors NOT mirrored (pre-existing GV architectural differences, NOT Task 15a):
-//! - :1563 standalone `w → ư` (skip-disabled) and :1657 standalone `W → ư` (skip-disabled)
-//!   are REDUNDANT against GV's existing behavior: the `process` early-English-detection
-//!   rule at mod.rs:1360-1369 ("LAYER 0: words starting with F, J, W, Z are ALWAYS
-//!   English — W is never a Vietnamese initial consonant") hardcodes standalone `W` as
-//!   English, so it falls through to `handle_normal_letter` and ends up as a literal `w`
-//!   in the buffer regardless of `skip_w_shortcut`. Probe with `skip_w=false` confirms
-//! `w → "w"` and `W → "W"` (buffer shows literal, no ư produced). The reference skip-enabled
-//! counterpart `:1563` / `:1657` therefore produces the same observable as reference's
-//!   skip-disabled default in GV's path layout, and pinning it separately would only
+//! - :1563 skip_w_shortcut_standalone_w_stays_w and :1657
+//!   skip_w_shortcut_uppercase_w_stays_w are both skip-ENABLED vectors (set_skip_w_shortcut(true);
+//! reference's skip-disabled counterpart is:1598 skip_w_shortcut_disabled_w_converts, asserting
+//!   `w → ư`). These skip-enabled vectors are REDUNDANT against GV's existing behavior:
+//!   the `process` early-English-detection rule at mod.rs:1353-1362 ("LAYER 0: words starting
+//!   with F, J, W, Z are ALWAYS English — W is never a Vietnamese initial consonant")
+//!   hardcodes standalone `W` as English, so it falls through to `handle_normal_letter` and
+//!   ends up as a literal `w` in the buffer regardless of `skip_w_shortcut`. Probe with
+//!   `skip_w=false` confirms `w → "w"` and `W → "W"` (buffer shows literal, no ư produced).
+//! The reference skip-enabled `:1563` / `:1657` therefore produce the same observable as reference's
+//!   skip-disabled default in GV's path layout, and pinning them separately would only
 //!   verify a pre-existing invariant — no extra regression coverage is gained. The
 //!   mid-word vectors (`hw`, `nhw`, `tw`) below ARE the actual behavior change and are
 //!   pinned explicitly.
