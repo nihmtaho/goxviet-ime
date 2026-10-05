@@ -4164,9 +4164,11 @@ impl Engine {
     ///
     /// Ported from. GoxViet's per-keystroke
     /// logic differs from reference (it doesn't revert marks on already-circumflexed vowels),
-    /// so the buf can be dirty at boundary — the ladder's `reconstruct_alternating_word`
+    /// so the buf can be dirty at boundary — the ladder's `reconstruct_alternating_tail`
     /// rebuilds the clean form for emission.
-    // Phase-2 perf: filter_map + Vec<char> on boundary path only (space/punct/enter).
+    // Phase-2 perf: allocations here are `get_raw_input_string()` (lowercase String) +
+    // `as_slice()` (Vec of triples) + the english_dict lookup. All boundary-only
+    // (space/punct/enter), mirror / Task 7 parity comments.
     fn is_alternating_mark_pattern(&self) -> bool {
         use crate::data::keys as k;
         const TONE_MOD_KEYS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
@@ -4232,45 +4234,62 @@ impl Engine {
         is_vmvmv || is_vmvm
     }
 
-    ///: Reconstruct the clean English word from raw_input when an
-    /// alternating V-M-V-M / V-M-V-M-V pattern is detected. GoxViet's per-keystroke
-    /// logic differs from the reference: when a tone modifier (`r`/`s`/`f`/`x`/`j`) is
-    /// applied to a vowel that already has both a diacritic mark AND a circumflex
-    /// (tone=1), GoxViet does NOT revert — it just leaves the vowel as-is. So the buf
-    /// at boundary for inputs like `herere` ends up `hểe` (with the active sắc mark)
-    /// instead of the clean `here` that reference produces per-keystroke.
+    ///  helper: returns `true` if the alternating pattern detected by
+    /// `is_alternating_mark_pattern` is V-M-V-M-V (5-tail, ends with vowel); `false`
+    /// if it is V-M-V-M (4-tail, ends with mark). Used by the ladder to pick the
+    /// correct tail length for `tail_start = n - tail_len`. Caller must have
+    /// already confirmed `is_alternating_mark_pattern()` is true.
+    fn last_alternating_pattern_is_vmvmv(&self) -> bool {
+        let n = self.raw_input.len();
+        if n < 5 {
+            return false;
+        }
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+        // V-M-V-M-V requires n >= 5 and the rightmost char to be a vowel.
+        crate::data::keys::is_vowel(raw[n - 1].0)
+    }
+
+    ///: Reconstruct ONLY the alternating tail of raw_input. The detector
+    /// (`is_alternating_mark_pattern`) has already classified the pattern type
+    /// (V-M-V-M-V at last 5 keys, or V-M-V-M at last 4 keys); this walker only walks
+    /// those tail keys with revert-aware logic so the ladder can emit the clean form
+    /// without rebuilding earlier doubled vowels / transforms in the prefix.
     ///
-    /// This walker rebuilds the word from raw_input with revert-aware logic, so the
-    /// ladder can commit the clean form at boundary:
+    /// Returned tuples are `(key, caps, shift, tone, mark)`. The shift bit is preserved
+    /// so the ladder can use `key_to_char_ext(key, caps, shift)` (Task 8 parity) and
+    /// emit Shift-typed symbols correctly — e.g. Shift+N1 = `!`, not `1`.
+    ///
+    /// Revert rules (mirroring reference per-keystroke logic, applied here once at boundary):
     ///   - Same tone modifier on an already-marked vowel → revert mark+tone,
-    ///     and append the modifier key as a LITERAL CHARACTER (e.g. the 2nd `r`
-    ///     in `herere` becomes a literal `r`).
-    ///   - Same vowel twice in a row on an already-marked vowel → consume the
-    ///     2nd vowel as circumflex (tone=1) on the existing vowel (e.g. the 2nd
-    ///     `e` in `herere` turns `ẻ` into `ể`, which the next `r` reverts).
-    ///   - Modifier on otherwise mark → apply the mark to the existing vowel.
+    ///     AND append the modifier key as a LITERAL CHARACTER (e.g. the 2nd `r`
+    ///     in the V-M-V-M-V tail becomes a literal `r`).
+    ///   - Same vowel twice in a row on the first tail key (V₁) → consume the
+    ///     2nd vowel as circumflex (tone=1) on the first (e.g. the 2nd `e` in
+    ///     `herere` turns `ẻ` into `ể`, which the next `r` reverts).
+    ///   - First tone modifier (M₁) on the prior vowel (which the prefix owns) →
+    ///     append M₁ as literal (the prefix buf already carries the mark).
     ///   - Anything else → append as a literal char.
     ///
-    /// Example trace for `herere`: [h, e, r, e, r, e] →
-    ///   [h] → [h, e] → [h, ẻ] (r) → [h, ể] (e consumed as circumflex) →
-    ///   [h, e, r] (r reverts ể + literal) → [h, e, r, e] = "here".
+    /// Example trace for V-M-V-M-V `[e, r, e, r, e]` (the tail of `herere`):
+    ///   [e] → [ẻ] (r) → [ể] (e consumed as circumflex) → [e, r] (r reverts + literal)
+    ///   → [e, r, e] = "ere".
     // Phase-2 perf: boundary-path Vec allocation; runs only on space/punct/enter.
-    fn reconstruct_alternating_word(&self) -> Vec<(u16, bool, u8, u8)> {
+    fn reconstruct_alternating_tail(
+        &self,
+        tail_keys: &[(u16, bool, bool)],
+    ) -> Vec<(u16, bool, bool, u8, u8)> {
         use crate::data::keys as k;
         const TONE_MOD_KEYS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
         const VOWEL_KEYS: &[u16] = &[k::A, k::E, k::I, k::O, k::U, k::Y];
 
-        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
-        // Each result entry: (key, caps, mark, tone)
-        let mut result: Vec<(u16, bool, u8, u8)> = Vec::with_capacity(raw.len());
+        // Each result entry: (key, caps, shift, mark, tone)
+        let mut result: Vec<(u16, bool, bool, u8, u8)> = Vec::with_capacity(tail_keys.len());
 
-        for &(key, caps, _shift) in raw.iter() {
+        for &(key, caps, shift) in tail_keys.iter() {
             let is_tone_mod = TONE_MOD_KEYS.contains(&key);
             let is_vowel = VOWEL_KEYS.contains(&key);
 
             if is_tone_mod {
-                // Modifier on a vowel with the same mark → revert (mark=0, tone=0)
-                // AND append the modifier key as a literal char.
                 let mod_mark = match key {
                     k::S => 1, // sắc
                     k::F => 2, // huyền
@@ -4280,50 +4299,42 @@ impl Engine {
                     _ => 0,
                 };
                 if let Some(last) = result.last_mut() {
-                    if VOWEL_KEYS.contains(&last.0) && last.2 == mod_mark {
-                        // Revert the mark+tone on the vowel.
-                        last.2 = 0;
+                    if VOWEL_KEYS.contains(&last.0) && last.3 == mod_mark {
+                        // Revert mark+tone on the vowel; append the modifier as literal.
                         last.3 = 0;
-                        // Append the modifier key as a literal char.
-                        result.push((key, caps, 0, 0));
+                        last.4 = 0;
+                        result.push((key, caps, shift, 0, 0));
                         continue;
                     }
-                    // Modifier on a vowel without the same mark → apply mark.
-                    if VOWEL_KEYS.contains(&last.0) && last.2 == 0 {
-                        last.2 = mod_mark;
+                    if VOWEL_KEYS.contains(&last.0) && last.3 == 0 {
+                        last.3 = mod_mark;
                         continue;
                     }
                 }
-                // Modifier on a consonant or non-matching → append as char.
-                result.push((key, caps, 0, 0));
+                // Tone modifier with empty/incompatible result → append as literal.
+                result.push((key, caps, shift, 0, 0));
             } else if is_vowel {
-                // Doubled vowel on already-marked vowel of the same kind →
-                // consume the 2nd vowel as circumflex (tone=1) on the first.
                 let same_vowel = result
                     .last()
                     .map(|last| last.0 == key && VOWEL_KEYS.contains(&key))
                     .unwrap_or(false);
                 if same_vowel {
                     if let Some(last) = result.last_mut() {
-                        if last.2 > 0 {
-                            // Mark is present → add tone (circumflex) and consume 2nd vowel.
-                            last.3 = 1;
+                        if last.3 > 0 {
+                            // Mark present → add tone=1, consume 2nd vowel.
+                            last.4 = 1;
                             continue;
                         }
-                        if last.3 == 0 {
-                            // No mark yet → add tone (circumflex) on first vowel too
-                            // (handles aa→â on clean vowel — GoxViet would do `ê` here
-                            // for ee, but reconstruction matches the buf semantics).
-                            last.3 = 1;
+                        if last.4 == 0 {
+                            // No mark yet → add tone=1 on first vowel (aa→â).
+                            last.4 = 1;
                             continue;
                         }
                     }
                 }
-                // Otherwise: append as a literal vowel.
-                result.push((key, caps, 0, 0));
+                result.push((key, caps, shift, 0, 0));
             } else {
-                // Consonant → append as literal.
-                result.push((key, caps, 0, 0));
+                result.push((key, caps, shift, 0, 0));
             }
         }
 
@@ -5131,22 +5142,78 @@ impl Engine {
             // GoxViet equivalent of reference's per-keystroke revert, applied once at word boundary.
             // Phase-2 perf: Vec allocation on boundary only (space/punct/enter).
             if self.is_alternating_mark_pattern() {
-                let cleaned = self.reconstruct_alternating_word();
-                // Build the emit string. reconstruction clears mark+tone on reverted vowels
-                // and never leaves them set on fresh finals, so plain `key_to_char` suffices.
-                let mut emit: Vec<char> = Vec::with_capacity(cleaned.len() + 1);
-                for (key, caps, _, _) in &cleaned {
-                    if let Some(ch) = utils::key_to_char(*key, *caps) {
-                        emit.push(ch);
+                // Task 7 round-2 no-bypass gate: must be inside instant_restore_enabled,
+                // matching the gating pattern. Without this gate, the
+                // alternating-pattern rewrite fires even when the user disabled auto-restore.
+                if !self.instant_restore_enabled {
+                    // Fall through; downstream ladder runs as if no pattern detected.
+                } else {
+                    //  no-diacritic safety (adapted for GV): a marked buf can be
+                    // reinterpreted before GV's explicit-tone guard at:5246. Port reference's check
+                    // but adapted: fire unless BOTH the buf has diacritic marks AND the last
+                    // raw key is a tone modifier (the explicit-tone guard's "explicit" condition).
+                    // For V-M-V-M-V the last raw key is always a vowel, so the guard doesn't apply.
+                    use crate::data::keys as k;
+                    const TELEX_TONE_MODIFIERS: &[u16] = &[k::R, k::S, k::F, k::X, k::J];
+                    let buf_has_diacritic_marks = self.buf.iter().any(|c| c.mark > 0);
+                    let last_raw_is_tone_mod = self
+                        .raw_input
+                        .iter()
+                        .last()
+                        .map(|(lk, _, _)| TELEX_TONE_MODIFIERS.contains(&lk))
+                        .unwrap_or(false);
+                    let explicit_tone_guard_would_fire =
+                        buf_has_diacritic_marks && last_raw_is_tone_mod;
+
+                    if !explicit_tone_guard_would_fire {
+                        // Split: keep the buf prefix as-displayed (preserves earlier
+                        // transforms like doubled vowels / circumflex / auto-restore
+                        // restoration), rebuild ONLY the alternating tail with revert logic.
+                        // Phase-2 perf: both Vec + slice allocations on boundary path.
+                        let n = self.raw_input.len();
+                        let tail_len = if self.last_alternating_pattern_is_vmvmv() {
+                            5
+                        } else {
+                            4
+                        };
+                        let tail_start = n.saturating_sub(tail_len);
+                        let prefix_buf_count = tail_start;
+                        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+                        let tail_keys: &[(u16, bool, bool)] = &raw[tail_start..];
+                        let tail_chars = self.reconstruct_alternating_tail(tail_keys);
+
+                        // Emit = prefix buf (as-displayed, with diacritics) + tail
+                        // (rebuilt, shift-aware) + space.
+                        let mut emit: Vec<char> =
+                            Vec::with_capacity(prefix_buf_count + tail_chars.len() + 1);
+                        for i in 0..prefix_buf_count {
+                            if let Some(c) = self.buf.get(i) {
+                                use crate::data::chars;
+                                // Mirror `Buffer::to_full_string`: try Vietnamese char first
+                                // (handles đ/Đ + vowels with diacritics/marks), fall back to
+                                // basic `key_to_char` for plain consonants (T, H, B, ...).
+                                let ch = chars::to_char(c.key, c.caps, c.tone, c.mark)
+                                    .or_else(|| utils::key_to_char(c.key, c.caps));
+                                if let Some(ch) = ch {
+                                    emit.push(ch);
+                                }
+                            }
+                        }
+                        for (key, caps, shift, _tone, _mark) in &tail_chars {
+                            if let Some(ch) = utils::key_to_char_ext(*key, *caps, *shift) {
+                                emit.push(ch);
+                            }
+                        }
+                        emit.push(' ');
+                        let backspace = self.buf.len().min(u8::MAX as usize) as u8;
+                        let result = Result::send(backspace, &emit);
+                        self.is_english_word = true;
+                        self.sync_buffer_with_raw_input();
+                        self.last_transform = None;
+                        return Some(result);
                     }
+                    // Fall through: defer to downstream keep/restoration runs.
                 }
-                emit.push(' ');
-                let backspace = self.buf.len().min(u8::MAX as usize) as u8;
-                let result = Result::send(backspace, &emit);
-                self.is_english_word = true;
-                self.sync_buffer_with_raw_input();
-                self.last_transform = None;
-                return Some(result);
             }
         }
 
