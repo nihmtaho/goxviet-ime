@@ -1069,6 +1069,21 @@ impl Engine {
             self.restored_is_ascii = false;
         }
 
+        //  (engine/mod.rs:1133-1138) — reset `has_non_letter_prefix` when the
+        // user starts typing a letter into an empty buffer. Without this, the DELETE
+        // path's line 991 sets `has_non_letter_prefix = true` whenever the user empties
+        // the buffer (whether via the restore-from-history window at line 924 or the
+        // straight buf-empty path), and that flag sticks through the next typed letter —
+        // blocking `try_word_boundary_shortcut_with_char` at line 2116 even though the
+        // user has clearly started a fresh word. Flow:
+        //   "ko" + SPACE → "không " → DELETE × 6 → empty (flag set) → "ko" + SPACE
+        //   → shortcut must trigger again. The fix is one boolean check: when buf is
+        //   empty AND the new key is a letter AND the flag is set, clear the flag.
+        //   No allocation, O(1), hot-path-safe.
+        if self.buf.is_empty() && keys::is_letter(key) && self.has_non_letter_prefix {
+            self.has_non_letter_prefix = false;
+        }
+
         // Record raw keystroke for ESC restore (letters and numbers only)
         // BUT: Skip modifier keys ONLY when they can actually modify the current buffer
         // In Telex, s/f/r/x/j/z are marks/remove, but only if buffer has vowels
