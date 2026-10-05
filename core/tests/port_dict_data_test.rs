@@ -71,11 +71,6 @@ fn type_word(container: &mut Container, input: &str) -> String {
     screen
 }
 
-/// Check if two words match (simple string comparison for now)
-fn matches_either_style(expected: &str, actual: &str) -> bool {
-    expected == actual
-}
-
 #[test]
 fn test_dictionary_doong_compound() {
     // Test: ddooongf -> đoòng (per dictionary_vietnamese_test.rs:1029-1031 conventions)
