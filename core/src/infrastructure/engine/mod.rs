@@ -193,6 +193,17 @@ pub struct Engine {
     had_mark_revert: bool,
     /// Tracks if a circumflex vowel pattern (aa/ee/oo) was reverted in the current word.
     had_circumflex_revert: bool,
+    ///  — Tracks the vowel key that triggered a circumflex revert (e.g. the
+    /// 3rd 'o' in `ooo` which reverted `ô` back to `oo`). When `Some(key)`, the
+    /// next same-key vowel press skips the circumflex transform in `try_tone`,
+    /// appending the vowel raw instead. Cleared on backspace
+    /// so a new word can re-trigger circumflex cleanly.
+    reverted_circumflex_key: Option<u16>,
+    ///  — Tracks if a V+C+V delayed-circumflex pattern was triggered by a
+    /// vowel key (e.g. `toto` → 2nd 'o' triggers circumflex on first 'o'). Used
+    /// by the boundary auto-restore ladder so e.g. `totoo ` keeps `toto`
+    ///  instead of restoring to English.
+    had_vowel_triggered_circumflex: bool,
     /// Tracks if any Vietnamese transform was ever applied during the current word,
     /// even if later reverted. Used by ESC restore to decide raw restoration.
     had_any_transform: bool,
@@ -347,6 +358,8 @@ impl Engine {
             is_english_word: false,
             had_mark_revert: false,
             had_circumflex_revert: false,
+            reverted_circumflex_key: None,
+            had_vowel_triggered_circumflex: false,
             had_any_transform: false,
             telex_double_raw: None,
             telex_double_raw_len: 0,
@@ -949,6 +962,17 @@ impl Engine {
             }
             self.last_transform = None;
             self.cached_syllable_boundary = None;
+            //  — backspace must reset reverted_circumflex_key so a new
+            // word (or a vowel after partial delete) can re-trigger the circumflex
+            // transform. Without this, `meee`+Bs×5+`phee` would stay `phee`
+            // because the gate at try_tone() would still skip the transform.
+            // Also reset had_circumflex_revert: per reference it lives for the current
+            // word only and must re-arm after a delete.
+            if self.buf.is_empty() {
+                self.reverted_circumflex_key = None;
+                self.had_circumflex_revert = false;
+                self.had_vowel_triggered_circumflex = false;
+            }
 
             // Reset flags when buffer becomes empty
             if self.buf.is_empty() {
@@ -2599,6 +2623,14 @@ impl Engine {
             }
         }
 
+        //  — Extended vowel mode: skip circumflex transform after revert.
+        // After `aaa→aa` revert, the next same-key vowel must append RAW instead of
+        // re-triggering `aa→â`. Only blocks Circumflex (tone_type); other modifiers
+        // (sắc/huyền/hỏi/ngã/nặng) still work normally on the buffer.
+        if self.reverted_circumflex_key == Some(key) && tone_type == ToneType::Circumflex {
+            return None;
+        }
+
         // CRITICAL: Skip Vietnamese transform if English word detected
         // But verify if appending this key KEEPS it English.
         // DISABLED: This check breaks valid Vietnamese words that share prefixes with English words/invalid bigrams.
@@ -2945,6 +2977,13 @@ impl Engine {
 
         self.last_transform = Some(Transform::Tone(key, tone_val));
         self.had_any_transform = true;
+        //  — V+C+V delayed circumflex was applied via the vowel-trigger
+        // backward path (e.g. `toto` → 2nd 'o' puts circumflex on 1st 'o'). Track it
+        // so the boundary auto-restore ladder can keep the reverted buffer later
+        // (e.g. `totoo ` keeps `toto ` instead of restoring to English).
+        if tone_type == ToneType::Circumflex && is_backward_application {
+            self.had_vowel_triggered_circumflex = true;
+        }
 
         // Reposition tone mark if vowel pattern changed
         let mut rebuild_pos = earliest_pos;
@@ -3354,11 +3393,22 @@ impl Engine {
         // Add the reverted key to buffer so validation sees the full sequence
         self.buf.push(Char::new(key, caps));
 
-        // Build output from position (includes new key)
-        let output: Vec<char> = (pos..self.buf.len())
-            .filter_map(|i| self.buf.get(i))
-            .filter_map(|c| utils::key_to_char(c.key, c.caps))
-            .collect();
+        // Build output from position (includes new key). reference uses chars::to_char to
+        // preserve tone/mark on reverted vowels — e.g. `ấ` (sắc on â) reverts to
+        // `á` (sắc on a), not plain `a`. GV was using key_to_char which strips
+        // every diacritic — this dropped the sắc after `asaa` (cluster).
+        let mut output: Vec<char> = Vec::with_capacity(self.buf.len().saturating_sub(pos));
+        for i in pos..self.buf.len() {
+            if let Some(c) = self.buf.get(i) {
+                if c.key == keys::D && c.stroke {
+                    output.push(chars::get_d(c.caps));
+                } else if let Some(ch) = chars::to_char(c.key, c.caps, c.tone, c.mark) {
+                    output.push(ch);
+                } else if let Some(ch) = utils::key_to_char(c.key, c.caps) {
+                    output.push(ch);
+                }
+            }
+        }
 
         Result::send(backspace, &output)
     }
@@ -3366,6 +3416,10 @@ impl Engine {
     /// Revert tone transformation
     fn revert_tone(&mut self, key: u16, caps: bool) -> Result {
         self.last_transform = None;
+        //  — Track which vowel triggered the circumflex revert so subsequent
+        // same-key vowels (extended vowel mode) append raw instead of re-triggering
+        // the circumflex transform. Cleared on backspace.
+        self.reverted_circumflex_key = Some(key);
 
         for pos in self.buf.find_vowels().into_iter().rev() {
             let should_capture = self.buf.get(pos).is_some_and(|c| c.tone > tone::NONE);
@@ -3793,16 +3847,25 @@ impl Engine {
             //    "muas" → tone on 'u' (ua open), then 'n' added → "uan" needs tone on 'a'
             //
             // Both cases need to reposition the tone mark based on Vietnamese phonology.
-            if let Some((old_pos, _new_pos)) = self.reposition_tone_if_needed() {
-                // Tone was moved - rebuild output from the old position
-                // Note: the new char was just added to buffer but NOT yet displayed
-                // So backspace = (chars from old_pos to BEFORE new char)
-                // And output = (chars from old_pos to end INCLUDING new char)
-                // Check restore
-                if let Some(restored) = self.check_and_restore_english(1, false) {
-                    return restored;
+            //
+            //  — Skip reposition when we're in extended-vowel mode (after a
+            // circumflex revert). The new char is a LITERAL append (`aaa→aa`,
+            // `aaaa→aaa`); repositioning the sắc/huyền etc. would silently move
+            // the mark and produce e.g. `aáa` instead of `áaa`. The tone stays on
+            // its existing vowel. The flag is sticky across the vowel chain and
+            // cleared on word boundary / backspace-to-empty / different vowel key.
+            if self.reverted_circumflex_key != Some(key) {
+                if let Some((old_pos, _new_pos)) = self.reposition_tone_if_needed() {
+                    // Tone was moved - rebuild output from the old position
+                    // Note: the new char was just added to buffer but NOT yet displayed
+                    // So backspace = (chars from old_pos to BEFORE new char)
+                    // And output = (chars from old_pos to end INCLUDING new char)
+                    // Check restore
+                    if let Some(restored) = self.check_and_restore_english(1, false) {
+                        return restored;
+                    }
+                    return self.rebuild_from_after_insert(old_pos);
                 }
-                return self.rebuild_from_after_insert(old_pos);
             }
 
             // No tone movement needed
@@ -3863,8 +3926,17 @@ impl Engine {
         // These guards handle the "explicit marks" case properly:
         // e.g., "phát" is valid Vietnamese → won't restore even if "phat" looks English
         // e.g., "cóst" is invalid Vietnamese + "cost" in dictionary → restores correctly
-        if let Some(restored) = self.check_and_restore_english(1, false) {
-            return restored;
+        //
+        //  — skip the confidence restore while we're in extended-vowel mode
+        // (post circumflex revert). The new char is a literal append (`aaaa→aaa`),
+        // and the buf (e.g. `hảaa`) intentionally looks like English phonotactically
+        // — every literal vowel extension past 3 of a kind triggers the L2 cluster
+        // restore. Let the user keep typing; the boundary check on SPACE will
+        // make the final English/Vietnamese decision.
+        if self.reverted_circumflex_key != Some(key) {
+            if let Some(restored) = self.check_and_restore_english(1, false) {
+                return restored;
+            }
         }
 
         Result::none()
@@ -4202,6 +4274,8 @@ impl Engine {
         self.is_english_word = false;
         self.had_mark_revert = false;
         self.had_circumflex_revert = false;
+        self.reverted_circumflex_key = None;
+        self.had_vowel_triggered_circumflex = false;
         self.had_any_transform = false;
         self.telex_double_raw = None;
         self.telex_double_raw_len = 0;
@@ -5538,6 +5612,25 @@ impl Engine {
         // Double vowel revert produced a clean buffer (toto, mama, etc.) → keep.
         if self.had_circumflex_revert && !has_marks_or_tones && !has_stroke {
             return None;
+        }
+
+        //  EXTENDED VOWEL keep — boundary rule.
+        // When we're in extended-vowel mode (`reverted_circumflex_key.is_some()`)
+        // AND every vowel in the buffer is the same key, the user is typing a
+        // literal extended pattern (`hảaa`, `áaa`, `nhéee`). The buf looks
+        // English-like phonotactically but is intentional Vietnamese — keep it.
+        // Mirrors reference's `all_vowels_same` keep at engine/mod.rs:4821-4831. Skips
+        // the boundary auto-restore for `haraaa `→`hảaa `, `asaaa `→`áaa `, etc.
+        if self.reverted_circumflex_key.is_some() {
+            let vowels: Vec<u16> = self
+                .buf
+                .iter()
+                .filter(|c| keys::is_vowel(c.key))
+                .map(|c| c.key)
+                .collect();
+            if vowels.len() >= 2 && vowels.iter().all(|&k| k == vowels[0]) {
+                return None;
+            }
         }
 
         // SHORT-R BRANCH:
