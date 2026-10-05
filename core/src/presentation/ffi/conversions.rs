@@ -181,6 +181,11 @@ pub fn from_engine_config_v2(config: &EngineConfig) -> FfiConfig_v2 {
 ///
 /// # Safety
 /// Caller must free the `text` field using `ime_free_string_v2()`
+///
+/// Invariant: `key_consumed` is hardcoded `false` below — FFI paths that reuse a
+/// caller-pre-initialized out-param (e.g. `ime_restore_to_raw_v2`) must pre-initialize
+/// it; unconditional write / contract freeze is tracked in the Phase-2 backlog
+/// (.docs/plans/2026-10-04-phase1-engine-port.md).
 pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 {
     let text_seq = result.new_text();
     let backspace_count = result.backspace_count();

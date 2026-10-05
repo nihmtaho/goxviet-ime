@@ -15,11 +15,15 @@
 //! - triple_same_key (`aaaa→aaa`)
 //! - TELEX_SWITCH_DIACRITICS (`oow→ơ`, the brief's
 //! `ôư` reads as a brief typo; reference authoritative string is `ơ` per `oow→ơ` at line 1001)
-//! - `src/engine/mod.rs:8580`: `("meee<<<<<phee", "phê")`,
-//! `("eee<<<<<phee", "phê")` (Test from 8578-8588) — Round-1 noted reference has no
-//! partial-delete re-trigger vectors (`mee<e` → `me` per reference's own behavior);
-//! the per-backspace gate reset aligns with semantics but does
-//!   not surface any visible user-facing delta vs the empty-buffer reset.
+//! - `src/engine/mod.rs` table (:8578-8588): `("meee<<<<<phee", "phê")`
+//!   (:8580), `("ooo<<<<<choo", "chô")`, `("aaa<<<<<caa", "câ")`, `("eee<<ee", "ê")`
+//! (:8584), `("ooo<<<<<mee", "mê")`, `("aaa<<<<<boo", "bô")`. reference has NO
+//!   `("eee<<<<<phee", "phê")` vector — that case is a goxviet-added extrapolation of
+//! the nearest reference anchor `meee<<<<<phee` (:8580), verified against the reference harness.
+//! The per-backspace gate reset (semantics) DOES change user-visible
+//!   output on partial-delete sequences (e.g. `nheseee<<<ee` → `nhê`, vs `nhee`
+//! pre-fix) — GV-added anchors pinned in the test below, NOT copied
+//! from reference.
 //! -: `("tetee ", "tete ")`, `("cocoo ", "coco ")`
 //!   (boundary keep after delayed-circumflex revert).
 
