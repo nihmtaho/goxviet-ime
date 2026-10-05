@@ -10,7 +10,7 @@
 
 **Spec:** `.docs/specs/2026-10-04-the-next-goxviet-engine-design.md` (§4 Phase 1, §4.2 conflict rule, §8 testing). Port checklist: (restored in Task 1).
 
-## Execution Status (SDD, paused 2026-10-04 after Task 8)
+## Execution Status (SDD, Phase 1 closed out 2026-10-05)
 
 Execution method: **subagent-driven** (fresh implementer per task + task review + fix loops). Workspace/ledger: `.superpowers/sdd/2026-10-04-phase1-engine-port/` (gitignored — resume instructions in `NEXT-SESSION.md` there).
 
@@ -26,7 +26,8 @@ Execution method: **subagent-driven** (fresh implementer per task + task review 
 | 7 | Revert-exactness base (telex_double_raw/ESC/English-keep) | ✅ reviewed (2 fix rounds) | `b029714 2876bfc 3d0638d 07f9631` |
 | 8 | Shift bit in `RawInputBuffer` | ✅ reviewed | `0f4c71c` |
 | — | style baseline (whole-crate rustfmt, controller) | ✅ | `dbba1e2` |
-| 9–19 | *pending* | ⬜ | — |
+| 9–18 | Tasks 9–18 | ✅ complete | `9078c7b..9f6473a` (task details in SDD ledger) |
+| 19 | Phase 1 close-out | ✅ complete | This close-out commit (SHA in task-19-report.md) |
 
 **Gate amendment (controller ruling, applies to every task):** `cargo test` was never green at plan-base — 61 integration + 13 doc-test failures pre-date this branch (repo has a tracked-failures convention: `core/tests/failures/*.txt`). The "0 failures" gate is replaced by: **no NEW failures vs `.superpowers/sdd/2026-10-04-phase1-engine-port/baseline-failures.txt` (74)** — checked per task via `cargo test --no-fail-fast 2>&1 | grep FAILED | sort` diff; `cargo test --lib` must stay 0. Port tasks should shrink the baseline for their cluster; expectation flips require reference file:line authority.
 
