@@ -237,12 +237,6 @@ impl Default for Engine {
     }
 }
 
-/// Checks if `word` (built from raw keystrokes) contains a triple Telex tone-marker consonant
-/// (sss/fff/rrr/xxx/jjj). If so, reduces the first occurrence to the double consonant and checks
-/// whether the result is a known English word with that double consonant.
-///
-/// Returns the corrected word if found, or `None` otherwise.
-///
 /// Check if a break key is NEUTRAL with respect to `at_sentence_boundary`,
 /// meaning it should NOT clear the pending auto-capitalize state.
 ///
@@ -264,10 +258,11 @@ fn is_neutral_key(key: u16, shift: bool) -> bool {
         || key == keys::ESC
 }
 
-/// Try to correct triple-repeated consonant patterns that may be Telex typing mistakes
-/// for English words containing doubles. For example, "assset" (raw of a-s-s-s-e-t) might
-/// be an attempt to type "asset" (a-s-s-e-t) with an extra 's'. If the candidate is in
-/// the English dictionary, return it.
+/// Checks if `word` (built from raw keystrokes) contains a triple Telex tone-marker consonant
+/// (sss/fff/rrr/xxx/jjj). If so, reduces the first occurrence to the double consonant and checks
+/// whether the result is a known English word with that double consonant.
+///
+/// Returns the corrected word if found, or `None` otherwise.
 ///
 /// Ported from the reference: `fn try_correct_double_tone` (similar
 /// architecture, different trigger surface).

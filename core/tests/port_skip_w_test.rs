@@ -16,9 +16,18 @@
 //! -:1695 skip_w_shortcut_multiple_words ("uw" → "ư" via horn modifier — reference asserts horn still works)
 //!
 //! reference vectors NOT mirrored (pre-existing GV architectural differences, NOT Task 15a):
-//! - :1563 standalone `w → ư` — GV never had a standalone `w → ư` shortcut that fires at
-//!   word start; try_tone fires first and the shortcut fast-path at mod.rs:2265 needs a
-//!   vowel context. So with skip_w=false, `w` already produces `w` (literal).
+//! - :1563 standalone `w → ư` (skip-disabled) and :1657 standalone `W → ư` (skip-disabled)
+//!   are REDUNDANT against GV's existing behavior: the `process` early-English-detection
+//!   rule at mod.rs:1360-1369 ("LAYER 0: words starting with F, J, W, Z are ALWAYS
+//!   English — W is never a Vietnamese initial consonant") hardcodes standalone `W` as
+//!   English, so it falls through to `handle_normal_letter` and ends up as a literal `w`
+//!   in the buffer regardless of `skip_w_shortcut`. Probe with `skip_w=false` confirms
+//! `w → "w"` and `W → "W"` (buffer shows literal, no ư produced). The reference skip-enabled
+//! counterpart `:1563` / `:1657` therefore produces the same observable as reference's
+//!   skip-disabled default in GV's path layout, and pinning it separately would only
+//!   verify a pre-existing invariant — no extra regression coverage is gained. The
+//!   mid-word vectors (`hw`, `nhw`, `tw`) below ARE the actual behavior change and are
+//!   pinned explicitly.
 //! - :1645 `dduwowcj → được` — passes the standalone horn chain at the engine buffer level
 //!   but GV's per-keystroke confidence auto-restore (mod.rs:4016) discards the transforms
 //!   when 'c' is typed after `đươ` (pre-existing behavior unrelated to skip_w).
