@@ -2211,9 +2211,13 @@ impl Engine {
             }
         }
 
-        // If user disabled w→ư shortcut at word start, only skip when buffer is empty
-        // This allows "hw" → "hư" even when shortcut is disabled
-        if self.skip_w_shortcut && self.buf.is_empty() {
+        // If user disabled w→ư shortcut, skip w→ư conversion entirely.
+        //   — unconditional suppression: skip applies
+        // EVERYWHERE the standalone shortcut would fire, not just at word start.
+        // The horn modifier path ("ow"→"ơ", "uw"→"ư") lives in `try_tone` and
+        // is intentionally NOT gated by skip_w_shortcut, so horn transforms survive.
+        // Examples: "nhw" → "nhw" (not "như"), "tw" → "tw", but "dduwowcj" → "được".
+        if self.skip_w_shortcut {
             return None;
         }
 
