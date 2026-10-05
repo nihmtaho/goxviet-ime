@@ -4148,6 +4148,188 @@ impl Engine {
         .is_valid
     }
 
+    ///: Detect an alternating V-M-V-M / V-M-V-M-V pattern at the END of
+    /// `raw_input` where the same vowel and same mark alternate. Used by the boundary
+    /// keep-English ladder to recognise English words that absorbed a Telex tone
+    /// modifier mid-word and then reverted it (e.g. `herere` → `here`).
+    ///
+    /// Returns `true` ONLY when:
+    /// 1. raw_input is NOT a valid English word (so we don't accidentally override
+    ///    real English like "theses" by reverting a legitimate letter);
+    /// 2. raw_input has at least 4 chars;
+    /// 3. either:
+    ///    - last 5 keys form V-M-V-M-V with same vowel & same mark (e.g. `herere`),
+    ///    - or last 4 keys form V-M-V-M with same vowel & same mark (e.g. `herer`);
+    /// 4. buffer has no stroke (đ) — stroke indicates a different intent path.
+    ///
+    /// Ported from. GoxViet's per-keystroke
+    /// logic differs from reference (it doesn't revert marks on already-circumflexed vowels),
+    /// so the buf can be dirty at boundary — the ladder's `reconstruct_alternating_word`
+    /// rebuilds the clean form for emission.
+    // Phase-2 perf: filter_map + Vec<char> on boundary path only (space/punct/enter).
+    fn is_alternating_mark_pattern(&self) -> bool {
+        use crate::data::keys as k;
+        const TONE_MOD_KEYS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
+        const VOWEL_KEYS: &[u16] = &[k::A, k::E, k::I, k::O, k::U, k::Y];
+
+        // Build raw string from raw_input buffer (full keys incl. subsequent ones after
+        // the telex_double_raw snapshot). Mirrors (get_raw_input_string()).
+        let raw_input_str = self.get_raw_input_string();
+
+        // Avoid overriding real English words like "theses".
+        if crate::data::is_english_word(&raw_input_str) {
+            return false;
+        }
+
+        if self.raw_input.len() < 4 {
+            return false;
+        }
+
+        // The buffer must NOT have a stroke (đ) — that indicates a different intent path.
+        // Note: diacritic marks (sắc/huyền/hỏi/ngã/nặng) and vowel modifiers (circumflex/horn)
+        // are expected here for GoxViet (its per-keystroke logic differs from reference and may leave
+        // the buf dirty). The ladder's reconstruct_alternating_word() rebuilds the clean form.
+        let has_stroke = self.buf.iter().any(|c| c.stroke);
+        if has_stroke {
+            return false;
+        }
+
+        let n = self.raw_input.len();
+        // Phase-2 perf: as_slice() boundary allocation; runs only on space/punct/enter.
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+        // Trailing keys, indexed from the end. c0 = trailing char, c1 = one-before, etc.
+        // Read trailing keys (Shift/Caps ignored — keys are A..Z codes).
+        let c0 = raw[n - 1].0;
+        let c1 = raw[n - 2].0;
+        let c2 = raw[n - 3].0;
+        let c3 = raw[n - 4].0;
+
+        // Pattern 1: V-M-V-M-V (ends with vowel) — `herere` = e-r-e-r-e → keep `here`.
+        // Reading right→left: c4=V, c3=M, c2=V, c1=M, c0=V.
+        let is_vmvmv = if n >= 5 {
+            let c4 = raw[n - 5].0;
+            VOWEL_KEYS.contains(&c0)
+                && TONE_MOD_KEYS.contains(&c1)
+                && VOWEL_KEYS.contains(&c2)
+                && TONE_MOD_KEYS.contains(&c3)
+                && VOWEL_KEYS.contains(&c4)
+                && c1 == c3
+                && c0 == c2
+                && c2 == c4
+        } else {
+            false
+        };
+
+        // Pattern 2: V-M-V-M (ends with mark) — `herer` = e-r-e-r → keep `her`.
+        // Reading right→left: c3=M, c2=V, c1=M, c0=V.
+        let is_vmvm = TONE_MOD_KEYS.contains(&c0)
+            && VOWEL_KEYS.contains(&c1)
+            && TONE_MOD_KEYS.contains(&c2)
+            && VOWEL_KEYS.contains(&c3)
+            && c0 == c2
+            && c1 == c3;
+
+        is_vmvmv || is_vmvm
+    }
+
+    ///: Reconstruct the clean English word from raw_input when an
+    /// alternating V-M-V-M / V-M-V-M-V pattern is detected. GoxViet's per-keystroke
+    /// logic differs from the reference: when a tone modifier (`r`/`s`/`f`/`x`/`j`) is
+    /// applied to a vowel that already has both a diacritic mark AND a circumflex
+    /// (tone=1), GoxViet does NOT revert — it just leaves the vowel as-is. So the buf
+    /// at boundary for inputs like `herere` ends up `hểe` (with the active sắc mark)
+    /// instead of the clean `here` that reference produces per-keystroke.
+    ///
+    /// This walker rebuilds the word from raw_input with revert-aware logic, so the
+    /// ladder can commit the clean form at boundary:
+    ///   - Same tone modifier on an already-marked vowel → revert mark+tone,
+    ///     and append the modifier key as a LITERAL CHARACTER (e.g. the 2nd `r`
+    ///     in `herere` becomes a literal `r`).
+    ///   - Same vowel twice in a row on an already-marked vowel → consume the
+    ///     2nd vowel as circumflex (tone=1) on the existing vowel (e.g. the 2nd
+    ///     `e` in `herere` turns `ẻ` into `ể`, which the next `r` reverts).
+    ///   - Modifier on otherwise mark → apply the mark to the existing vowel.
+    ///   - Anything else → append as a literal char.
+    ///
+    /// Example trace for `herere`: [h, e, r, e, r, e] →
+    ///   [h] → [h, e] → [h, ẻ] (r) → [h, ể] (e consumed as circumflex) →
+    ///   [h, e, r] (r reverts ể + literal) → [h, e, r, e] = "here".
+    // Phase-2 perf: boundary-path Vec allocation; runs only on space/punct/enter.
+    fn reconstruct_alternating_word(&self) -> Vec<(u16, bool, u8, u8)> {
+        use crate::data::keys as k;
+        const TONE_MOD_KEYS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
+        const VOWEL_KEYS: &[u16] = &[k::A, k::E, k::I, k::O, k::U, k::Y];
+
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+        // Each result entry: (key, caps, mark, tone)
+        let mut result: Vec<(u16, bool, u8, u8)> = Vec::with_capacity(raw.len());
+
+        for &(key, caps, _shift) in raw.iter() {
+            let is_tone_mod = TONE_MOD_KEYS.contains(&key);
+            let is_vowel = VOWEL_KEYS.contains(&key);
+
+            if is_tone_mod {
+                // Modifier on a vowel with the same mark → revert (mark=0, tone=0)
+                // AND append the modifier key as a literal char.
+                let mod_mark = match key {
+                    k::S => 1, // sắc
+                    k::F => 2, // huyền
+                    k::R => 3, // hỏi
+                    k::X => 4, // ngã
+                    k::J => 5, // nặng
+                    _ => 0,
+                };
+                if let Some(last) = result.last_mut() {
+                    if VOWEL_KEYS.contains(&last.0) && last.2 == mod_mark {
+                        // Revert the mark+tone on the vowel.
+                        last.2 = 0;
+                        last.3 = 0;
+                        // Append the modifier key as a literal char.
+                        result.push((key, caps, 0, 0));
+                        continue;
+                    }
+                    // Modifier on a vowel without the same mark → apply mark.
+                    if VOWEL_KEYS.contains(&last.0) && last.2 == 0 {
+                        last.2 = mod_mark;
+                        continue;
+                    }
+                }
+                // Modifier on a consonant or non-matching → append as char.
+                result.push((key, caps, 0, 0));
+            } else if is_vowel {
+                // Doubled vowel on already-marked vowel of the same kind →
+                // consume the 2nd vowel as circumflex (tone=1) on the first.
+                let same_vowel = result
+                    .last()
+                    .map(|last| last.0 == key && VOWEL_KEYS.contains(&key))
+                    .unwrap_or(false);
+                if same_vowel {
+                    if let Some(last) = result.last_mut() {
+                        if last.2 > 0 {
+                            // Mark is present → add tone (circumflex) and consume 2nd vowel.
+                            last.3 = 1;
+                            continue;
+                        }
+                        if last.3 == 0 {
+                            // No mark yet → add tone (circumflex) on first vowel too
+                            // (handles aa→â on clean vowel — GoxViet would do `ê` here
+                            // for ee, but reconstruction matches the buf semantics).
+                            last.3 = 1;
+                            continue;
+                        }
+                    }
+                }
+                // Otherwise: append as a literal vowel.
+                result.push((key, caps, 0, 0));
+            } else {
+                // Consonant → append as literal.
+                result.push((key, caps, 0, 0));
+            }
+        }
+
+        result
+    }
+
     /// Check if raw_input history matches common English word patterns
     /// This is used for auto-restore on space detection
     /// Check if buffer has any Vietnamese transforms (tone, mark, stroke)
@@ -4926,6 +5108,45 @@ impl Engine {
                         }
                     }
                 }
+            }
+
+            //  ALTERNATING V-M-V-M KEEP (ported):
+            // Detect an alternating vowel-mark-vowel-mark pattern at the end of raw_input
+            // (e.g. `herere` = e-r-e-r-e with one hỏi mark reverted → buf "here"). When the
+            // raw string is NOT a real English word, the buf has no diacritic marks, and the
+            // trailing 4-5 chars are the same vowel + same mark + same vowel + same mark…
+            // the user clearly was typing English and we should KEEP the displayed buffer
+            // (one mark reverted) rather than restore to the raw string.
+            //
+            // Mirrors the reference ladder position: after KEEP CLEAN BUFFER, before falling through
+            // to the broader keep checks. Reads self.raw_input (full input like "Therere"),
+            // not the telex_double_raw snapshot — the alternating tail sits in the full input.
+            //
+            // GoxViet-specific note: GoxViet's per-keystroke logic differs from reference for the
+            // alternating pattern — when a tone modifier hits a vowel that already has both a
+            // mark AND a circumflex, GoxViet does NOT revert, so the buf at boundary contains
+            // the dirty form (e.g. `hểe` for `herere`). To honour reference's "one mark reverted"
+            // intent we RECONSTRUCT the clean word from raw_input with revert-aware logic and
+            // emit it as the boundary commit, instead of just returning None. This is the
+            // GoxViet equivalent of reference's per-keystroke revert, applied once at word boundary.
+            // Phase-2 perf: Vec allocation on boundary only (space/punct/enter).
+            if self.is_alternating_mark_pattern() {
+                let cleaned = self.reconstruct_alternating_word();
+                // Build the emit string. reconstruction clears mark+tone on reverted vowels
+                // and never leaves them set on fresh finals, so plain `key_to_char` suffices.
+                let mut emit: Vec<char> = Vec::with_capacity(cleaned.len() + 1);
+                for (key, caps, _, _) in &cleaned {
+                    if let Some(ch) = utils::key_to_char(*key, *caps) {
+                        emit.push(ch);
+                    }
+                }
+                emit.push(' ');
+                let backspace = self.buf.len().min(u8::MAX as usize) as u8;
+                let result = Result::send(backspace, &emit);
+                self.is_english_word = true;
+                self.sync_buffer_with_raw_input();
+                self.last_transform = None;
+                return Some(result);
             }
         }
 

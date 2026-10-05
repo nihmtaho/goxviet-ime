@@ -154,3 +154,16 @@ fn err_space_keeps_displayed_er() {
     //
     assert_eq!(type_word(&mut telex(), "err "), "er ");
 }
+
+// Alternating V-M-V-M / V-M-V-M-V keep (reference).
+// `herere`: e(acute)+r + e + r + e → revert ONE r-mark keeps buffer "here".
+// `therere`: same pattern over "the" + "r" + "e" → "there".
+#[test]
+fn herere_keeps_here() {
+    assert_eq!(type_word(&mut telex(), "herere "), "here ");
+}
+
+#[test]
+fn therere_keeps_there() {
+    assert_eq!(type_word(&mut telex(), "therere "), "there ");
+}
