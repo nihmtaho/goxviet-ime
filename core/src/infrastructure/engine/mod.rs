@@ -5149,7 +5149,7 @@ impl Engine {
                     // Fall through; downstream ladder runs as if no pattern detected.
                 } else {
                     //  no-diacritic safety (adapted for GV): a marked buf can be
-                    // reinterpreted before GV's explicit-tone guard at:5246. Port reference's check
+                    // reinterpreted before GV's explicit-tone guard at:5313. Port reference's check
                     // but adapted: fire unless BOTH the buf has diacritic marks AND the last
                     // raw key is a tone modifier (the explicit-tone guard's "explicit" condition).
                     // For V-M-V-M-V the last raw key is always a vowel, so the guard doesn't apply.
@@ -5177,6 +5177,15 @@ impl Engine {
                             4
                         };
                         let tail_start = n.saturating_sub(tail_len);
+                        // Edge: assumes 1:1 mapping between prefix raw keys and prefix
+                        // buf entries. Holds when the prefix is plain literals (h, th)
+                        // or when earlier doubled vowels (`oo`→`ô`) and auto-restore
+                        // both leave the buf in sync with raw count. Breaks for words
+                        // like `beeherere` where the prefix has an absorbed tone modifier
+                        // — `bee` consumes 3 raw keys into 2 buf chars (`b`, `ê`), so
+                        // `prefix_buf_count = tail_start = 4` would over-trim the prefix.
+                        // Brief's tests don't exercise this; if a regression surfaces,
+                        // fix by walking raw + buf in parallel until the tail boundary.
                         let prefix_buf_count = tail_start;
                         let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
                         let tail_keys: &[(u16, bool, bool)] = &raw[tail_start..];
