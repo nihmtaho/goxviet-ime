@@ -176,6 +176,12 @@ pub struct Engine {
     /// Number of spaces typed after committing a word (for backspace tracking)
     /// When this reaches 0 on backspace, we restore the committed word
     spaces_after_commit: u8,
+    /// A history-restored buffer is pending a keep-or-clear decision on the next letter.
+    restored_pending_clear: bool,
+    /// Whether the restored buffer contains only plain ASCII letters.
+    restored_is_ascii: bool,
+    /// Deferred u-horn position for a restored `u + ơ` sequence.
+    pending_u_horn_pos: Option<usize>,
     /// Cached syllable boundary position for performance optimization
     /// Avoids re-scanning buffer on every backspace
     cached_syllable_boundary: Option<usize>,
@@ -209,6 +215,8 @@ pub struct Engine {
     /// e.g. "v.v." is built incrementally across multiple DOT break events.
     /// Stack-allocated (32 bytes) — no heap allocation on the hot path.
     pending_punct_context: AbbrevBuf,
+    /// Tracks the immediate auto-capitalized character so Backspace can re-arm the boundary.
+    auto_capitalise_used: bool,
     /// Accumulates break/special chars for multi-char immediate shortcuts (e.g. "->" → "→").
     /// Also accumulates Option-modified chars (√, ≈) for on_key_with_char.
     /// Cleared when a new alphabetic word starts, when a shortcut fires, or on clear_all().
@@ -335,6 +343,9 @@ impl Engine {
             word_history_enabled: false,
             word_history: WordHistory::new(),
             spaces_after_commit: 0,
+            restored_pending_clear: false,
+            restored_is_ascii: false,
+            pending_u_horn_pos: None,
             break_after_commit: 0,
             cached_syllable_boundary: None,
             is_english_word: false,
@@ -347,6 +358,7 @@ impl Engine {
             at_sentence_boundary: false,
             sentence_punct_pending: false,
             pending_punct_context: AbbrevBuf::default(),
+            auto_capitalise_used: false,
             shortcut_prefix: String::new(),
         }
     }
@@ -622,6 +634,12 @@ impl Engine {
             return Result::none();
         }
 
+        // Keep this state only until the immediately following Backspace; later edits
+        // no longer refer to the auto-capitalized character itself.
+        if self.auto_capitalise_used && key != keys::DELETE {
+            self.auto_capitalise_used = false;
+        }
+
         // Auto-capitalise: if at sentence boundary and a letter key is pressed,
         // emit the uppercase character immediately and clear the flag.
         // We return early here so only the first letter is capitalised.
@@ -633,6 +651,7 @@ impl Engine {
             && !ctrl
         {
             self.at_sentence_boundary = false;
+            self.auto_capitalise_used = true;
             // Clear both word-restore counters: the sentence boundary starts a new editing
             // context. Without this, the next Backspace would enter the word-restore path
             // (via spaces_after_commit or break_after_commit) and pop the word committed
@@ -892,6 +911,7 @@ impl Engine {
                         // FIX: Clear cached state to allow tone application after restoration
                         self.cached_syllable_boundary = None;
                         self.is_english_word = false;
+                        self.arm_restored_buffer();
                     }
                 }
                 // Delete one space
@@ -910,6 +930,7 @@ impl Engine {
                         // FIX: Clear cached state to allow tone application after restoration
                         self.cached_syllable_boundary = None;
                         self.is_english_word = false;
+                        self.arm_restored_buffer();
                     }
                 }
                 return Result::none();
@@ -918,6 +939,10 @@ impl Engine {
             // If buffer is already empty, user is deleting content from previous word
             // that we don't track. Mark this to prevent false shortcut matches.
             if self.buf.is_empty() {
+                if self.auto_capitalise_used {
+                    self.at_sentence_boundary = true;
+                    self.auto_capitalise_used = false;
+                }
                 self.has_non_letter_prefix = true;
                 return Result::none();
             }
@@ -942,6 +967,27 @@ impl Engine {
             // This lets the OS/app handle the actual character deletion
             // No backspace calculation = no miscalculation with autocomplete
             return Result::none();
+        }
+
+        // After a history restore, modifiers continue editing the restored composition.
+        // A new consonant starts a new composition for Vietnamese words; plain-ASCII
+        // history starts fresh on any non-modifier letter, including vowels.
+        if self.restored_pending_clear && keys::is_letter(key) {
+            let method = input::get(self.method);
+            let is_modifier = method.mark(key).is_some()
+                || method.tone(key).is_some()
+                || method.remove(key)
+                || method.stroke(key);
+            let should_clear = if self.restored_is_ascii {
+                !is_modifier
+            } else {
+                keys::is_consonant(key) && !is_modifier
+            };
+            if should_clear && self.pending_u_horn_pos.is_none() {
+                self.clear();
+            }
+            self.restored_pending_clear = false;
+            self.restored_is_ascii = false;
         }
 
         // Record raw keystroke for ESC restore (letters and numbers only)
@@ -3621,12 +3667,14 @@ impl Engine {
                 if let Some(compound_pos) =
                     vowel_compound::normalize_uo_compound_after_coda(&mut self.buf)
                 {
+                    self.pending_u_horn_pos = None;
                     self.buf.push(Char::new(key, caps));
                     if let Some(restored) = self.check_and_restore_english(1, false) {
                         return restored;
                     }
                     return self.rebuild_from_after_insert(compound_pos);
                 }
+                self.pending_u_horn_pos = None;
             }
 
             // Check NA-PAC compatibility before adding a consonant.
@@ -4048,8 +4096,87 @@ impl Engine {
         }
     }
 
+    fn arm_restored_buffer(&mut self) {
+        self.restored_pending_clear = true;
+        self.restored_is_ascii = !self
+            .buf
+            .iter()
+            .any(|c| c.tone != tone::NONE || c.mark != mark::NONE || c.stroke);
+        self.re_detect_pending_u_horn();
+        self.re_detect_last_transform();
+    }
+
+    ///  — restore the deferred
+    /// u-horn marker from a trailing `u(no tone) + o(horn)` buffer pattern.
+    fn re_detect_pending_u_horn(&mut self) {
+        self.pending_u_horn_pos = None;
+        let len = self.buf.len();
+        if len < 2 {
+            return;
+        }
+
+        if let (Some(u), Some(o)) = (self.buf.get(len - 2), self.buf.get(len - 1)) {
+            if u.key == keys::U && u.tone == tone::NONE && o.key == keys::O && o.tone == tone::HORN
+            {
+                self.pending_u_horn_pos = Some(len - 2);
+            }
+        }
+    }
+
+    ///  — reconstruct modifier
+    /// toggle state from the restored buffer so a repeated modifier can revert it.
+    fn re_detect_last_transform(&mut self) {
+        self.last_transform = None;
+        let is_vni = self.method == 1;
+
+        if let Some(c) = self.buf.iter().rev().find(|c| c.mark != mark::NONE) {
+            let key = if is_vni {
+                match c.mark {
+                    mark::HUYEN => keys::N2,
+                    mark::HOI => keys::N3,
+                    mark::NGA => keys::N4,
+                    mark::NANG => keys::N5,
+                    _ => keys::N1,
+                }
+            } else {
+                match c.mark {
+                    mark::HUYEN => keys::F,
+                    mark::HOI => keys::R,
+                    mark::NGA => keys::X,
+                    mark::NANG => keys::J,
+                    _ => keys::S,
+                }
+            };
+            self.last_transform = Some(Transform::Mark(key, c.mark));
+            return;
+        }
+
+        let Some(c) = self.buf.last() else { return };
+        if c.tone == tone::NONE {
+            return;
+        }
+
+        let key = if is_vni {
+            match c.tone {
+                tone::CIRCUMFLEX => keys::N6,
+                _ if c.key == keys::A => keys::N8,
+                _ => keys::N7,
+            }
+        } else {
+            match c.tone {
+                tone::CIRCUMFLEX => c.key,
+                _ => keys::W,
+            }
+        };
+        self.last_transform = Some(Transform::Tone(key, c.tone));
+    }
+
     /// Clear buffer and raw input history
     pub fn clear(&mut self) {
+        if self.auto_capitalise_used {
+            self.at_sentence_boundary = true;
+            self.auto_capitalise_used = false;
+        }
         self.buf.clear();
         self.raw_input.clear();
         self.raw_mode = false;
@@ -4064,6 +4191,9 @@ impl Engine {
         self.telex_double_raw_len = 0;
         self.triple_tone_suppressed = false;
         self.last_bracket_key = None;
+        self.restored_pending_clear = false;
+        self.restored_is_ascii = false;
+        self.pending_u_horn_pos = None;
         // Note: Do NOT reset at_sentence_boundary, sentence_punct_pending, or
         // pending_punct_context here. These are set by the DOT/!/? or SPACE/ENTER
         // handlers *before* or *after* commit_and_break_sequence() calls clear();
@@ -5430,6 +5560,21 @@ impl Engine {
                 crate::data::viet_syllables::is_valid_vietnamese_syllable(&output);
             if !is_real_vietnamese {
                 use crate::data::keys as k;
+
+                //,5337-5384 — raw restore is warranted when
+                // the composed buffer is structurally invalid Vietnamese and the raw
+                // sequence matches an English modifier pattern. Keep structurally valid,
+                // horned Vietnamese even when the dictionary lacks the open form (e.g.
+                // `duow` → `dươ`). This sits before GV's trailing-W fallback; the
+                // instant-restore gate above still controls whether boundary decisions run.
+                let has_unaccented_horn = self
+                    .buf
+                    .iter()
+                    .any(|c| c.tone == tone::HORN && c.mark == mark::NONE)
+                    && !self.buf.iter().any(|c| c.mark != mark::NONE);
+                if has_unaccented_horn && !self.is_buffer_invalid_vietnamese() {
+                    return None;
+                }
 
                 // Special case: trailing 'w' in Telex applied horn to a vowel but output is
                 // not real Vietnamese. Words like "below" → "belơ", "elbow", "shadow" need
