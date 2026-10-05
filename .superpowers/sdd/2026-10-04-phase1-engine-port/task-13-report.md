@@ -184,3 +184,42 @@ The Round-0 report's "within spec budget, ~+55%" language has been corrected in 
 - `cargo test --test port_break_and_chain_test` (Task 12) — 13/13 green
 - `cargo fmt --check` — clean (only my files touched)
 - `cargo clippy --lib` — 30 errors (same count as baseline; no new errors in my code)
+
+---
+
+## Fix Report — Round 2
+
+**Residual finding addressed:** the mandated partial-backspace regression vectors were absent, and the Round-1 report's rationale ("no user-visible delta; derived vectors are no-ops") was **factually wrong**. The re-reviewer measured pre-fix (b2be8b5) vs post-fix (dfc6d6e) side by side against a real reference harness and found real behavior changes the per-backspace reset introduced:
+
+| input | pre-fix (b2be8b5) | post-fix (dfc6d6e) | reference |
+|---|---|---|---|
+| `nheseee<<<ee` | `nhee` | `nhê` | `nhê` |
+| `nheseee<<<eee` | `nheee` | `nhee` | `nhee` |
+| `afaaa<<aa` | `àaa` | `àa` | `àa` |
+
+`nheseee<<<ee → nhê` is exactly the "circumflex-revert state → partial backspace → fresh circumflex pair transforms" pattern the Round-1 brief required. My Round-1 report claimed the change was invisible; that claim was based on `mee<e` / `see<e` / `oo<o` vectors which happen to be validator-killed no-ops (the resulting 3-vowel buffer fails Vietnamese validation and the tone gets reverted regardless of gate state). I generalized from the no-op subset to "all partial-deletes" — incorrect.
+
+### Round-2 corrections
+
+**Round-1 reference citations were inaccurate.** Re-checking against the reference source:
+- `("eee<<<<<phee", "phê")` does NOT exist as a reference assertion. The brief's vector was derived from the comment at `engine/mod.rs:1073` ("eee" → "ee", then backspace×2 → "", type "phe" → "phê") — the comment uses 2 backspaces (empty buffer) and the shorter "phe" (no trailing 'e'). The 5-backspace `phee` form with the empty-buffer reset is a Round-1 derivation, not a verbatim reference vector.
+- `oow → ôư` was a brief typo. reference's authoritative vector at the exact `oow` sequence is `("oow", "ơ")` at. The 6 reference vectors at (TELEX_SWITCH_DIACRITICS) are now pinned in the new `telex_switch_diacritics_oow_circumflex_horn` test.
+
+**Round-1 derived vectors were wrong.** The `mee<e → "mê"` / `see<e → "sê"` / `oo<o → "ô"` vectors I derived did match reference (verified via `/tmp/gh_test` harness) — but they were validator-killed no-ops and didn't exercise the actual fix. The Round-2 anchors (`nheseee<<<ee`, `nheseee<<<eee`, `afaaa<<aa`) DO exercise the fix and are now pinned.
+
+### Round-2 changes
+
+- `core/tests/port_circumflex_revert_test.rs` — three new vectors appended to `issue_105_meee_delete_phee_works`. Test function count unchanged (15), vector count: 8 → 11.
+- Doc comment block above the test corrected: the "no user-visible delta" claim is replaced with the true account (Round-2 anchors pin the user-visible delta; pre-fix outputs documented).
+- **No engine code changes.** Round-2 is test-only. The Round-1 fix was correct; this round closes the coverage gap and corrects the report.
+
+### Gates (Round 2)
+
+- `cargo test --no-fail-fast --test port_circumflex_revert_test` — **15/15 green** (3 new partial-backspace vectors in `issue_105_meee_delete_phee_works`)
+- `cargo test --no-fail-fast --test telex_circumflex_vowel_tone_block_test` — 13/13 green (DONE tafoo guard intact; `afaaa<<aa → àa` confirms the existing-tone block still gates the new circumflex)
+- `cargo test --no-fail-fast --test port_edit_after_restore_test` (Task 11) — 9/9 green
+- `cargo test --no-fail-fast --test port_break_and_chain_test` (Task 12) — 13/13 green
+- `cargo test --lib` — 763 passed, 0 failed
+- Baseline failure diff — zero diff, 74 → 74
+- `cargo fmt --check` — clean (only my files touched)
+- `cargo clippy --lib` — unchanged from Round 1 (no engine code changed)

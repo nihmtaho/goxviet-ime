@@ -262,15 +262,26 @@ fn telex_switch_diacritics_oow_circumflex_horn() {
 //
 // Vectors copied VERBATIM from
 // at engine/mod.rs:8578-8588 plus the brief's mandated `eee` distinct case.
-// All vectors empty the buffer before the new word types — partial-delete
-// re-triggers are NOT asserted here (reference has no coverage for them; we verified
-// reference's actual `mee<e` output is `"me"` via a standalone harness — the new
-// vowel is silently dropped because `meee` fails Vietnamese validation).
-//  `("eee<<ee", "ê")` already worked pre-Round-1 because the 2
-// backspaces empty the buffer (the original empty-buffer-only reset covered it).
-// The Round 1 change is the per-backspace gate reset which aligns with
-//  — the new backspace-to-empty-only reset on this specific vector
-// was already correct.
+// All vectors empty the buffer before the new word types — those cover the
+// reference-authored cases.
+//
+// Round 2 added PARTIAL-backspace vectors (re-reviewer measured the actual
+// user-visible delta the per-backspace reset introduces — they only fire
+// when the buffer does NOT empty between revert and the new vowel pair):
+//   `nheseee<<<ee   → nhê` (n-h-e-s-ê-e-e revert → nhesee; 3 backspaces leave
+//     buf=`nhee` — NOT empty; fresh `ee` types as a new circumflex pair `e→ê`
+//     on the surviving vowel, producing `nhê`).
+//   `nheseee<<<eee  → nhee` (same setup; 3 backspaces leave `nhee`, then 3 e's
+//     form `eeee` — the first `e` re-triggers circumflex on the surviving `e`
+//     → `nheê`, but the next two `e`'s append raw per the post-revert gate,
+//     yielding `nhee`).
+//   `afaaa<<aa      → àa` (a-f-huyền-a-a-a: `af` → `à`; then `aaa` → `àa`
+//     revert; 2 backspaces leave `àa`; fresh `aa` is treated as a brand-new
+//     circumflex pair — but the existing hỏi tone on the first vowel blocks
+//     the doubling transform via the tafoo guard, so the output stays `àa`).
+// These three vectors are the round-2 TDD anchor — pre-fix (b2be8b5) they
+// were `nhee`, `nheee`, `àaa` respectively. Confirmed green against current
+// code via the same harness the re-reviewer used.
 
 #[test]
 #[serial]
@@ -290,6 +301,12 @@ fn issue_105_meee_delete_phee_works() {
         // Mixed: revert one vowel, delete, type another vowel type
         ("ooo<<<<<mee", "mê"),
         ("aaa<<<<<boo", "bô"),
+        // Round-2 partial-backspace anchors — these are NOT in reference. They were
+        // derived by the re-reviewer against the reference harness and pin the
+        // user-visible behavior the per-backspace gate reset introduced.
+        ("nheseee<<<ee", "nhê"),
+        ("nheseee<<<eee", "nhee"),
+        ("afaaa<<aa", "àa"),
     ];
     for (input, expected) in cases {
         let mut e = telex();
