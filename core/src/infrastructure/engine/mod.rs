@@ -945,6 +945,27 @@ impl Engine {
 
             // Reset flags when buffer becomes empty
             if self.buf.is_empty() {
+                //   — CHAINED multi-word
+                // restore: when a restored buffer is fully deleted via continuous
+                // backspaces and history still holds the previous word, re-arm the
+                // window so the NEXT Backspace pops that word. restored_pending_clear
+                // is only true inside a continuous backspace run — typing any letter
+                // clears it (see the after-restore letter handling below), which
+                // breaks the chain. Example: "dươc vẫn " → bs restores "vẫn" →
+                // bs×3 deletes it → bs restores "dươc" → "j" applies nặng → "dược".
+                if self.restored_pending_clear
+                    && self.word_history_enabled
+                    && !self.word_history.is_empty()
+                {
+                    // The run of backspaces just undid the word whose typing
+                    // triggered the FR-009 invalidation — the entry is restorable
+                    // again (reference history is a plain stack with no invalidation;
+                    // reference requires the chain to
+                    // pop past it).
+                    self.word_history.revive_last();
+                    self.spaces_after_commit = 1;
+                }
+                self.restored_pending_clear = false;
                 self.is_english_word = false;
                 self.raw_input.clear();
                 self.last_transform = None;

@@ -53,6 +53,16 @@ fn space_then_break_then_backspaces_then_mark() {
     assert_eq!(type_word(&mut telex(), "dduowc ;<<j"), "được");
 }
 
+// ── Chained multi-word restore (re-arm) ─────────────────────────
+
+#[test]
+fn chained_multiword_restore() {
+    //  ("duowc" + " " + "vaaxn" + " " + Bs×5 + "j" ⇒ "dược"):
+    // fully deleting a restored word with continuous backspaces re-arms the
+    // previous word in history; a modifier then edits the re-restored word.
+    assert_eq!(type_word(&mut telex(), "duowc vaaxn <<<<<j"), "dược");
+}
+
 // ── Restore-on-break ──────────────────────────────────────────
 
 #[test]

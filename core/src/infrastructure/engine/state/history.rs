@@ -182,6 +182,26 @@ impl WordHistory {
         self.restorable[index] = false;
     }
 
+    /// Revive (un-invalidate) the most recent history entry.
+    ///
+    /// Used by the chained multi-word restore path (reference,
+    ///): when continuous backspaces have fully
+    /// undone the restored word — and thereby the input that triggered the
+    /// FR-009 invalidation — the previous entry becomes restorable again.
+    ///
+    /// No-op if history is empty.
+    ///
+    /// # Performance
+    /// O(1)
+    #[inline]
+    pub fn revive_last(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        let index = (self.head + HISTORY_CAPACITY - 1) % HISTORY_CAPACITY;
+        self.restorable[index] = true;
+    }
+
     /// Peek at the most recent entry without removing it
     ///
     /// # Returns
