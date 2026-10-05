@@ -452,9 +452,11 @@ impl Engine {
     /// RETAIN the committed word: the buffer is pushed to word history and the
     /// break char counts as one separator in the backspace-restore window
     /// (`spaces_after_commit = 1`), so `word.` + Backspace + tone modifier can
-    /// still edit the word. With an empty buffer, visible punctuation (`;` `,`
-    /// `.` …) extends the window; navigation keys (TAB/RETURN/arrows) and plain
-    /// digits indicate the user moved away and clear the history.
+    /// still edit the word. With an empty buffer, any key with VISIBLE output
+    /// extends the window (reference's `break_key_to_char` map for punctuation, plus
+    /// plain digits which reference treats as backspace-undoable buffer content,
+    ///  +); navigation keys (TAB/RETURN/arrows)
+    /// clear the history.
     fn commit_and_break_sequence(&mut self, key: u16, caps: bool, shift: bool) -> Result {
         //  — run the auto-restore ladder before the buffer is committed.
         // When it fires, the ladder already left the buffer in plain-keystroke
@@ -463,22 +465,27 @@ impl Engine {
         let restore_result = self.try_auto_restore_on_break();
 
         //  — push committed buffer to history and arm the restore
-        // window; punctuation extends it, navigation keys clear it.
+        // window; visible characters extend it, navigation keys clear it.
         if !self.buf.is_empty() {
             if self.word_history_enabled {
                 self.word_history.push(&self.buf, &self.raw_input);
             }
             self.spaces_after_commit = 1; // Break char counts as 1 space for restore
-        } else if self.spaces_after_commit > 0
-            && utils::key_to_char_ext(key, caps, shift).is_some_and(|ch| !ch.is_alphanumeric())
+        } else if self.spaces_after_commit > 0 && utils::key_to_char_ext(key, caps, shift).is_some()
         {
-            //  — punctuation with visible output (reference's break_key_to_char
-            // map: ; , . : - = ' / \ [ ] ` plus shifted symbols) keeps the word
-            // one more backspace away.
+            //  — visible output keeps the word one more backspace away.
+            // reference's map here is `break_key_to_char` (punctuation incl. shifted
+            // symbols); plain digits are NOT break keys in reference —
+            // they are pushed into the buffer as ordinary content
+            // and cost exactly one backspace each before the window is reached.
+            // GoxViet never buffers digits (they route through this break path),
+            // so counting each visible digit is the exact 1:1 equivalent:
+            // "word." + "123" + Bs×4 restores "word" in both engines, and a
+            // digit never clears the history/window.
             self.spaces_after_commit = self.spaces_after_commit.saturating_add(1);
         } else {
-            //  — navigation keys (TAB, RETURN, arrows), digits and other
-            // invisible break keys clear the window.
+            //  — keys with NO visible output (TAB, RETURN, arrows)
+            // indicate the user moved away: clear the history and the window.
             self.word_history.clear();
             self.spaces_after_commit = 0;
         }

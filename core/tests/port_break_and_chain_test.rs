@@ -98,6 +98,60 @@ fn standalone_dont_break_to_dd() {
 // ── State-level checks ────────────────────────────────────────────────────────
 
 #[test]
+fn digits_after_punctuation_keep_restore_window() {
+    // Task 12 review round 1: — UNSHIFTED digits are NOT break
+    // keys; buffers them as ordinary content, so each digit costs
+    // exactly one backspace before the separator window reaches the committed
+    // word, and a digit never clears the window. GoxViet keeps its digit-as-break
+    // routing (GV never buffers digits), so the reference-equivalent accounting is
+    // "visible output extends the window": "ddu." + "123" + Bs×4 + "f" must
+    // behave like the reference vector "ddu.<f" ⇒ "đù" with the digits undone.
+    assert_eq!(type_word(&mut telex(), "ddu.123<<<<f"), "đù");
+}
+
+#[test]
+fn digits_after_space_commit_keep_restore_window() {
+    // reference net effect: "xin 123" (space commits "xin") + Bs×4 → the three digits
+    // are undone one per backspace, then the window pops "xin" — digits are
+    // undoable content, never a history-clearing key.
+    let mut engine = telex();
+    type_word(&mut engine, "xin 123");
+    for _ in 0..4 {
+        engine.on_key(keys::DELETE, false, false);
+    }
+    assert_eq!(
+        engine.get_buffer(),
+        "xin",
+        "unshifted digits must not clear the backspace-restore window "
+    );
+}
+
+#[test]
+fn vni_digit_modifiers_unaffected_and_failed_digit_keeps_window() {
+    // VNI digits stay tone/mark modifiers (they never reach the break-path
+    // window logic while they apply): "a1" ⇒ "á". A VNI modifier digit that
+    // FAILS to apply (no matching vowel context) falls through to the
+    // break-commit path — with an armed window it must count as one undoable
+    // visible char ("vin" + '6' + Bs ⇒ buffer restored to "vín"… here "vin"
+    // with a failed circumflex attempt), not clear the history.
+    let mut engine = Engine::new();
+    engine.set_method(1); // VNI
+    engine.set_enabled(true);
+    engine.set_word_history_enabled(true);
+    assert_eq!(type_word(&mut engine, "a1 "), "á ");
+
+    // '6' = circumflex attempt on "vin" (no a/e/o vowel → fails) → digit acts
+    // as a break commit; one backspace undoes it and re-opens "vin".
+    let mut engine2 = Engine::new();
+    engine2.set_method(1);
+    engine2.set_enabled(true);
+    engine2.set_word_history_enabled(true);
+    let screen = type_word(&mut engine2, "vin6<");
+    assert_eq!(screen, "vin");
+    assert_eq!(engine2.get_buffer(), "vin");
+}
+
+#[test]
 fn break_pushes_history_and_backspace_rearms_edit() {
     let mut engine = telex();
     type_word(&mut engine, "ddu.");
