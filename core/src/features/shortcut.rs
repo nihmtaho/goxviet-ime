@@ -240,9 +240,15 @@ impl ShortcutTable {
     pub fn add(&mut self, mut shortcut: Shortcut) -> bool {
         // Normalize: triggers are stored lowercase for case-insensitive matching
         shortcut.trigger = shortcut.trigger.to_lowercase();
-        // Check capacity limit (only if adding new shortcut, not replacing)
-        if !self.shortcuts.contains_key(&shortcut.trigger) && self.shortcuts.len() >= MAX_SHORTCUTS
-        {
+
+        // Two distinct cases, handled by separately named branches:
+        // - "Replaced existing": the trigger is already in the table, so this
+        //   add updates the entry in place and capacity does NOT apply.
+        // - "Table full, not added": the trigger is new and the table has
+        //   reached MAX_SHORTCUTS, so the add is rejected.
+        let replacing_existing = self.shortcuts.contains_key(&shortcut.trigger);
+        let new_trigger_but_table_full = !replacing_existing && self.is_at_capacity();
+        if new_trigger_but_table_full {
             return false;
         }
 
@@ -1071,6 +1077,58 @@ mod tests {
         let (_, shortcut) = table.lookup("t0").unwrap();
         assert_eq!(shortcut.replacement, "updated");
         assert_eq!(table.len(), MAX_SHORTCUTS);
+    }
+
+    /// Pins the two distinct return semantics of `add()` at capacity:
+    /// a brand-new trigger is rejected (false, table unchanged), while an
+    /// existing trigger is replaced (true, entry updated in place).
+    /// If these two branches were ever conflated again, one of the
+    /// assertions below necessarily fails.
+    #[test]
+    fn test_add_at_capacity_rejects_new_but_replaces_existing() {
+        let mut table = ShortcutTable::new();
+
+        // Fill the table exactly to capacity.
+        for i in 0..MAX_SHORTCUTS {
+            assert!(table.add(Shortcut::new(&format!("t{}", i), "original")));
+        }
+        assert!(table.is_at_capacity());
+        assert_eq!(table.len(), MAX_SHORTCUTS);
+
+        // Branch "table full, not added": new trigger at capacity -> false,
+        // and the trigger must not end up in the table.
+        assert!(
+            !table.add(Shortcut::new("brand_new", "should not be stored")),
+            "new trigger while table is full must be rejected (returns false)"
+        );
+        assert_eq!(
+            table.len(),
+            MAX_SHORTCUTS,
+            "rejected add must not grow the table"
+        );
+        assert!(
+            table.lookup("brand_new").is_none(),
+            "rejected add must not store the new trigger"
+        );
+
+        // Branch "replaced existing": known trigger at capacity -> true,
+        // entry updated without growing the table.
+        assert!(
+            table.add(Shortcut::new("t0", "replaced")),
+            "replacing an existing trigger must succeed even at capacity (returns true)"
+        );
+        assert_eq!(
+            table.len(),
+            MAX_SHORTCUTS,
+            "replace must not grow the table"
+        );
+        let (_, shortcut) = table
+            .lookup("t0")
+            .expect("replaced trigger must still be present");
+        assert_eq!(
+            shortcut.replacement, "replaced",
+            "replace must overwrite the old entry"
+        );
     }
 
     #[test]
