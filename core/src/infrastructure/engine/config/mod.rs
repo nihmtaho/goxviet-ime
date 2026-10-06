@@ -1,0 +1,100 @@
+//! Engine configuration and public configuration methods.
+
+pub use super::core_types::config::*;
+
+use super::{Engine, ShortcutTable};
+
+impl Engine {
+    /// Get current buffer as a full Vietnamese string
+    pub fn get_buffer(&self) -> String {
+        self.buf.to_full_string()
+    }
+
+    pub fn set_method(&mut self, method: u8) {
+        self.method = method;
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.buf.clear();
+            self.word_history.clear();
+            self.spaces_after_commit = 0;
+        }
+    }
+
+    /// Set whether to skip w→ư shortcut in Telex mode
+    pub fn set_skip_w_shortcut(&mut self, skip: bool) {
+        self.skip_w_shortcut = skip;
+    }
+
+    /// Set whether ESC key restores raw ASCII
+    pub fn set_esc_restore(&mut self, enabled: bool) {
+        self.esc_restore_enabled = enabled;
+    }
+
+    /// Set whether to enable free tone placement (skip validation)
+    pub fn set_free_tone(&mut self, enabled: bool) {
+        self.free_tone_enabled = enabled;
+    }
+
+    /// Set whether to use modern orthography for tone placement
+    pub fn set_modern_tone(&mut self, modern: bool) {
+        self.modern_tone = modern;
+    }
+
+    /// Set whether English auto-restore is enabled
+    pub fn set_english_auto_restore(&mut self, enabled: bool) {
+        self.instant_restore_enabled = enabled;
+    }
+
+    /// Set whether bracket shortcuts are enabled ([→ơ, ]→ư in Telex mode)
+    pub fn set_bracket_shortcuts(&mut self, enabled: bool) {
+        self.bracket_shortcuts_enabled = enabled;
+    }
+
+    /// Set whether foreign consonants (z, w, j, f) are allowed as initials
+    pub fn set_foreign_consonants(&mut self, enabled: bool) {
+        self.foreign_consonants_enabled = enabled;
+    }
+
+    /// Set whether auto-capitalise after sentence end is enabled
+    pub fn set_auto_capitalise(&mut self, enabled: bool) {
+        self.auto_capitalise_enabled = enabled;
+    }
+
+    /// Set whether word history backspace-after-space restore is enabled
+    pub fn set_word_history_enabled(&mut self, enabled: bool) {
+        self.word_history_enabled = enabled;
+    }
+
+    /// Return the number of words currently stored in the word history ring buffer.
+    ///
+    /// Exposed for integration-test assertions (e.g. verifying capacity = 10).
+    pub fn word_history_len(&self) -> usize {
+        self.word_history.len()
+    }
+
+    pub fn shortcuts(&self) -> &ShortcutTable {
+        &self.shortcuts
+    }
+
+    pub fn shortcuts_mut(&mut self) -> &mut ShortcutTable {
+        &mut self.shortcuts
+    }
+}
+
+mod input_method {
+    use super::super::{Engine, InputMethod};
+
+    impl Engine {
+        /// Get current input method as InputMethod enum
+        pub(in crate::infrastructure::engine) fn current_input_method(&self) -> InputMethod {
+            match self.method {
+                0 => InputMethod::Telex,
+                1 => InputMethod::Vni,
+                _ => InputMethod::All,
+            }
+        }
+    }
+}
