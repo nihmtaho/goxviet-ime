@@ -625,10 +625,15 @@ impl Engine {
             self.raw_input.push(key, caps, shift);
         }
 
-        // Clear stale shortcut prefix when a new word starts
-        if keys::is_letter(key) && self.buf.is_empty() {
-            self.shortcut_prefix.clear();
-        }
+        // A typed letter must NOT clear `shortcut_prefix` (gonhanh issue #107:
+        // special-char prefix). Reference (GV:engine/mod.rs) only clears the
+        // prefix on word boundaries, break keys, backspace/ESC/ctrl and in
+        // clear() — never in the letter path. Break chars such as `#`
+        // (Shift+3) or `(` (Shift+9) accumulate into `shortcut_prefix` while
+        // the buffer is empty, and the letters that follow are appended to the
+        // buffer by `process()`; the SPACE checkpoint then matches the full
+        // `prefix + buffer` trigger (e.g. "#fne"). Clearing here dropped the
+        // prefix so only "fne" was matched and the shortcut never fired.
 
         self.process(key, caps, shift)
     }
