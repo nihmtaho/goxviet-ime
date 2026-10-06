@@ -46,7 +46,9 @@ impl Engine {
                 .try_match_for_method(&full_trigger, key_char, true, input_method)
         {
             let output: Vec<char> = m.output.chars().collect();
-            return Result::send(m.backspace_count as u8, &output);
+            // Clamp the usize trigger length to u8::MAX before the cast —
+            // `as u8` alone wraps (256 -> 0), losing all backspaces.
+            return Result::send(m.backspace_count.min(u8::MAX as usize) as u8, &output);
         }
 
         Result::none()
