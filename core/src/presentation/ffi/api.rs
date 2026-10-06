@@ -783,12 +783,16 @@ pub extern "C" fn ime_restore_to_raw_v2(
         let ffi_result = to_ffi_process_result_v2(transform_result);
 
         unsafe {
-            // Invariant: `key_consumed` is intentionally NOT written here — `out` is
-            // caller-pre-initialized (RustBridgeV2 zeroes all 4 fields) and restore-to-raw
-            // never consumes the key. Phase-2 backlog: make this write unconditional.
+            // Invariant: ALL FOUR out-fields are written unconditionally.
+            // Restore-to-raw never consumes the caller's key (the engine
+            // merely replaces the displayed buffer with the original
+            // keystrokes), so `key_consumed` gets the documented default
+            // explicitly — the caller's pre-initialized value must not leak
+            // through.
             (*out).text = ffi_result.text;
             (*out).backspace_count = ffi_result.backspace_count;
             (*out).consumed = ffi_result.consumed;
+            (*out).key_consumed = FFI_KEY_CONSUMED_DEFAULT;
         }
 
         FfiStatusCode::Success

@@ -177,15 +177,28 @@ pub fn from_engine_config_v2(config: &EngineConfig) -> FfiConfig_v2 {
 // ============================================================
 // Use to_ffi_process_result_v2 instead
 
+/// Documented default for `FfiProcessResult_v2::key_consumed`.
+///
+/// A text transform produced by the engine never consumes the caller's key,
+/// so results converted through [`to_ffi_process_result_v2`] start from
+/// `false`. Only the key-processing FFI paths see the engine's
+/// FLAG_KEY_CONSUMED and overwrite this default with the real state; every
+/// FFI path that returns a result MUST still write the field explicitly so a
+/// caller-pre-initialized out-param never keeps a stale value.
+pub(crate) const FFI_KEY_CONSUMED_DEFAULT: bool = false;
+
 /// Convert TransformResult to FfiProcessResult_v2 (v2 API)
 ///
 /// # Safety
 /// Caller must free the `text` field using `ime_free_string_v2()`
 ///
-/// Invariant: `key_consumed` is hardcoded `false` below — FFI paths that reuse a
-/// caller-pre-initialized out-param (e.g. `ime_restore_to_raw_v2`) must pre-initialize
-/// it; unconditional write / contract freeze is tracked in the Phase-2 backlog
-/// (.docs/plans/2026-10-04-phase1-engine-port.md).
+/// Invariant: this conversion always writes all four out-fields, with
+/// `key_consumed` set to the documented default [`FFI_KEY_CONSUMED_DEFAULT`]
+/// (`false`). FFI paths that know the engine's consumption state
+/// (`ime_process_key_v2`, `ime_process_key_ext_v2`, `ime_key_with_char_v2`)
+/// overwrite `key_consumed` afterwards; paths without that state
+/// (e.g. `ime_restore_to_raw_v2`) must still write the default explicitly —
+/// never rely on the caller's pre-initialized value.
 pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 {
     let text_seq = result.new_text();
     let backspace_count = result.backspace_count();
@@ -195,7 +208,7 @@ pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 
             text: std::ptr::null_mut(),
             backspace_count: 0,
             consumed: false,
-            key_consumed: false,
+            key_consumed: FFI_KEY_CONSUMED_DEFAULT,
         }
     } else {
         let ffi_str = to_ffi_string(text_seq.as_str());
@@ -203,7 +216,7 @@ pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 
             text: ffi_str,
             backspace_count,
             consumed: true,
-            key_consumed: false,
+            key_consumed: FFI_KEY_CONSUMED_DEFAULT,
         }
     }
 }

@@ -154,3 +154,71 @@ fn basic_process_key_v2_key_consumed_false_for_plain_letter() {
         ime_destroy_engine_v2(engine);
     }
 }
+
+/// Task 3: `ime_restore_to_raw_v2` must write `key_consumed = false`
+/// unconditionally.
+///
+/// Audit finding: the restore path never wrote `(*out).key_consumed`, so a
+/// caller that pre-initialized the out-param with `key_consumed = true`
+/// (e.g. stale state from a previous shortcut-fired key) kept seeing `true`
+/// even though restore-to-raw never consumes the key.
+///
+/// Documented contract (see `ime_restore_to_raw_v2`): on a transformed buffer
+/// the call returns the raw ASCII text plus a backspace count to replace the
+/// current display. Typing Telex `text` renders `tẽt` (3 displayed chars);
+/// restoring gives backspace = 3 (buffer length), text = "text",
+/// consumed = true (a replace is emitted), key_consumed = false.
+#[test]
+fn restore_to_raw_v2_writes_key_consumed_false() {
+    unsafe {
+        let engine = make_engine();
+
+        // Build a transformed buffer: Telex "text" renders as "tẽt".
+        for &ch in b"text" {
+            let out = process_basic(engine, ch);
+            if !out.text.is_null() {
+                ime_free_string_v2(out.text);
+            }
+        }
+
+        // Simulate a caller whose out-param carries stale garbage:
+        // key_consumed = true plus 0xAA-style sentinels in the other fields.
+        // The fixed contract is that restore overwrites ALL FOUR fields.
+        let mut out = FfiProcessResult_v2 {
+            text: 0xDEAD_BEEF_DEAD_BEEFusize as *mut c_char,
+            backspace_count: 0xAA,
+            consumed: true,
+            key_consumed: true,
+        };
+
+        let status = ime_restore_to_raw_v2(engine, &mut out);
+        assert_eq!(status, FfiStatusCode::Success.to_c_int());
+
+        assert!(
+            !out.key_consumed,
+            "ime_restore_to_raw_v2 must unconditionally write key_consumed = false; the restore path never consumes the key"
+        );
+
+        // The other three fields must be overwritten as documented.
+        assert_eq!(
+            out.backspace_count, 3,
+            "backspace count must equal the displayed buffer length (\"tẽt\")"
+        );
+        assert!(
+            out.consumed,
+            "a restore emits a replace, so consumed = true"
+        );
+        assert!(
+            !out.text.is_null(),
+            "garbage text pointer must be replaced with the raw ASCII text"
+        );
+        let text = std::ffi::CStr::from_ptr(out.text)
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(text, "text", "restore must emit the original keystrokes");
+        ime_free_string_v2(out.text);
+
+        ime_destroy_engine_v2(engine);
+    }
+}
