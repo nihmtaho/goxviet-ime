@@ -277,7 +277,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -298,7 +298,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -317,7 +317,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -336,7 +336,7 @@ mod test_utils {
                 }
                 for i in 0..r.count as usize {
                     unsafe {
-                        if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                        if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                             screen.push(ch);
                         }
                     }
@@ -415,7 +415,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -435,7 +435,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -452,7 +452,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -470,7 +470,7 @@ mod test_utils {
                 }
                 for i in 0..r.count as usize {
                     unsafe {
-                        if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                        if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                             screen.push(ch);
                         }
                     }

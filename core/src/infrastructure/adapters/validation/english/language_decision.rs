@@ -87,7 +87,7 @@ impl LanguageDecisionEngine {
         }
 
         // Final decision: English only when clearly dominant and high-confidence
-        let final_english_confidence = english_score.max(0).min(100) as u8;
+        let final_english_confidence = english_score.clamp(0, 100) as u8;
         let is_english = english_score > vietnamese_score && final_english_confidence >= 80;
 
         DecisionResult {

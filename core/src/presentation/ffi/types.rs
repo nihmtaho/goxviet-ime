@@ -58,34 +58,24 @@ pub type FfiEngineHandle = *mut std::ffi::c_void;
 
 /// Input method type (Telex, VNI)
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FfiInputMethod {
     /// Telex input method
+    #[default]
     Telex = 0,
     /// VNI input method
     Vni = 1,
 }
 
-impl Default for FfiInputMethod {
-    fn default() -> Self {
-        Self::Telex
-    }
-}
-
 /// Tone placement style
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FfiToneStyle {
     /// Old style (hòa, thủy)
     Old = 0,
     /// New style (hoà, thuỷ)
+    #[default]
     New = 1,
-}
-
-impl Default for FfiToneStyle {
-    fn default() -> Self {
-        Self::New
-    }
 }
 
 /// FFI-safe configuration struct

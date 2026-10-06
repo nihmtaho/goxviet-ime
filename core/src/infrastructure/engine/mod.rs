@@ -546,7 +546,7 @@ impl Engine {
         if self.buf.is_empty() {
             // If we have spaces after commit, delete them all and restore previous word
             if self.spaces_after_commit > 0 {
-                let spaces_to_delete = self.spaces_after_commit as u8;
+                let spaces_to_delete = self.spaces_after_commit;
                 self.spaces_after_commit = 0;
 
                 // Restore previous word from history (only if feature is enabled)
@@ -884,7 +884,7 @@ impl Engine {
                         self.pending_punct_context = token;
                         self.sentence_punct_pending = true;
                     }
-                } else if (key == keys::N1 && shift) || (key == keys::SLASH && shift) {
+                } else if (key == keys::SLASH || key == keys::N1) && shift {
                     // ! (Shift+1) or ? (Shift+/) – always a sentence-ending punct
                     self.sentence_punct_pending = true;
                     self.pending_punct_context.clear();
@@ -1346,7 +1346,7 @@ impl Engine {
         // ENGLISH DETECTION (Telex/VNI)
         // ═══════════════════════════════════════════════════════════════════════════
         if (self.method == 0 || self.method == 1)
-            && self.raw_input.len() >= 1
+            && !self.raw_input.is_empty()
             && keys::is_letter(key)
             && !_is_modifier
         {
@@ -1369,7 +1369,7 @@ impl Engine {
                 // Let handle_normal_letter run the proper NA-PAC check.
                 {
                     let is_completing_digraph_early = keys::is_consonant(key)
-                        && self.buf.last().map_or(false, |last_c| {
+                        && self.buf.last().is_some_and(|last_c| {
                             keys::is_consonant(last_c.key)
                                 && crate::utils::key_to_char(last_c.key, false)
                                     .and_then(|lc| {
@@ -1425,7 +1425,7 @@ impl Engine {
                         // state (buf ending in 'c' or 'n') looks phonotactically invalid, but
                         // the full digraph is valid. Let handle_normal_letter do the NA-PAC check.
                         let is_completing_digraph = keys::is_consonant(key)
-                            && self.buf.last().map_or(false, |last_c| {
+                            && self.buf.last().is_some_and(|last_c| {
                                 keys::is_consonant(last_c.key)
                                     && crate::utils::key_to_char(last_c.key, false)
                                         .and_then(|lc| {
@@ -1501,7 +1501,7 @@ impl Engine {
 
                             // Guard: don't restore when completing a digraph coda (c→ch, n→ng/nh)
                             let is_completing_digraph = keys::is_consonant(key)
-                                && self.buf.last().map_or(false, |last_c| {
+                                && self.buf.last().is_some_and(|last_c| {
                                     keys::is_consonant(last_c.key)
                                         && crate::utils::key_to_char(last_c.key, false)
                                             .and_then(|lc| {
@@ -1571,7 +1571,7 @@ impl Engine {
 
                             // Guard: don't restore when completing a digraph coda (c→ch, n→ng/nh)
                             let is_completing_digraph = keys::is_consonant(key)
-                                && self.buf.last().map_or(false, |last_c| {
+                                && self.buf.last().is_some_and(|last_c| {
                                     keys::is_consonant(last_c.key)
                                         && crate::utils::key_to_char(last_c.key, false)
                                             .and_then(|lc| {
@@ -1793,7 +1793,7 @@ impl Engine {
                     keys::A | keys::E | keys::O => {
                         // Check if the last character in the buffer has the same base key.
                         // This correctly handles cases like 'e' + 's' -> 'é', then 'é' + 'e' -> 'ê'.
-                        let prev_key_match = self.buf.last().map_or(false, |c| c.key == key);
+                        let prev_key_match = self.buf.last().is_some_and(|c| c.key == key);
 
                         // NEW FEATURE: Also allow if last char is final consonant and there's a
                         // matching vowel before it (for backward diacritical application)
@@ -1954,15 +1954,15 @@ impl Engine {
 
                                 // After diacritical is applied (aa→â, ee→ê, oo→ô),
                                 // check if the raw input matches an English dictionary word.
-                                if self.instant_restore_enabled && self.has_vietnamese_transforms()
+                                if self.instant_restore_enabled
+                                    && self.has_vietnamese_transforms()
+                                    && self.is_english_by_phonotactic()
                                 {
-                                    if self.is_english_by_phonotactic() {
-                                        self.is_english_word = true;
-                                        let restore = self.instant_restore_english();
-                                        self.sync_buffer_with_raw_input();
-                                        self.last_transform = None;
-                                        return restore;
-                                    }
+                                    self.is_english_word = true;
+                                    let restore = self.instant_restore_english();
+                                    self.sync_buffer_with_raw_input();
+                                    self.last_transform = None;
+                                    return restore;
                                 }
                             }
                         } else {
@@ -2003,10 +2003,10 @@ impl Engine {
                         //   Result: Return empty (consume keystroke, no output)
                         if self.method == 0 && matches!(key, keys::A | keys::E | keys::O) {
                             // Check if this was intended as a tone modifier (either adjacent or backward)
-                            let was_tone_attempt = self.buf.last().map_or(false, |c| c.key == key)
+                            let was_tone_attempt = self.buf.last().is_some_and(|c| c.key == key)
                                 || (self.buf.len() >= 3
-                                    && self.buf.last().map_or(false, |c| !keys::is_vowel(c.key))
-                                    && self.buf.get(0).map_or(false, |c| !keys::is_vowel(c.key)));
+                                    && self.buf.last().is_some_and(|c| !keys::is_vowel(c.key))
+                                    && self.buf.get(0).is_some_and(|c| !keys::is_vowel(c.key)));
 
                             if was_tone_attempt {
                                 // FIX: Add the char to buffer to match platform display.
@@ -2209,7 +2209,7 @@ impl Engine {
         // If buffer has vowels and ends with 'a', applying 'w' should add breve to 'a'
         // Examples: 'la' + 'w' → 'lă', 'na' + 'w' → 'nă'
         // This prevents buffer from storing [l,a,w] as "law" when it should be "lă"
-        if self.buf.len() > 0 {
+        if !self.buf.is_empty() {
             // Check if last character is vowel 'a'
             // Copy all needed values first to avoid borrow checker issues
             let (last_key, last_tone, last_mark, orig_caps) =
@@ -2416,9 +2416,7 @@ impl Engine {
                     .filter(|&pos| last_pos - pos <= 4)
             };
 
-            let Some(target_pos) = target_pos else {
-                return None;
-            };
+            let target_pos = target_pos?;
 
             // FAST PATH: If no vowels yet, apply stroke immediately (O(1))
             // "dd" at start or "d...d" -> "đ..." without complex validation
@@ -2519,7 +2517,7 @@ impl Engine {
     /// # Arguments
     /// * `target_pos` - Position in buffer to apply diacritical
     /// * `is_backward_application` - True if this is backward application (e.g., "cam" + "a" → "câm")
-    ///                                In backward mode, final consonant at END is ALLOWED
+    ///   In backward mode, final consonant at END is ALLOWED
     fn can_apply_diacritical(&self, target_pos: usize, is_backward_application: bool) -> bool {
         use crate::data::keys;
 
@@ -2644,7 +2642,7 @@ impl Engine {
                             let has_vowel_before = if prev_pos > 0 {
                                 // Check if there's ANY vowel before this consonant
                                 (0..prev_pos).any(|i| {
-                                    self.buf.get(i).map_or(false, |c| keys::is_vowel(c.key))
+                                    self.buf.get(i).is_some_and(|c| keys::is_vowel(c.key))
                                 })
                             } else {
                                 false // Consonant at position 0 can't be final (no vowel before it)
@@ -2662,7 +2660,7 @@ impl Engine {
                             //   Char before N is A (vowel) → N is the final coda of "can"
                             //   → REJECT (A starts new syllable) ✓
                             let prev_directly_after_vowel = prev_pos > 0
-                                && self.buf.get(prev_pos - 1).map_or(false, |c| keys::is_vowel(c.key));
+                                && self.buf.get(prev_pos - 1).is_some_and(|c| keys::is_vowel(c.key));
 
                             if has_vowel_before && prev_directly_after_vowel {
                                 return false; // REJECT: target vowel starts new syllable after complete one
@@ -2937,7 +2935,7 @@ impl Engine {
 
                                     // Check if there are vowels between pos and end of buffer
                                     let has_vowel_between = (pos + 1..self.buf.len()).any(|i| {
-                                        self.buf.get(i).map_or(false, |ch| keys::is_vowel(ch.key))
+                                        self.buf.get(i).is_some_and(|ch| keys::is_vowel(ch.key))
                                     });
 
                                     if has_vowel_between {
@@ -3044,11 +3042,7 @@ impl Engine {
                         } else {
                             false
                         };
-                        if is_uo_context {
-                            true
-                        } else {
-                            false
-                        }
+                        is_uo_context
                     } else {
                         false
                     }
@@ -3155,7 +3149,7 @@ impl Engine {
         }
 
         // CRITICAL FIX: Track the modifier key in raw_input
-        return Some(self.rebuild_from(rebuild_pos));
+        Some(self.rebuild_from(rebuild_pos))
     }
 
     /// Try to apply mark transformation (circumflex, breve, horn)
@@ -3381,7 +3375,7 @@ impl Engine {
 
         // CRITICAL FIX: Track the modifier key in raw_input
         let result = self.rebuild_from(rebuild_pos);
-        return Some(result);
+        Some(result)
     }
 
     fn normalize_ie_compound(&mut self) -> Option<usize> {
@@ -3661,12 +3655,11 @@ impl Engine {
         let mut old_screen_len = 0;
         for i in pos..self.buf.len() {
             if let Some(ch) = self.buf.get(i) {
-                if ch.key == keys::D && ch.stroke {
-                    old_screen_len += 1; // 'đ' is 1 char
-                } else if chars::to_char(ch.key, ch.caps, ch.tone, ch.mark).is_some() {
-                    old_screen_len += 1;
-                } else if utils::key_to_char(ch.key, ch.caps).is_some() {
-                    old_screen_len += 1;
+                if ch.key == keys::D && ch.stroke
+                    || chars::to_char(ch.key, ch.caps, ch.tone, ch.mark).is_some()
+                    || utils::key_to_char(ch.key, ch.caps).is_some()
+                {
+                    old_screen_len += 1; // 'đ' is 1 char; each remaining branch also adds 1
                 }
             }
         }
@@ -3711,7 +3704,7 @@ impl Engine {
         let should_revert = self
             .buf
             .get(pos)
-            .map_or(false, |c| c.key == keys::D && c.stroke);
+            .is_some_and(|c| c.key == keys::D && c.stroke);
 
         if should_revert {
             self.telex_double_raw = Some(self.get_raw_input_string_preserve_case());
@@ -3727,12 +3720,11 @@ impl Engine {
         let mut old_screen_len: usize = 0;
         for i in pos..self.buf.len() {
             if let Some(ch) = self.buf.get(i) {
-                if ch.key == keys::D && ch.stroke {
-                    old_screen_len += 1; // 'đ' is 1 char
-                } else if chars::to_char(ch.key, ch.caps, ch.tone, ch.mark).is_some() {
-                    old_screen_len += 1;
-                } else if utils::key_to_char(ch.key, ch.caps).is_some() {
-                    old_screen_len += 1;
+                if ch.key == keys::D && ch.stroke
+                    || chars::to_char(ch.key, ch.caps, ch.tone, ch.mark).is_some()
+                    || utils::key_to_char(ch.key, ch.caps).is_some()
+                {
+                    old_screen_len += 1; // 'đ' is 1 char; each remaining branch also adds 1
                 }
             }
         }
@@ -4035,10 +4027,8 @@ impl Engine {
                 if !is_still_english {
                     self.is_english_word = false;
                 }
-            } else {
-                if self.is_english_by_phonotactic() || self.has_definite_english_pattern() {
-                    self.is_english_word = true;
-                }
+            } else if self.is_english_by_phonotactic() || self.has_definite_english_pattern() {
+                self.is_english_word = true;
             }
         } else {
             // Non-letter character (number, symbol, etc.)
@@ -4165,13 +4155,15 @@ impl Engine {
         // For "gi" initial: the 'i' is part of the nucleus only when the full cluster
         // is coda-compatible (e.g., "iê" → NA.1 allows all codas). When the full
         // cluster is open-only (e.g., "ia" → NA.5), exclude 'i' and use the remainder.
-        if has_gi && first_key == Some(keys::I) && vowels.len() > 1 {
-            if !syllable_structure_validator::vowel_cluster_allows_coda(&full) {
-                return vowels[1..]
-                    .iter()
-                    .filter_map(|v| char_data::to_char(v.key, false, v.modifier as u8, 0))
-                    .collect();
-            }
+        if has_gi
+            && first_key == Some(keys::I)
+            && vowels.len() > 1
+            && !syllable_structure_validator::vowel_cluster_allows_coda(&full)
+        {
+            return vowels[1..]
+                .iter()
+                .filter_map(|v| char_data::to_char(v.key, false, v.modifier as u8, 0))
+                .collect();
         }
 
         full
@@ -4268,8 +4260,6 @@ impl Engine {
             Result::send(old_screen_len as u8, &output)
         }
     }
-
-    /// Find the start of the last syllable in buffer
 
     /// Rebuild buffer from `from` position and inject new text after backspacing
     /// Rebuild output from position after a new character was inserted
@@ -4460,10 +4450,10 @@ impl Engine {
 
         // CRITICAL: Re-detect English status for the restored word
         // This ensures subsequent keys are handled correctly if backspaced into English
-        if self.raw_input.len() >= 2 {
-            if self.is_english_by_phonotactic() || self.has_definite_english_pattern() {
-                self.is_english_word = true;
-            }
+        if self.raw_input.len() >= 2
+            && (self.is_english_by_phonotactic() || self.has_definite_english_pattern())
+        {
+            self.is_english_word = true;
         }
     }
 
@@ -6003,7 +5993,7 @@ impl Engine {
                                 // modifier became a literal character after undo (e.g. "affair":
                                 // last raw='r', last buf='r' → r was NOT consumed as hỏi tone).
                                 let last_buf_key = self.buf.iter().last().map(|c| c.key);
-                                last_buf_key.map_or(true, |bk| bk != last_raw_key)
+                                last_buf_key != Some(last_raw_key)
                             } else {
                                 false
                             }
@@ -6363,7 +6353,7 @@ impl Engine {
                 let has_consonant_between = (p1 + 1..p2).any(|i| {
                     self.buf
                         .get(i)
-                        .map_or(false, |c| !crate::data::keys::is_vowel(c.key))
+                        .is_some_and(|c| !crate::data::keys::is_vowel(c.key))
                 });
                 if has_consonant_between {
                     return None; // Multi-syllable Vietnamese sequence — don't restore as English

@@ -296,7 +296,7 @@ impl ProcessorService {
             let mut text = String::new();
             for i in 0..result.count as usize {
                 unsafe {
-                    if let Some(ch) = char::from_u32(*result.chars.offset(i as isize)) {
+                    if let Some(ch) = char::from_u32(*result.chars.add(i)) {
                         text.push(ch);
                     }
                 }

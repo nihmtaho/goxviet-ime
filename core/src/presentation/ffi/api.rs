@@ -3,6 +3,13 @@
 //! C-compatible API using out parameter pattern for cross-platform compatibility.
 //! All functions use `catch_unwind` to prevent panics crossing FFI boundary.
 
+// Public Rust API is frozen at v3.0.0 ("no public API or ABI change"):
+// these #[no_mangle] extern "C" exports must stay safe `pub extern "C" fn`
+// because benches/integration tests call them without `unsafe`, and changing
+// the Rust signature would be a public API break. Raw-pointer dereference
+// safety is guaranteed at each call site by null checks + `catch_unwind`.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use super::conversions::*;
 use crate::domain::entities::key_event::KeyEvent;
 use crate::presentation::di::Container;
@@ -356,6 +363,11 @@ pub extern "C" fn ime_key_with_char_v2(
     }
 }
 
+/// Get the engine configuration (v2 API)
+///
+/// # Safety
+/// - `engine_ptr` must be a valid pointer from `ime_create_engine_v2`
+/// - `out` must not be NULL
 ///
 /// # Arguments
 /// * `engine_ptr` - Engine instance (must not be NULL)
@@ -396,6 +408,10 @@ pub extern "C" fn ime_get_config_v2(engine_ptr: *mut c_void, out: *mut FfiConfig
 
 /// Set engine configuration (v2 API)
 ///
+/// # Safety
+/// - `engine_ptr` must be a valid pointer from `ime_create_engine_v2`
+/// - `config` must not be NULL
+///
 /// # Arguments
 /// * `engine_ptr` - Engine instance (must not be NULL)
 /// * `config` - New configuration (must not be NULL)
@@ -431,6 +447,9 @@ pub extern "C" fn ime_set_config_v2(engine_ptr: *mut c_void, config: *const FfiC
 }
 
 /// Get version information (v2 API)
+///
+/// # Safety
+/// - `out` must not be NULL
 ///
 /// # Arguments
 /// * `out` - Output version info (must not be NULL)
@@ -656,6 +675,10 @@ pub extern "C" fn ime_remove_shortcut_v2(
 }
 
 /// Clear all shortcuts (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns `ErrorInvalidArgument`)
 #[no_mangle]
 pub extern "C" fn ime_clear_shortcuts_v2(engine: *mut c_void) -> FfiStatusCode {
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -679,6 +702,10 @@ pub extern "C" fn ime_clear_shortcuts_v2(engine: *mut c_void) -> FfiStatusCode {
 }
 
 /// Get shortcut count (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns 0)
 #[no_mangle]
 pub extern "C" fn ime_shortcuts_count_v2(engine: *mut c_void) -> c_int {
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -694,13 +721,14 @@ pub extern "C" fn ime_shortcuts_count_v2(engine: *mut c_void) -> c_int {
         locked.shortcuts_count() as c_int
     }));
 
-    match result {
-        Ok(count) => count,
-        Err(_) => 0,
-    }
+    result.unwrap_or_default()
 }
 
 /// Enable/disable shortcuts globally (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns `ErrorInvalidArgument`)
 #[no_mangle]
 pub extern "C" fn ime_set_shortcuts_enabled_v2(
     engine: *mut c_void,

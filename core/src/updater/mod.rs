@@ -101,10 +101,7 @@ pub extern "C" fn version_compare(v1: *const i8, v2: *const i8) -> i32 {
         };
         ver1.compare(&ver2)
     }));
-    match result {
-        Ok(r) => r,
-        Err(_) => -99,
-    }
+    result.unwrap_or(-99)
 }
 
 /// Check if an update is available

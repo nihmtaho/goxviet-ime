@@ -261,9 +261,10 @@ impl Phonology {
         // Only if followed by another vowel (e.g., "giá", "giường")
         // If 'gi' stands alone (e.g., "gì"), 'i' is the main vowel
         // Similarly for 'qu': 'u' is consonant part (glide), unless 'qu' stands alone (impossible in VN)
-        let effective_vowels = if has_gi_initial && vowels.len() > 1 && vowels[0].key == keys::I {
-            &vowels[1..]
-        } else if has_qu_initial && vowels.len() > 1 && vowels[0].key == keys::U {
+        let effective_vowels = if (has_gi_initial && vowels.len() > 1 && vowels[0].key == keys::I)
+            || (has_qu_initial && vowels.len() > 1 && vowels[0].key == keys::U)
+        {
+            // 'i' in "gi…" and 'u' in "qu…" act as consonant glides
             &vowels[1..]
         } else {
             vowels
@@ -508,7 +509,7 @@ impl Phonology {
                 let is_glide = k == keys::O
                     && buffer_keys
                         .get(pos + 1)
-                        .map_or(false, |&nk| nk == keys::A || nk == keys::E);
+                        .is_some_and(|&nk| nk == keys::A || nk == keys::E);
                 if !is_glide {
                     result.push(pos);
                     return result;

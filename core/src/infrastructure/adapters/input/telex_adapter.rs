@@ -129,10 +129,7 @@ impl InputMethod for TelexAdapter {
     }
 
     fn is_remove_mark(&self, event: &KeyEvent) -> bool {
-        event
-            .as_char()
-            .map(|ch| Self::is_remove_key(ch))
-            .unwrap_or(false)
+        event.as_char().map(Self::is_remove_key).unwrap_or(false)
     }
 
     fn is_modifier(&self, event: &KeyEvent) -> bool {

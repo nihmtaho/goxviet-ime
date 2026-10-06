@@ -158,12 +158,7 @@ impl Buffer {
         if !keys::is_vowel(key) {
             return None;
         }
-        for i in (0..self.len).rev() {
-            if self.data[i].key == key {
-                return Some(i);
-            }
-        }
-        None
+        (0..self.len).rev().find(|&i| self.data[i].key == key)
     }
 
     /// Iterate over chars

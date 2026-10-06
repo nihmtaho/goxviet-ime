@@ -136,13 +136,15 @@ impl VietnameseSyllableValidator {
             }
 
             // Check for -ng ending
-            if last == keys::G && prev == keys::N && len >= 3 {
-                if !Self::is_valid_vowel_before_ng(keys, len) {
-                    return ValidationResult {
-                        is_valid: false,
-                        confidence: 0,
-                    };
-                }
+            if last == keys::G
+                && prev == keys::N
+                && len >= 3
+                && !Self::is_valid_vowel_before_ng(keys, len)
+            {
+                return ValidationResult {
+                    is_valid: false,
+                    confidence: 0,
+                };
             }
         }
 
@@ -373,10 +375,8 @@ impl VietnameseSyllableValidator {
 
                 // Rule 4: U+Y+E requires circumflex on E
                 // Valid: "uyê", Invalid: "uye", "uyeư"
-                if triple == [keys::U, keys::Y, keys::E] {
-                    if vowel_tones[2] == tone::HORN {
-                        return false;
-                    }
+                if triple == [keys::U, keys::Y, keys::E] && vowel_tones[2] == tone::HORN {
+                    return false;
                 }
 
                 // Rule 5: I+E+U / Y+E+U require circumflex on E, U can't have horn
@@ -631,10 +631,8 @@ impl VietnameseSyllableValidator {
         // Special handling for 'qu':
         // The 'u' in 'qu' is part of the initial consonant cluster, not the vowel nucleus.
         // Skip it to correctly validate vowels in words like "quáu", "quạu", "quều".
-        if keys[start] == keys::U && start > 0 && keys[start - 1] == keys::Q {
-            if end > start {
-                start += 1;
-            }
+        if keys[start] == keys::U && start > 0 && keys[start - 1] == keys::Q && end > start {
+            start += 1;
         }
 
         if start == end {

@@ -6,5 +6,5 @@ include!(concat!(env!("OUT_DIR"), "/keep_english.rs"));
 
 /// Returns true if `word` is in the keep-English exception list.
 pub fn is_keep_english(word: &str) -> bool {
-    KEEP_ENGLISH.contains(&word.to_lowercase().as_str())
+    KEEP_ENGLISH.contains(word.to_lowercase().as_str())
 }

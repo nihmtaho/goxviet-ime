@@ -29,20 +29,15 @@ use crate::domain::entities::{key_event::KeyEvent, tone::ToneType};
 /// - `Telex`: Uses letter combinations (aa→â, aw→ă, s→sắc, f→huyền)
 /// - `Vni`: Uses number keys (6→â, 8→ă, 1→sắc, 2→huyền)
 /// - `Plain`: No transformations (direct input)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum InputMethodId {
     /// Telex input method (default)
+    #[default]
     Telex,
     /// VNI input method
     Vni,
     /// Plain mode (no Vietnamese transformations)
     Plain,
-}
-
-impl Default for InputMethodId {
-    fn default() -> Self {
-        Self::Telex
-    }
 }
 
 impl InputMethodId {

@@ -20,7 +20,7 @@ const MAX_SYLLABLE_LEN: usize = 16;
 const CACHE_SIZE: usize = 32;
 
 /// Simple LRU cache entry for validation results
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct CacheEntry {
     /// Hash of key sequence (simple FNV-1a hash)
     hash: u64,
@@ -28,16 +28,6 @@ struct CacheEntry {
     is_valid: bool,
     /// Length of key sequence (used for collision detection)
     len: u8,
-}
-
-impl Default for CacheEntry {
-    fn default() -> Self {
-        Self {
-            hash: 0,
-            is_valid: false,
-            len: 0,
-        }
-    }
 }
 
 // Thread-local validation cache and buffer
@@ -92,7 +82,6 @@ pub fn is_valid_vietnamese_syllable(keys: &[u16]) -> bool {
     }
 
     // Cache miss - do actual validation
-    let result = VietnameseSyllableValidator::validate(keys).is_valid;
 
     // TEMP: Disable cache to debug test failures
     // // Update cache
@@ -105,7 +94,7 @@ pub fn is_valid_vietnamese_syllable(keys: &[u16]) -> bool {
     //     };
     // });
 
-    result
+    VietnameseSyllableValidator::validate(keys).is_valid
 }
 
 /// Check if adding a new key to current buffer would create valid Vietnamese

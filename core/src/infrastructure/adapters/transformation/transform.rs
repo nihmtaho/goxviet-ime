@@ -107,8 +107,8 @@ fn find_tone_targets(buf: &Buffer, key: u16, tone_value: u8, method: u8) -> Vec<
     // Build buffer_keys array for phonology checks
     let len = buf.len();
     let mut buffer_keys = [0u16; MAX];
-    for i in 0..len {
-        buffer_keys[i] = buf.get(i).map(|c| c.key).unwrap_or(0);
+    for (i, c) in buf.iter().enumerate() {
+        buffer_keys[i] = c.key;
     }
     let buffer_keys = &buffer_keys[..len];
 

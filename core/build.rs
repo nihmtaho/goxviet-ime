@@ -185,6 +185,13 @@ static DOUBLE_CONSONANT_WORDS: phf::Set<&'static str> = {};",
 fn generate_keep_english(path: &Path, out_dir: &str) {
     let file = File::open(path).expect("Cannot open keep_english.txt");
     let reader = BufReader::new(file);
+    // lint: `lines_filter_map_ok` demands `map_while(Result::ok)`, which would
+    // STOP at the first Err and drop every subsequent word from the generated
+    // dictionary (skip-and-continue frozen per review). All equivalent
+    // rewrites (flatten / filter(is_ok)+unwrap / match-based filter_map) are
+    // also rewritten to map_while by clippy, so keep the original
+    // skip-and-continue form under a narrow line-level allow.
+    #[allow(clippy::lines_filter_map_ok)]
     let words: Vec<String> = reader
         .lines()
         .filter_map(|l| l.ok())

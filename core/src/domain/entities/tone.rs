@@ -16,8 +16,10 @@ use std::fmt;
 /// - Nang (dot below): falling glottalized tone (.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
+#[derive(Default)]
 pub enum ToneType {
     /// Level tone (thanh ngang) - no mark
+    #[default]
     Ngang = 0,
     /// Acute/rising tone (thanh sắc) - ´
     Sac = 1,
@@ -114,12 +116,6 @@ impl ToneType {
             ToneType::Nga,
             ToneType::Nang,
         ]
-    }
-}
-
-impl Default for ToneType {
-    fn default() -> Self {
-        ToneType::Ngang
     }
 }
 
