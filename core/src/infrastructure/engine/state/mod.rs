@@ -365,7 +365,7 @@ impl Engine {
         if self.raw_input.len() < 2 {
             return false;
         }
-        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+        let raw = self.raw_input.as_slice_ref();
         let (last_key, _, _) = raw[raw.len() - 1];
         let (second_last_key, _, _) = raw[raw.len() - 2];
         if last_key != second_last_key {

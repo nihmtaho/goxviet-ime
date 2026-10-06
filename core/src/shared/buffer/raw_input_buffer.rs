@@ -175,6 +175,12 @@ impl RawInputBuffer {
         result
     }
 
+    /// Borrow the live entries directly for crate-internal, allocation-free access.
+    #[inline]
+    pub(crate) fn as_slice_ref(&self) -> &[(u16, bool, bool)] {
+        &self.data[..self.len]
+    }
+
     /// Iterate over buffer contents in order (oldest to newest)
     ///
     /// Zero-allocation iterator for read-only access.
