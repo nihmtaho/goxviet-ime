@@ -1,4 +1,4 @@
-use super::super::{is_neutral_key, Action, Char, Engine, Result};
+use super::super::{Action, Char, Engine, Result};
 use crate::data::{
     chars::{self, tone},
     keys,
@@ -110,7 +110,7 @@ impl Engine {
             && self.at_sentence_boundary
             && key != keys::SPACE
             && !keys::is_letter(key)
-            && !is_neutral_key(key, shift)
+            && !super::is_neutral_key(key, shift)
         {
             // Clear the boundary flag ONLY for word-breaking keys (comma, semicolon,
             // etc.). NEUTRAL keys (quotes/parens/brackets/arrows/TAB/ESC) preserve

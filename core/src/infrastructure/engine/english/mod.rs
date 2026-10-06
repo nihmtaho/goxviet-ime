@@ -338,3 +338,6 @@ impl Engine {
         phonotactic_confidence
     }
 }
+
+#[cfg(test)]
+mod tests;

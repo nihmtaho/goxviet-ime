@@ -1,0 +1,339 @@
+//! English qualification and immediate restore orchestration.
+
+use super::{Engine, Result};
+use crate::data::{chars::tone, keys};
+use crate::infrastructure::engine::state::restore as state_restore;
+use crate::infrastructure::external::english::phonotactic::PhonotacticEngine;
+use crate::utils;
+
+/// Checks if `word` (built from raw keystrokes) contains a triple Telex tone-marker consonant
+/// (sss/fff/rrr/xxx/jjj). If so, reduces the first occurrence to the double consonant and checks
+/// whether the result is a known English word with that double consonant.
+///
+/// Returns the corrected word if found, or `None` otherwise.
+///
+/// Ported from the reference: `fn try_correct_double_tone` (similar
+/// architecture, different trigger surface).
+///
+/// # Examples
+/// - "assset" (raw of a-s-s-s-e-t) → contains "sss" → "asset" → in dict → Some("asset")
+/// - "offfer" (raw of o-f-f-f-e-r) → contains "fff" → "offer" → in dict → Some("offer")
+/// - "corrrect" (raw of c-o-r-r-r-e-c-t) → contains "rrr" → "correct" → in dict → Some("correct")
+pub(in crate::infrastructure::engine) fn try_correct_triple_consonant(
+    word: &str,
+) -> Option<String> {
+    // Telex tone-marker consonants: s=sắc, f=huyền, r=hỏi, x=ngã, j=nặng
+    const TRIPLE_PATTERNS: &[(&str, &str)] = &[
+        ("sss", "ss"),
+        ("fff", "ff"),
+        ("rrr", "rr"),
+        ("xxx", "xx"),
+        ("jjj", "jj"),
+    ];
+    for &(triple, double) in TRIPLE_PATTERNS {
+        if word.contains(triple) {
+            let corrected = word.replacen(triple, double, 1);
+            if crate::data::is_double_consonant_word(&corrected) {
+                return Some(corrected);
+            }
+        }
+    }
+    None
+}
+
+/// Correct doubled Telex tone-marker consonants when the result is a single-consonant English word.
+///
+/// Handles words where the user typed one extra tone-marker key: e.g. typing "i-n-f-f-e-r"
+/// (double-f) intending to write "infer" (single-f). The double-key revert mechanism
+/// sometimes fails when `is_english_word` is already true before the first modifier,
+/// resulting in "inffer" on screen. This function detects and collapses those doubles.
+///
+/// Distinct from `try_correct_triple_consonant`: only collapses ff→f, ss→s, etc. when the
+/// doubled-consonant version is NOT in the double_consonant_words dictionary (real double-
+/// consonant words like "offer"/"differ" are handled by the triple-tone correction instead).
+///
+/// # Examples
+/// - "inffer" → contains "ff", "inffer" not in dict, "infer" phonotactic ≥80 → Some("infer")
+/// - "caffe" → contains "ff", "caffe" not in dict, "cafe" phonotactic ≥80 → Some("cafe")
+/// - "offer" → contains "ff", "offer" IS in dict → None (handled by triple correction)
+pub(in crate::infrastructure::engine) fn try_correct_double_tone(word: &str) -> Option<String> {
+    const DOUBLE_PATTERNS: &[(&str, &str)] = &[
+        ("ff", "f"),
+        ("ss", "s"),
+        ("rr", "r"),
+        ("xx", "x"),
+        ("jj", "j"),
+    ];
+    for &(double_pat, single) in DOUBLE_PATTERNS {
+        if let Some(idx) = word.find(double_pat) {
+            // If the word WITH the double consonant is in the dictionary, it's an
+            // intentional double — handled by the triple-tone correction instead.
+            if crate::data::is_double_consonant_word(word) {
+                continue;
+            }
+            let corrected = format!(
+                "{}{}{}",
+                &word[..idx],
+                single,
+                &word[idx + double_pat.len()..]
+            );
+            // Validate: corrected word must have high English phonotactic confidence.
+            let corrected_keys: Vec<(u16, bool, bool)> = corrected
+                .chars()
+                .filter_map(|c| {
+                    let k = crate::utils::char_to_key(c);
+                    if k != 255 {
+                        Some((k, c.is_uppercase(), false))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let phonotactic =
+                crate::infrastructure::external::english::phonotactic::PhonotacticEngine::analyze(
+                    &corrected_keys,
+                );
+            if phonotactic.english_confidence >= 80 {
+                return Some(corrected);
+            }
+        }
+    }
+    None
+}
+
+impl Engine {
+    /// Check for DEFINITE English patterns (e.g. invalid Vietnamese initials)
+    /// High confidence check used for bypassing transforms
+    pub(in crate::infrastructure::engine) fn has_definite_english_pattern(&self) -> bool {
+        if self.raw_input.is_empty() {
+            return false;
+        }
+
+        let raw_keys: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
+
+        // 1. Explicit Early Pattern Check (Layer 1 - Unambiguous)
+        // Check for 'ex' (export, express) - very strong signal
+        if raw_keys.len() >= 2 {
+            let k0 = raw_keys[0].0;
+            let k1 = raw_keys[1].0;
+            if k0 == keys::E && k1 == keys::X {
+                return true;
+            }
+        }
+
+        // CRITICAL: Check Vietnamese validity FIRST
+        // Use buffer keys (with transforms applied) PLUS the current key being typed
+        // The buffer has "biê" and we're about to add "n", so validate "biên"
+        // This prevents valid Vietnamese like "biên" from being marked as English
+        //
+        // IMPORTANT: Must use validate_with_tones to include circumflex/horn info!
+        // Without tones, validator sees ['b','i','e','n'] and rejects 'ien' as invalid.
+        // With tones, validator sees 'e' has circumflex, making 'iên' valid.
+        let buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
+        let buf_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
+        // Check validation of the CURRENT buffer (which already includes the new key)
+        let viet_val = crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&buf_keys, &buf_tones);
+        if viet_val.is_valid {
+            return false;
+        }
+
+        let phonotactic = PhonotacticEngine::analyze(&raw_keys);
+
+        // Highly confident English (>=98%) is "definite"
+        // Threshold 98 ensures L6 prefixes (95%, e.g. "rest-") do NOT trigger instant
+        // mid-word restore — those words should wait for the SPACE boundary check instead.
+        // Only L2 onset clusters (98%) and L1 invalid initials (100%) qualify.
+        let layer1_invalid_initials = (phonotactic.matched_layers & 1) != 0;
+
+        phonotactic.english_confidence >= 98 || layer1_invalid_initials
+    }
+
+    /// Instant restore to raw ASCII (no trailing space)
+    pub(in crate::infrastructure::engine) fn instant_restore_english(&self) -> Result {
+        state_restore::instant_restore_english(&self.buf, &self.raw_input)
+    }
+
+    /// — auto-restore invalid Vietnamese to raw
+    /// English when a BREAK key is pressed (not SPACE). Unlike the space
+    /// boundary, the break char itself is NOT emitted — the app types it.
+    /// Example: "tẽt" (from "text") + '.' → "text" then the '.' passes
+    /// through → "text.".
+    ///
+    /// Gating mirrors reference's `should_auto_restore` entry checks:
+    /// the user's auto-restore switch must be ON and the buffer non-empty —
+    /// the break path never bypasses `instant_restore_enabled`.
+    pub(in crate::infrastructure::engine) fn try_auto_restore_on_break(&mut self) -> Result {
+        if !self.instant_restore_enabled || self.buf.is_empty() {
+            return Result::none();
+        }
+        self.check_and_restore_english_at_boundary(None)
+            .unwrap_or_else(Result::none)
+    }
+
+    /// Build a boundary restore result: raw keystrokes + optional boundary char.
+    ///
+    /// `commit_char` is `Some(' ')` on the SPACE boundary (the engine emits the
+    /// space and consumes the key) and `None` on the break-key boundary, where
+    /// the punctuation itself passes through to the app.
+    pub(in crate::infrastructure::engine) fn auto_restore_english_with_space(
+        &self,
+        commit_char: Option<char>,
+    ) -> Result {
+        let mut result = state_restore::auto_restore_english(&self.buf, &self.raw_input);
+        if commit_char.is_none() && result.count > 0 {
+            // — "Does NOT include the break key (it's passed through
+            // by the app)". The shared helper always appends a trailing space;
+            // trim it for break-boundary restores.
+            result.count -= 1;
+        }
+        result
+    }
+
+    /// Build the candidate raw string used for telex_doubles whitelist lookup.
+    /// When a double revert happened, reconstruct from the captured base plus any
+    /// subsequent keys; otherwise use the full raw_input history.
+    // Phase-2 perf: boundary-path String allocation, parity with :4947-4969.
+    pub(in crate::infrastructure::engine) fn build_telex_double_candidate(&self) -> String {
+        if let Some(ref stored) = self.telex_double_raw {
+            let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
+                self.telex_double_raw_len.saturating_sub(1)
+            } else {
+                self.telex_double_raw_len
+            };
+            let subsequent: String = self
+                .raw_input
+                .iter()
+                .skip(subsequent_start.min(self.raw_input.len()))
+                .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
+                .collect();
+            format!("{}{}", stored.to_lowercase(), subsequent.to_lowercase())
+        } else {
+            self.get_raw_input_string()
+        }
+    }
+
+    /// Build raw chars from telex_double_raw (if stored) + subsequent raw_input,
+    /// or fall back to converting all of raw_input to chars. Mirrors reference's
+    /// collect_raw_chars so whitelist-based restore outputs the exact English word.
+    // Phase-2 perf: boundary-path Vec<char> allocation, parity with :4981-5008.
+    pub(in crate::infrastructure::engine) fn build_raw_chars_exact(&self) -> Option<Vec<char>> {
+        if let Some(ref stored) = self.telex_double_raw {
+            let mut chars: Vec<char> = stored.chars().collect();
+            let subsequent_start = if self.raw_input.len() < self.telex_double_raw_len {
+                self.telex_double_raw_len.saturating_sub(1)
+            } else {
+                self.telex_double_raw_len
+            };
+            for (key, caps, shift) in self
+                .raw_input
+                .iter()
+                .skip(subsequent_start.min(self.raw_input.len()))
+            {
+                if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
+                    chars.push(ch);
+                }
+            }
+            if chars.is_empty() {
+                return None;
+            }
+            Some(chars)
+        } else {
+            let chars: Vec<char> = self
+                .raw_input
+                .iter()
+                .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
+                .collect();
+            if chars.is_empty() {
+                return None;
+            }
+            Some(chars)
+        }
+    }
+
+    /// Build a boundary restore result from the exact raw keystrokes, appending
+    /// `commit_char` when the boundary consumes it (SPACE emits ' ', break keys
+    /// pass their char through —).
+    pub(in crate::infrastructure::engine) fn restore_english_exact(
+        &self,
+        commit_char: Option<char>,
+    ) -> Option<Result> {
+        let mut chars = self.build_raw_chars_exact()?;
+        if let Some(cc) = commit_char {
+            chars.push(cc);
+        }
+        let backspace = self.buf.len().min(u8::MAX as usize) as u8;
+        Some(Result::send(backspace, &chars))
+    }
+
+    /// Medial-W Vietnamese skip — Ported from the reference implementation engine/mod.rs:5333-5382
+    /// (regression: `banwfg` must commit as `bằng`, not restore to raw).
+    ///
+    /// In Telex, `w` typed AFTER a vowel and BEFORE consonants applies a horn/breve
+    /// (banw → băn, w → ư family): it is a Vietnamese vowel-modifier attempt, not an
+    /// English letter `w`. When the rendered buffer is structurally valid Vietnamese
+    /// AND carries a VN-specific mark (circumflex â/ê/ô, horn/breve ơ/ư/ă), the
+    /// boundary ladder must skip the phonotactic raw-restore for the whole word —
+    /// including non-dictionary syllables like `cằng`/`mằng`/`bẳng` that the TuDien
+    /// keep-guard alone would miss.
+    ///
+    /// Mirrors reference's five-condition skip and its exclusions:
+    /// - stroke buffer (đ) → `!has_stroke` gate; GV keeps current ladder behaviour
+    ///   for stroke words (real Vietnamese survives via the dictionary checks anyway);
+    /// - `w` as the LAST raw key → English tail: "law", "saw", "raw";
+    /// - no vowel BEFORE `w` → English onset: "west", "water";
+    /// - consonants after `w` exclude Telex tone modifiers s/f/r/x/j — they encode
+    ///   tones, not letters: in `banwfg` only `g` counts after the `f` (huyền);
+    /// - buffer structurally invalid Vietnamese → normal restore ladder continues
+    ///   (`buffer_valid_vn`).
+    pub(in crate::infrastructure::engine) fn is_medial_w_vietnamese_skip(&self) -> bool {
+        // Telex only: in VNI, 'w' is a literal letter, never a horn modifier
+        // (same method gate as the trailing-W restore branch below).
+        if self.method != 0 {
+            return false;
+        }
+        // — evaluated only when the buffer has no stroke (đ).
+        if self.buf.iter().any(|c| c.stroke) {
+            return false;
+        }
+        // — buffer must be structurally valid Vietnamese.
+        if self.is_buffer_invalid_vietnamese() {
+            return false;
+        }
+        // :4882-4886, applied at :5376 — VN-specific vowel shape. In GV,
+        // breve ă shares tone::HORN (see data::chars::tone), matching reference where
+        // "breve uses HORN value".
+        let has_vn_specific_mark = self
+            .buf
+            .iter()
+            .any(|c| c.tone == tone::CIRCUMFLEX || c.tone == tone::HORN);
+        if !has_vn_specific_mark {
+            return false;
+        }
+        // Phase-2 perf: boundary-only Vec copy of the raw buffer (reads raw_input
+        // positionally; reference does the same on its Vec at :5347-5373).
+        let raw: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
+        // — 'w' at final position is English ("law"/"saw"/"raw" keep
+        // restoring via the trailing-W branch).
+        let w_at_end = raw.last().map(|(k, _, _)| *k == keys::W).unwrap_or(false);
+        if w_at_end {
+            return false;
+        }
+        // — context is judged around the LAST 'w' in the sequence.
+        let Some(w_pos) = raw.iter().rposition(|(k, _, _)| *k == keys::W) else {
+            return false;
+        };
+        // — a real consonant must follow 'w' (tone modifiers excluded).
+        let has_consonants_after_w = raw[w_pos + 1..].iter().any(|(k, _, _)| {
+            keys::is_consonant(*k) && !matches!(*k, keys::S | keys::F | keys::R | keys::X | keys::J)
+        });
+        if !has_consonants_after_w {
+            return false;
+        }
+        // — 'w' must be medial (a vowel precedes it); word-initial 'w'
+        // ("west", "water") keeps its English restore behaviour.
+        raw[..w_pos].iter().any(|(k, _, _)| keys::is_vowel(*k))
+    }
+}
+
+#[cfg(test)]
+mod tests;
