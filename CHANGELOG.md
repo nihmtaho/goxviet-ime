@@ -34,6 +34,7 @@
 
 ### Fixed
 
+- **Tone adapter backspace counts clamped to u8 (Phase 2, final-review follow-up to Task 9)**: `VietnameseToneAdapter`'s two syllable-rebuild paths (`transform_syllable` / `clear_tone`) derived backspaces from `original_text.chars().count() as u8` — char-based but UNCLAMPED, so a 256-char syllable WRAPPED to 0 backspaces (stale text on screen), 257 to 1. The counts now clamp at `u8::MAX`, the identical treatment Task 9 gave the mark-adapter sites. Boundary matrix 254/255/256/257 plus char-vs-byte guard rows (`nhâu` 4 chars/5 bytes; 200-char/596-byte multi-byte tail) pinned in `core/tests/byte_count_backspace_test.rs` (2 tone tests added, file now 8); the engine path cannot accumulate a 256-char syllable (buffer flushes at syllable boundaries), so the sites are pinned at adapter level via the public `ToneTransformer` trait. No FFI/ABI change.
 - **Backspace counts derived from char counts with u8 clamp (Phase 2, Task 9)**: mark-adapter sites and the moved shortcut glue cast a char count through an unclamped `as u8`, which WRAPS at ≥256 (256 → 0 backspaces — stale text on screen; 300 → 44). The counts now compute the visible-char count and clamp at `u8::MAX`. Boundary matrix 254/255/256/257 and a 200-char/598-byte multi-byte guard pinned by `core/tests/byte_count_backspace_test.rs` (6 tests). No FFI/ABI change (`backspace_count` stays a u8 out-field; the FFI conversion forwards it without truncation).
 
 ### Performance

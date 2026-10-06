@@ -2,9 +2,12 @@
 //! `u8::MAX` — never raw UTF-8 bytes, and never an unclamped `as u8` pre-cast
 //! (which wraps at the 256 boundary: `256 as u8 == 0`).
 //!
-//! Sites under test (located by code, Phase 2 task 9):
+//! Sites under test (located by code, Phase 2 task 9 + final-review finding 1):
 //! - `infrastructure/adapters/transformation/vietnamese_mark_adapter.rs`
 //!   (`apply_mark` / `remove_mark`: `let backspace_count = text.len() as u8;`)
+//! - `infrastructure/adapters/transformation/vietnamese_tone_adapter.rs`
+//!   (`transform_syllable` / `clear_tone`:
+//!   `original_text.chars().count() as u8` — unclamped, wraps at >= 256)
 //! - `infrastructure/engine/shortcuts/mod.rs` (word-boundary shortcut glue:
 //!   `Result::send(m.backspace_count as u8, &output)` — usize pre-cast)
 //! - `presentation/ffi/conversions.rs` (`to_ffi_process_result_v2` — u8
@@ -13,12 +16,17 @@
 //! - `features/shortcut.rs` (`try_match_for_method` — trigger backspace source
 //!   is char count, not byte length)
 
+use goxviet_core::domain::entities::{syllable::Syllable, tone::ToneType};
 use goxviet_core::domain::ports::transformation::mark_transformer::{MarkTransformer, MarkType};
+use goxviet_core::domain::ports::transformation::tone_transformer::{
+    ToneStrategy, ToneTransformer,
+};
 use goxviet_core::domain::value_objects::{
     char_sequence::CharSequence, transformation::TransformResult,
 };
 use goxviet_core::features::shortcut::{Shortcut, ShortcutTable};
 use goxviet_core::infrastructure::adapters::transformation::vietnamese_mark_adapter::VietnameseMarkAdapter;
+use goxviet_core::infrastructure::adapters::transformation::vietnamese_tone_adapter::VietnameseToneAdapter;
 use goxviet_core::presentation::ffi::api::ime_free_string_v2;
 use goxviet_core::presentation::ffi::conversions::to_ffi_process_result_v2;
 
@@ -197,9 +205,98 @@ fn ffi_conversion_forwards_backspace_count_without_wrapping() {
     let ffi = to_ffi_process_result_v2(TransformResult::replace(u8::MAX, "ệ"));
     assert_eq!(ffi.backspace_count, u8::MAX, "255 must pass through intact");
     assert!(ffi.consumed);
-    unsafe { ime_free_string_v2(ffi.text) };
+    ime_free_string_v2(ffi.text);
 
     let ffi = to_ffi_process_result_v2(TransformResult::none());
     assert!(ffi.text.is_null(), "no-op must not allocate text");
     assert_eq!(ffi.backspace_count, 0);
+}
+
+// ── Tone adapter sites (`vietnamese_tone_adapter.rs` `transform_syllable` /
+// `clear_tone`) — final-review finding 1.
+//
+// End-to-end driving through `Engine` is not possible at the boundary: the
+// composition buffer flushes at syllable boundaries, so a 256-char syllable
+// never reaches `apply_tone`. Pinned at the adapter level via the public
+// `ToneTransformer` trait instead (same treatment as the mark-adapter rows).
+
+fn tone_adapter() -> VietnameseToneAdapter {
+    VietnameseToneAdapter::new(ToneStrategy::Modern)
+}
+
+/// `apply_tone` / `remove_tone` must delete exactly the visible chars of the
+/// old syllable — multi-byte Vietnamese text is the trap.
+#[test]
+fn tone_backspace_counts_visible_chars_not_bytes() {
+    let adapter = tone_adapter();
+    // (label, initial, vowel, final, expected_visible_chars)
+    let apply_cases = &[
+        ("nam + sac (ascii)", "n", "a", "m", 3usize),
+        ("nhâu + sac is 4 chars but 5 bytes", "nh", "âu", "", 4),
+        ("ệ + sac is 1 char but 3 bytes", "", "ệ", "", 1),
+        // 200 chars / 596 bytes: char count <= 255 must pass through as 200;
+        // a byte-based clamp would wrongly report 255.
+        ("200-char multibyte tail", "n", "a", &"ệ".repeat(198), 200),
+    ];
+    for &(label, initial, vowel, final_c, expected) in apply_cases {
+        let syllable = Syllable::from_parts(initial, vowel, final_c, ToneType::Ngang);
+        let result = adapter.apply_tone(&syllable, ToneType::Sac);
+        assert!(result.is_modified(), "{label}: tone should transform");
+        assert_eq!(
+            result.backspace_count() as usize,
+            expected,
+            "{label}: backspace must equal visible char count, not UTF-8 bytes"
+        );
+    }
+
+    let remove_cases = &[
+        ("nhấu - tone is 4 chars but 5 bytes", "nh", "ấu", "", 4usize),
+        ("mệ - tone is 2 chars but 4 bytes", "m", "ệ", "", 2),
+    ];
+    for &(label, initial, vowel, final_c, expected) in remove_cases {
+        let syllable = Syllable::from_parts(initial, vowel, final_c, ToneType::Sac);
+        let result = adapter.remove_tone(&syllable);
+        assert!(result.is_modified(), "{label}: tone should be removable");
+        assert_eq!(
+            result.backspace_count() as usize,
+            expected,
+            "{label}: backspace must equal visible char count, not UTF-8 bytes"
+        );
+    }
+}
+
+/// Boundary of the unclamped `as u8` pre-cast at the tone sites: 255 passes
+/// through, 256/257 must clamp to 255 instead of wrapping
+/// (`256 as u8 == 0`, `257 as u8 == 1`).
+#[test]
+fn tone_backspace_clamps_at_u8_max_and_never_wraps() {
+    // (char_len, expected_backspace)
+    let cases = &[
+        (254usize, 254u8), // below the boundary: untouched
+        (255, 255),        // exact boundary: passes through
+        (256, 255),        // first overflow: clamps, does NOT wrap to 0
+        (257, 255),        // past boundary: clamps, does NOT wrap to 1
+    ];
+    let adapter = tone_adapter();
+    for &(len, expected) in cases {
+        // apply_tone: single-vowel syllable + ASCII final of len-1 chars.
+        let syllable = Syllable::from_parts("", "a", "x".repeat(len - 1), ToneType::Ngang);
+        let result = adapter.apply_tone(&syllable, ToneType::Huyen);
+        assert!(result.is_modified(), "apply_tone on {len} chars");
+        assert_eq!(
+            result.backspace_count(),
+            expected,
+            "apply_tone backspace on a {len}-char syllable must clamp at u8::MAX, not wrap"
+        );
+
+        // remove_tone: same shape with a carried mark.
+        let syllable = Syllable::from_parts("", "á", "x".repeat(len - 1), ToneType::Sac);
+        let result = adapter.remove_tone(&syllable);
+        assert!(result.is_modified(), "remove_tone on {len} chars");
+        assert_eq!(
+            result.backspace_count(),
+            expected,
+            "remove_tone backspace on a {len}-char syllable must clamp at u8::MAX, not wrap"
+        );
+    }
 }
