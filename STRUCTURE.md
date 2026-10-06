@@ -21,7 +21,7 @@ goxviet/
 ├── .docs/                     # All documentation (internal + guides)
 ├── platforms/                 # Platform-specific implementations
 │   ├── macos/                 # macOS app (Swift/SwiftUI)
-│   └── windows/               # Windows app (placeholder)
+│   └── windows/               # Windows port (planned; agent override file only today)
 ├── scripts/                   # Build scripts and utilities
 ├── CHANGELOG.md               # Release history
 ├── LICENSE                    # License file
@@ -72,10 +72,13 @@ Contains:
 
 **Key files:**
 - `Cargo.toml` - Rust package configuration
-- `src/lib.rs` - Main library entry point
-- `src/engine/` - Legacy engine implementation
-- `src/engine_v2/` - Modern engine (v2) with FSM validation
-- `src/data/` - Static data (constants, vowel mappings)
+- `src/lib.rs` - Main library entry point; hosts backward-compat re-export modules `engine`/`engine_v2`
+- `src/domain/` - Entities, value objects, ports (pure Rust, no I/O)
+- `src/application/` - Use cases, services, DTOs
+- `src/infrastructure/` - Adapters (input, state, transformation, validation), engine facade + split modules (`engine/`), repositories, `external/` (updater + validation re-export facade)
+- `src/presentation/` - C FFI API (`ffi/`) and DI container (`di/`)
+- `src/shared/` - Cross-layer buffer & config types
+- `src/data/` - Static linguistic data (chars/keys/constants, vowel phonology, syllable & English word lists; FSM tables live in `src/infrastructure/adapters/validation/fsm/tables/`)
 - `src/input/` - Input method implementations (Telex, VNI)
 - `tests/` - Integration tests
 - `benches/` - Performance benchmarks
@@ -105,8 +108,8 @@ Contains:
   - `libgoxviet_core.a` - Compiled Rust library (gitignored)
 - Contains GUI, event handling, OS integration
 
-**windows/** (Placeholder)
-- Currently minimal - Windows implementation planned
+**windows/** (Planned)
+- Contains only `AGENT.override.md` today; the Windows TSF text service + Rust FFI core is planned (see `.rules`)
 
 **Note:** Platform-specific build artifacts (`.app`, `.dmg`) are gitignored.
 

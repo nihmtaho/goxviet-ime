@@ -71,9 +71,9 @@ The core follows strict Clean Architecture with four layers inside `core/src/`:
 | **domain** | `domain/` | Entities, value objects, ports (pure Rust, no I/O) |
 | **application** | `application/` | Use cases, services, orchestration |
 | **infrastructure** | `infrastructure/` | Adapters: Telex/VNI engines, validators, English detection |
-| **presentation** | `presentation/ffi/` | C FFI API (`api.rs`, `types.rs`) and DI container |
+| **presentation** | `presentation/` | C FFI API (`ffi/api.rs`, `ffi/types.rs`) and DI container (`di/`) |
 
-Supporting modules: `shared/` (buffer, types), `features/` (shortcuts, encoding), `data/` (FSM tables, dictionaries), `infrastructure/engine/mod.rs` (SOLID facade — Phase 2 will split it).
+Supporting modules: `shared/` (buffer, types), `features/` (shortcuts, encoding), `data/` (char maps, key constants, syllable & English word lists — FSM tables are at `infrastructure/adapters/validation/fsm/tables/`), `infrastructure/engine/` (SOLID facade — thin `mod.rs` split in Phase 2 into modules `config/`, `core_types/`, `buffer/`, `state/`, `key_handling/`, `transform/`, `shortcuts/`, `english/`, `restore/`, `validation/`, `features/`).
 
 > **Legacy note:** `engine/` and `engine_v2/` source directories no longer exist. They were migrated to `infrastructure/engine/` and `infrastructure/external/` in v3.0.0.
 
@@ -123,7 +123,7 @@ platforms/macos/goxviet/goxviet/
 
 ### English Dictionary Management
 
-Dictionary data lives in `.docs/features/core-engine/data/*.txt` and compiled binaries in `core/src/infrastructure/external/data/*.bin`. Manage via:
+Dictionary data lives in `.docs/features/core-engine/data/*.txt` and compiled binaries in `core/src/infrastructure/adapters/validation/english/data/*.bin`. Manage via:
 
 ```bash
 ./scripts/manage_dict.py add <word>       # add to whitelist + rebuild binary
