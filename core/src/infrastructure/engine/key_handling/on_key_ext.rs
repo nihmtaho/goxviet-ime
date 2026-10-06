@@ -5,7 +5,9 @@ use crate::data::{
 };
 use crate::input;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Handle key event with extended parameters
     ///
     /// # Arguments
@@ -636,5 +638,18 @@ impl Engine {
         // prefix so only "fne" was matched and the shortcut never fired.
 
         self.process(key, caps, shift)
+    }
+}
+
+impl Engine {
+    /// Handle key event with extended parameters
+    ///
+    /// # Arguments
+    /// * `key` - macOS virtual keycode
+    /// * `caps` - true if Caps Lock is active (for uppercase letters)
+    /// * `ctrl` - true if Cmd/Ctrl/Alt is pressed (bypasses IME)
+    /// * `shift` - true if Shift key is pressed (for symbols like @, #, $)
+    pub fn on_key_ext(&mut self, key: u16, caps: bool, ctrl: bool, shift: bool) -> Result {
+        self.state.on_key_ext(key, caps, ctrl, shift)
     }
 }

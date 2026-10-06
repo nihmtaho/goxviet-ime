@@ -2,9 +2,11 @@
 //!
 //! Handles word history and raw input restoration.
 
+mod engine_state;
 pub mod history;
 pub mod restore;
 
+pub(crate) use engine_state::EngineState;
 pub use history::WordHistory;
 // restore module provides functions for raw input restoration
 
@@ -13,7 +15,7 @@ use crate::data::{chars, keys};
 use crate::infrastructure::engine::buffer::Char;
 use crate::utils;
 
-impl Engine {
+impl EngineState {
     /// Clear buffer and raw input history
     pub fn clear(&mut self) {
         if self.auto_capitalise_used {
@@ -386,6 +388,20 @@ impl Engine {
                     | keys::N8
             )
         }
+    }
+}
+
+impl Engine {
+    pub fn clear(&mut self) {
+        self.state.clear();
+    }
+
+    pub fn clear_all(&mut self) {
+        self.state.clear_all();
+    }
+
+    pub fn restore_word(&mut self, word: &str) {
+        self.state.restore_word(word);
     }
 }
 

@@ -1,11 +1,13 @@
 //! Vietnamese structure and NA-PAC validation helpers for Engine.
 
-use super::{Engine, Result};
+use super::Result;
 use crate::data::{chars, constants, keys, tone, vowel::Vowel};
 use crate::infrastructure::engine::syllable;
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Collect vowels from buffer
     pub(in crate::infrastructure::engine) fn collect_vowels(&self) -> Vec<Vowel> {
         utils::collect_vowels(&self.buf)
@@ -488,9 +490,9 @@ mod tests {
         e.on_key_ext(keys::G, false, false, false);
 
         // Should have 5 chars in buffer and NOT be marked as English
-        assert_eq!(e.buf.len(), 5, "Should have 5 chars for 'krong'");
+        assert_eq!(e.state.buf.len(), 5, "Should have 5 chars for 'krong'");
         assert!(
-            !e.is_english_word,
+            !e.state.is_english_word,
             "'krong' should NOT be marked as English (valid Vietnamese with kr initial)"
         );
 
@@ -500,7 +502,7 @@ mod tests {
         // Should allow transform (backspace > 0 means it's transforming)
         // or at least not reject it
         assert_eq!(
-            e.is_english_word, false,
+            e.state.is_english_word, false,
             "Should still allow Vietnamese transforms after typing 'o'"
         );
     }
@@ -523,8 +525,8 @@ mod tests {
         e.on_key_ext(keys::K, false, false, false);
 
         // Should have applied stroke (dd->đ) and circumflex (aa->â)
-        let has_stroke = e.buf.iter().any(|c| c.stroke);
-        let has_circumflex = e.buf.iter().any(|c| c.key == keys::A && c.tone == 1);
+        let has_stroke = e.state.buf.iter().any(|c| c.stroke);
+        let has_circumflex = e.state.buf.iter().any(|c| c.key == keys::A && c.tone == 1);
 
         assert!(has_stroke, "Should have applied stroke transform (dd->đ)");
         assert!(

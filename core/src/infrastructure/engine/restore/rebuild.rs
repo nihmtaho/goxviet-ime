@@ -1,10 +1,12 @@
 //! Rebuild displayed buffer output from Engine state.
 
 use crate::data::{chars, keys};
-use crate::infrastructure::engine::{Engine, Result};
+use crate::infrastructure::engine::Result;
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Rebuild output from position
     pub(in crate::infrastructure::engine) fn rebuild_from(&self, from: usize) -> Result {
         let mut output = Vec::with_capacity(self.buf.len() - from);

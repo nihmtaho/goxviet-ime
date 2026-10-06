@@ -7,7 +7,9 @@ pub use crate::infrastructure::external::english::phonotactic::PhonotacticEngine
 use super::{phonotactic, Engine, ValidationResult, VietnameseSyllableValidator};
 use crate::data::keys;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Detect English word patterns using raw keystroke history
     ///
     /// This implements Layer 2 (Early Pattern) and Layer 3 (Multi-Syllable)
@@ -341,3 +343,25 @@ impl Engine {
 
 #[cfg(test)]
 mod tests;
+
+impl Engine {
+    /// Advanced phonotactic analysis for English detection
+    /// Uses 8-layer matrix-based detection for high confidence
+    pub fn analyze_phonotactic_english(&self) -> phonotactic::PhonotacticResult {
+        self.state.analyze_phonotactic_english()
+    }
+    /// Validate Vietnamese syllable structure (6 rules)
+    pub fn validate_vietnamese_syllable(&self) -> ValidationResult {
+        self.state.validate_vietnamese_syllable()
+    }
+    /// Decide whether to restore English word
+    /// Uses Phonotactic Engine and AutoRestoreDecider
+    pub fn should_auto_restore(&self) -> bool {
+        self.state.should_auto_restore()
+    }
+    /// Get auto-restore confidence (0-100%)
+    /// Uses AutoRestoreDecider with dictionary as final layer
+    pub fn auto_restore_confidence(&self) -> u8 {
+        self.state.auto_restore_confidence()
+    }
+}

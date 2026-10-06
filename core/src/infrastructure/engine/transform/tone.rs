@@ -1,4 +1,4 @@
-use super::super::{vowel_compound, Engine, Result, Transform};
+use super::super::{vowel_compound, Result, Transform};
 use crate::data::{
     chars::{mark, tone},
     constants, keys,
@@ -6,7 +6,9 @@ use crate::data::{
 };
 use crate::input::ToneType;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Try to apply tone transformation by scanning buffer for targets
     pub(in crate::infrastructure::engine) fn try_tone(
         &mut self,

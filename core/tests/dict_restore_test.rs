@@ -17,7 +17,7 @@ fn test_dictionary_word_over_with_transforms() {
     println!(
         "After 'o': buffer='{}', is_english={}, action={}",
         engine.get_buffer(),
-        engine.is_english_word,
+        engine.is_english_word(),
         r1.action
     );
 
@@ -26,7 +26,7 @@ fn test_dictionary_word_over_with_transforms() {
     println!(
         "After 'v': buffer='{}', is_english={}, action={}",
         engine.get_buffer(),
-        engine.is_english_word,
+        engine.is_english_word(),
         r2.action
     );
 
@@ -35,7 +35,7 @@ fn test_dictionary_word_over_with_transforms() {
     println!(
         "After 'e': buffer='{}', is_english={}, action={}",
         engine.get_buffer(),
-        engine.is_english_word,
+        engine.is_english_word(),
         r3.action
     );
 
@@ -44,7 +44,7 @@ fn test_dictionary_word_over_with_transforms() {
     println!(
         "After 'r': buffer='{}', is_english={}, action={}",
         engine.get_buffer(),
-        engine.is_english_word,
+        engine.is_english_word(),
         r4.action
     );
 
@@ -109,7 +109,7 @@ fn test_user_typing_same_key_twice() {
     println!(
         "After 'r': buffer='{}', is_english={}",
         engine.get_buffer(),
-        engine.is_english_word
+        engine.is_english_word()
     );
 }
 
@@ -136,7 +136,7 @@ fn test_syntax_with_x_as_tone() {
             "After '{}': buffer='{}', is_english={}, action={}",
             ch,
             engine.get_buffer(),
-            engine.is_english_word,
+            engine.is_english_word(),
             r.action
         );
     }
@@ -167,7 +167,7 @@ fn test_safari_raycast_instant_restore() {
             k,
             engine.get_buffer(),
             r.action,
-            engine.is_english_word
+            engine.is_english_word()
         );
     }
     let buf = engine.get_buffer();
@@ -193,7 +193,7 @@ fn test_safari_raycast_instant_restore() {
             k,
             engine.get_buffer(),
             r.action,
-            engine.is_english_word
+            engine.is_english_word()
         );
     }
     let buf2 = engine.get_buffer();

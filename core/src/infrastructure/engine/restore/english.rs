@@ -1,6 +1,6 @@
 //! English qualification and immediate restore orchestration.
 
-use super::{Engine, Result};
+use super::Result;
 use crate::data::{chars::tone, keys};
 use crate::infrastructure::engine::state::restore as state_restore;
 use crate::infrastructure::external::english::phonotactic::PhonotacticEngine;
@@ -101,7 +101,9 @@ pub(in crate::infrastructure::engine) fn try_correct_double_tone(word: &str) -> 
     None
 }
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Check for DEFINITE English patterns (e.g. invalid Vietnamese initials)
     /// High confidence check used for bypassing transforms
     pub(in crate::infrastructure::engine) fn has_definite_english_pattern(&self) -> bool {

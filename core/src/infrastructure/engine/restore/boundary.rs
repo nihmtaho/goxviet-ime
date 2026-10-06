@@ -1,11 +1,13 @@
 //! Word-boundary English restore ladder.
 
 use super::english::{try_correct_double_tone, try_correct_triple_consonant};
-use super::{Engine, Result};
+use super::Result;
 use crate::data::{keys, mark, tone};
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Word-boundary English detection: runs at SPACE keypress on the FULL word.
     ///
     /// Unlike `check_and_restore_english` (mid-word, partial evidence), this runs

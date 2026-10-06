@@ -12,10 +12,12 @@ pub use crate::infrastructure::engine::state::restore::{
 use crate::data::{chars::mark, keys, tone};
 use crate::infrastructure::engine::buffer::Char;
 use crate::infrastructure::engine::state::restore as state_restore;
-use crate::infrastructure::engine::{Engine, Result, Transform};
+use crate::infrastructure::engine::{Result, Transform};
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     pub(in crate::infrastructure::engine) fn arm_restored_buffer(&mut self) {
         self.restored_pending_clear = true;
         self.restored_is_ascii = !self

@@ -4,7 +4,8 @@ pub use super::core_types::config::*;
 
 use super::{Engine, ShortcutTable};
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+impl EngineState {
     /// Get current buffer as a full Vietnamese string
     pub fn get_buffer(&self) -> String {
         self.buf.to_full_string()
@@ -84,10 +85,83 @@ impl Engine {
     }
 }
 
-mod input_method {
-    use super::super::{Engine, InputMethod};
+impl Engine {
+    /// Get current buffer as a full Vietnamese string
+    pub fn get_buffer(&self) -> String {
+        self.state.get_buffer()
+    }
+    pub fn set_method(&mut self, method: u8) {
+        self.state.set_method(method)
+    }
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.state.set_enabled(enabled)
+    }
+    /// Set whether to skip w→ư shortcut in Telex mode
+    pub fn set_skip_w_shortcut(&mut self, skip: bool) {
+        self.state.set_skip_w_shortcut(skip)
+    }
+    /// Set whether ESC key restores raw ASCII
+    pub fn set_esc_restore(&mut self, enabled: bool) {
+        self.state.set_esc_restore(enabled)
+    }
+    /// Set whether to enable free tone placement (skip validation)
+    pub fn set_free_tone(&mut self, enabled: bool) {
+        self.state.set_free_tone(enabled)
+    }
+    /// Set whether to use modern orthography for tone placement
+    pub fn set_modern_tone(&mut self, modern: bool) {
+        self.state.set_modern_tone(modern)
+    }
+    /// Set whether English auto-restore is enabled
+    pub fn set_english_auto_restore(&mut self, enabled: bool) {
+        self.state.set_english_auto_restore(enabled)
+    }
+    /// Set whether bracket shortcuts are enabled ([→ơ, ]→ư in Telex mode)
+    pub fn set_bracket_shortcuts(&mut self, enabled: bool) {
+        self.state.set_bracket_shortcuts(enabled)
+    }
+    /// Set whether foreign consonants (z, w, j, f) are allowed as initials
+    pub fn set_foreign_consonants(&mut self, enabled: bool) {
+        self.state.set_foreign_consonants(enabled)
+    }
+    /// Set whether auto-capitalise after sentence end is enabled
+    pub fn set_auto_capitalise(&mut self, enabled: bool) {
+        self.state.set_auto_capitalise(enabled)
+    }
+    /// Set whether word history backspace-after-space restore is enabled
+    pub fn set_word_history_enabled(&mut self, enabled: bool) {
+        self.state.set_word_history_enabled(enabled)
+    }
+    /// Return the number of words currently stored in the word history ring buffer.
+    ///
+    /// Exposed for integration-test assertions (e.g. verifying capacity = 10).
+    pub fn word_history_len(&self) -> usize {
+        self.state.word_history_len()
+    }
+    pub fn shortcuts(&self) -> &ShortcutTable {
+        self.state.shortcuts()
+    }
+    pub fn shortcuts_mut(&mut self) -> &mut ShortcutTable {
+        self.state.shortcuts_mut()
+    }
 
-    impl Engine {
+    pub(crate) fn esc_restore_enabled(&self) -> bool {
+        self.state.esc_restore_enabled
+    }
+
+    pub fn is_english_word(&self) -> bool {
+        self.state.is_english_word
+    }
+
+    pub fn set_shortcuts_enabled(&mut self, enabled: bool) {
+        self.state.shortcuts_enabled = enabled;
+    }
+}
+
+mod input_method {
+    use super::super::{EngineState, InputMethod};
+
+    impl EngineState {
         /// Get current input method as InputMethod enum
         pub(in crate::infrastructure::engine) fn current_input_method(&self) -> InputMethod {
             match self.method {

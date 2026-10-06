@@ -27,7 +27,7 @@ fn test_backspace_trailing_consonant() {
     // Add trailing consonant "g"
     let _result = e.on_key_ext(keys::G, false, false, false);
     // Buffer now: "hoáng" (5 chars)
-    assert_eq!(e.buf.len(), 5, "Buffer should be 'hoáng' (5 chars)");
+    assert_eq!(e.state.buf.len(), 5, "Buffer should be 'hoáng' (5 chars)");
 
     // Delete 'g' - engine pops the trailing char and lets the OS delete it
     let delete_result = e.on_key_ext(keys::DELETE, false, false, false);
@@ -39,7 +39,11 @@ fn test_backspace_trailing_consonant() {
         delete_result.backspace, 0,
         "No IME backspaces — the OS handles the single-char deletion"
     );
-    assert_eq!(e.buf.len(), 4, "Buffer should pop 'g' → 'hoán' (4 chars)");
+    assert_eq!(
+        e.state.buf.len(),
+        4,
+        "Buffer should pop 'g' → 'hoán' (4 chars)"
+    );
 }
 
 #[test]
@@ -63,7 +67,7 @@ fn test_backspace_screen_char_accuracy() {
     e.on_key_ext(keys::O, false, false, false);
     e.on_key_ext(keys::A, false, false, false);
     e.on_key_ext(keys::S, false, false, false);
-    assert_eq!(e.buf.len(), 3, "Buffer should be 'hoá' (3 chars)");
+    assert_eq!(e.state.buf.len(), 3, "Buffer should be 'hoá' (3 chars)");
 
     // Delete - engine pops one char and passes through
     let delete_result = e.on_key_ext(keys::DELETE, false, false, false);
@@ -76,7 +80,11 @@ fn test_backspace_screen_char_accuracy() {
         "No IME backspaces — the OS deletes the single grapheme"
     );
     assert_eq!(delete_result.count, 0, "No replacement text from IME");
-    assert_eq!(e.buf.len(), 2, "Buffer should pop 'á' → 'ho' (2 chars)");
+    assert_eq!(
+        e.state.buf.len(),
+        2,
+        "Buffer should pop 'á' → 'ho' (2 chars)"
+    );
 }
 
 #[test]
@@ -92,18 +100,18 @@ fn test_is_english_word_reset_on_empty_buffer() {
     eng.set_enabled(true);
 
     // Simulate a buffer with characters (bypass normal input flow)
-    eng.buf.push(Char::new('t' as u16, false));
-    eng.buf.push(Char::new('e' as u16, false));
-    eng.buf.push(Char::new('x' as u16, false));
-    eng.buf.push(Char::new('t' as u16, false));
+    eng.state.buf.push(Char::new('t' as u16, false));
+    eng.state.buf.push(Char::new('e' as u16, false));
+    eng.state.buf.push(Char::new('x' as u16, false));
+    eng.state.buf.push(Char::new('t' as u16, false));
 
     // Simulate English word detection
-    eng.is_english_word = true;
+    eng.state.is_english_word = true;
 
     // Verify initial state
-    assert_eq!(eng.buf.len(), 4, "Buffer should have 4 characters");
+    assert_eq!(eng.state.buf.len(), 4, "Buffer should have 4 characters");
     assert!(
-        eng.is_english_word,
+        eng.state.is_english_word,
         "is_english_word should be true before deletion"
     );
 
@@ -111,32 +119,36 @@ fn test_is_english_word_reset_on_empty_buffer() {
     // This should trigger the flag reset when buffer becomes empty
     eng.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(
-        eng.buf.len(),
+        eng.state.buf.len(),
         3,
         "Buffer should have 3 characters after 1st delete"
     );
 
     eng.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(
-        eng.buf.len(),
+        eng.state.buf.len(),
         2,
         "Buffer should have 2 characters after 2nd delete"
     );
 
     eng.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(
-        eng.buf.len(),
+        eng.state.buf.len(),
         1,
         "Buffer should have 1 character after 3rd delete"
     );
 
     eng.on_key_ext(keys::DELETE, false, false, false);
-    assert_eq!(eng.buf.len(), 0, "Buffer should be empty after 4th delete");
+    assert_eq!(
+        eng.state.buf.len(),
+        0,
+        "Buffer should be empty after 4th delete"
+    );
 
     // BUGFIX VERIFICATION: After fix, is_english_word should be reset when buffer becomes empty
     // This is the core assertion that verifies the bug fix
     assert!(
-        !eng.is_english_word,
+        !eng.state.is_english_word,
         "BUG: is_english_word flag should be reset to false when buffer becomes empty. \
          This flag persisting causes Vietnamese transforms to be blocked on the next word."
     );
@@ -163,25 +175,25 @@ fn test_backspace_consecutive() {
     e.on_key_ext(keys::N, false, false, false); // "chaon"
     e.on_key_ext(keys::G, false, false, false); // "chaong"
     e.on_key_ext(keys::T, false, false, false); // "chaongt"
-    assert_eq!(e.buf.len(), 7, "Buffer should be 'chaongt' (7 chars)");
+    assert_eq!(e.state.buf.len(), 7, "Buffer should be 'chaongt' (7 chars)");
 
     // Delete 't' - pass through, buffer pops to 6
     let r1 = e.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(r1.action, 0, "First delete should pass through");
     assert_eq!(r1.backspace, 0, "No IME backspaces");
-    assert_eq!(e.buf.len(), 6, "Buffer should pop 't'");
+    assert_eq!(e.state.buf.len(), 6, "Buffer should pop 't'");
 
     // Delete 'g' - pass through, buffer pops to 5
     let r2 = e.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(r2.action, 0, "Second delete should pass through");
     assert_eq!(r2.backspace, 0, "No IME backspaces");
-    assert_eq!(e.buf.len(), 5, "Buffer should pop 'g'");
+    assert_eq!(e.state.buf.len(), 5, "Buffer should pop 'g'");
 
     // Delete 'n' - pass through, buffer pops to 4
     let r3 = e.on_key_ext(keys::DELETE, false, false, false);
     assert_eq!(r3.action, 0, "Third delete should pass through");
     assert_eq!(r3.backspace, 0, "No IME backspaces");
-    assert_eq!(e.buf.len(), 4, "Buffer should pop 'n'");
+    assert_eq!(e.state.buf.len(), 4, "Buffer should pop 'n'");
 }
 
 #[test]
@@ -205,9 +217,12 @@ fn test_backspace_after_select_all_deletion() {
     assert_eq!(space_result.action, 0, "Space should pass through");
 
     // At this point: buf is empty, word_history has "gõ", spaces_after_commit = 1
-    assert!(e.buf.is_empty(), "Buffer should be cleared after space");
+    assert!(
+        e.state.buf.is_empty(),
+        "Buffer should be cleared after space"
+    );
     assert_eq!(
-        e.spaces_after_commit, 1,
+        e.state.spaces_after_commit, 1,
         "Should track one space after commit"
     );
 
@@ -239,10 +254,17 @@ fn test_backspace_after_select_all_deletion() {
     );
 
     // Verify state is fully cleared
-    assert!(e.buf.is_empty(), "Buffer should remain empty");
-    assert!(e.raw_input.is_empty(), "Raw input should be cleared");
-    assert_eq!(e.spaces_after_commit, 0, "Spaces counter should be reset");
-    assert_eq!(e.word_history.len(), 0, "Word history should be cleared");
+    assert!(e.state.buf.is_empty(), "Buffer should remain empty");
+    assert!(e.state.raw_input.is_empty(), "Raw input should be cleared");
+    assert_eq!(
+        e.state.spaces_after_commit, 0,
+        "Spaces counter should be reset"
+    );
+    assert_eq!(
+        e.state.word_history.len(),
+        0,
+        "Word history should be cleared"
+    );
 }
 
 #[test]

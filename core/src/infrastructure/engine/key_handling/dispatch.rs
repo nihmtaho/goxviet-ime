@@ -1,7 +1,9 @@
 use super::super::{Engine, Result};
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Helper to handle break sequence commit.
     ///
     /// — break keys
@@ -173,5 +175,44 @@ impl Engine {
 
         self.shortcut_prefix.clear();
         self.on_key_ext(key, caps, ctrl, shift)
+    }
+}
+
+impl Engine {
+    /// Handle Shift+Backspace - delete entire word
+    ///
+    /// Returns Result with backspace count equal to the current displayed word length.
+    /// After this, the buffer is completely cleared.
+    ///
+    /// # Returns
+    /// * `Result::send(backspace_count, &[])` if buffer has content
+    /// * `Result::none()` if buffer is empty
+    pub fn handle_shift_backspace(&mut self) -> Result {
+        self.state.handle_shift_backspace()
+    }
+    /// Handle key event - main entry point
+    ///
+    /// # Arguments
+    /// * `key` - macOS virtual keycode
+    /// * `caps` - true if Caps Lock is active (for uppercase letters)
+    /// * `ctrl` - true if Cmd/Ctrl/Alt is pressed (bypasses IME)
+    pub fn on_key(&mut self, key: u16, caps: bool, ctrl: bool) -> Result {
+        self.state.on_key(key, caps, ctrl)
+    }
+    /// Process a key event with an optional Unicode character override.
+    ///
+    /// Used for Option-modified keys on macOS where the keycode maps to one char
+    /// but the actual Unicode char is different (e.g. Option+V → √ instead of 'v').
+    /// Accumulates non-alphabetic chars in `shortcut_prefix` for multi-char immediate
+    /// shortcuts like √√ → ✅.
+    pub fn on_key_with_char(
+        &mut self,
+        key: u16,
+        caps: bool,
+        ctrl: bool,
+        shift: bool,
+        ch: Option<char>,
+    ) -> Result {
+        self.state.on_key_with_char(key, caps, ctrl, shift, ch)
     }
 }

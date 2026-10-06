@@ -1,11 +1,13 @@
-use super::super::{Char, Engine, Result};
+use super::super::{Char, Result};
 use crate::data::{
     chars::{self, mark, tone},
     keys,
 };
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Common revert logic: clear modifier, add key to buffer, rebuild output
     pub(in crate::infrastructure::engine) fn revert_and_rebuild(
         &mut self,

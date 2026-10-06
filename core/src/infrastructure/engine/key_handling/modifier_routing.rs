@@ -1,9 +1,11 @@
-use super::super::{Char, Engine, Result, Transform};
+use super::super::{Char, Result, Transform};
 use crate::data::{chars::tone, keys};
 use crate::input::{Method, ToneType};
 use crate::utils;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     pub(super) fn modifier_routing(
         &mut self,
         key: u16,

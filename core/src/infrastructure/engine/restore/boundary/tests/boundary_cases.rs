@@ -30,13 +30,17 @@ fn test_auto_restore_on_space_regression() {
     // - 'x' is NOT applied as mark (buffer fails Vietnamese validation)
     // Buffer should have 5 chars: t,e,l,e,x (all raw, no transforms)
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         5,
         "Buffer should have 5 chars for 'telex' (no transforms)"
     );
 
     // Verify NO Vietnamese transforms were applied
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'telex'"
@@ -69,9 +73,9 @@ fn test_restore_does_not_eat_space() {
     // Space commits word
     let _space_result = e.on_key_ext(keys::SPACE, false, false, false);
     // After space, buffer should be empty
-    assert_eq!(e.buf.len(), 0, "Buffer should be empty after space");
+    assert_eq!(e.state.buf.len(), 0, "Buffer should be empty after space");
     assert_eq!(
-        e.raw_input.len(),
+        e.state.raw_input.len(),
         0,
         "Raw input should be empty after space"
     );

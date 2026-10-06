@@ -1,11 +1,13 @@
-use super::super::{vietnamese, Engine, Result, Transform};
+use super::super::{vietnamese, Result, Transform};
 use crate::data::{
     chars::{mark, tone},
     vowel::Phonology,
 };
 use crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Try to apply mark transformation (circumflex, breve, horn)
     pub(in crate::infrastructure::engine) fn try_mark(
         &mut self,

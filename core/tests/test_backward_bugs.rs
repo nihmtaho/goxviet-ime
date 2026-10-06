@@ -188,7 +188,7 @@ fn test_backspace_after_space_tone_change() {
 #[test]
 fn test_shortcut_expansion_default() {
     let mut engine = Engine::new();
-    engine.shortcuts_enabled = true;
+    engine.set_shortcuts_enabled(true);
 
     // Type "hcm" + space → should expand to "Hồ Chí Minh"
     engine.on_key(keys::H, false, false);

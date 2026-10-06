@@ -1,7 +1,9 @@
-use super::super::{Engine, Result, Transform};
+use super::super::{Result, Transform};
 use crate::data::keys;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Try to apply stroke transformation by scanning buffer
     ///
     /// Issue #51: In Telex mode, only apply stroke when the new 'd' is ADJACENT to

@@ -22,13 +22,17 @@ fn test_auto_restore_element() {
 
     // Verify buffer length: should have 7 chars (e,l,e,m,e,n,t - all raw, no transforms)
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         7,
         "Buffer should have 7 characters for 'element'"
     );
 
     // Verify no transforms were applied (all vowels have tone=0)
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'element'"
@@ -64,13 +68,17 @@ fn test_auto_restore_release() {
     e.on_key_ext(keys::E, false, false, false);
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         7,
         "Buffer should have 7 characters for 'release'"
     );
 
     // Verify no circumflex was applied
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'release'"
@@ -103,13 +111,17 @@ fn test_auto_restore_delete() {
     e.on_key_ext(keys::E, false, false, false);
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         6,
         "Buffer should have 6 characters for 'delete'"
     );
 
     // Verify no circumflex was applied
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'delete'"
@@ -143,13 +155,13 @@ fn test_auto_restore_reverse() {
     e.on_key_ext(keys::E, false, false, false);
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         7,
         "Buffer should have 7 characters for 'reverse'"
     );
 
     // Verify no circumflex was applied (note: 'r' and 's' are tone modifiers but won't apply here)
-    let has_circumflex = e.buf.iter().any(|c| c.tone == 1); // tone=1 is circumflex
+    let has_circumflex = e.state.buf.iter().any(|c| c.tone == 1); // tone=1 is circumflex
     assert!(
         !has_circumflex,
         "Buffer should have no circumflex for 'reverse'"
@@ -184,13 +196,13 @@ fn test_auto_restore_generate() {
     e.on_key_ext(keys::E, false, false, false);
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         8,
         "Buffer should have 8 characters for 'generate'"
     );
 
     // Verify no circumflex was applied
-    let has_circumflex = e.buf.iter().any(|c| c.tone == 1);
+    let has_circumflex = e.state.buf.iter().any(|c| c.tone == 1);
     assert!(
         !has_circumflex,
         "Buffer should have no circumflex for 'generate'"
@@ -239,15 +251,23 @@ fn test_auto_restore_improve() {
     e.on_key_ext(keys::E, false, false, false);
 
     // Check if transform was applied (determines which code path we're on)
-    let has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
 
     // Auto-restore feature has been removed - just check buffer state
     if has_transforms {
         // Path A: Transforms applied (6 chars, 'r' consumed as modifier)
-        assert_eq!(e.buf.len(), 6, "With transforms, buffer has 6 chars");
+        assert_eq!(e.state.buf.len(), 6, "With transforms, buffer has 6 chars");
     } else {
         // Path B: No transforms (7 chars, early English detection worked)
-        assert_eq!(e.buf.len(), 7, "Without transforms, buffer has 7 chars");
+        assert_eq!(
+            e.state.buf.len(),
+            7,
+            "Without transforms, buffer has 7 chars"
+        );
     }
 
     // Space should pass through (no auto-restore)
@@ -284,7 +304,11 @@ fn test_auto_restore_improvement() {
 
     // Auto-restore feature has been removed
     // Just verify the buffer state and that space passes through
-    let _has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let _has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     let r = e.on_key_ext(keys::SPACE, false, false, false);
 
     // Space should pass through (no auto-restore)
@@ -306,7 +330,11 @@ fn test_auto_restore_import() {
 
     // Auto-restore feature has been removed
     // Just verify that space passes through
-    let _has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let _has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     let r = e.on_key_ext(keys::SPACE, false, false, false);
 
     // Space should pass through (no auto-restore)
@@ -336,7 +364,11 @@ fn test_auto_restore_express() {
 
     // Auto-restore feature has been removed
     // Just verify that space passes through
-    let _has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let _has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     let r = e.on_key_ext(keys::SPACE, false, false, false);
 
     // Space should pass through (no auto-restore)
@@ -358,7 +390,11 @@ fn test_auto_restore_please() {
 
     // Auto-restore feature has been removed
     // Just verify that space passes through
-    let _has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let _has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     let r = e.on_key_ext(keys::SPACE, false, false, false);
 
     // Space should pass through (no auto-restore)
@@ -391,11 +427,15 @@ fn test_auto_restore_improve_fix_verification() {
         e.on_key_ext(key, false, false, false);
     }
 
-    assert_eq!(e.raw_input.len(), 7, "raw_input should have 7 keys");
+    assert_eq!(e.state.raw_input.len(), 7, "raw_input should have 7 keys");
 
     // Auto-restore feature has been removed
     // Just verify buffer state and that space passes through
-    let _has_transform = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let _has_transform = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
 
     let r = e.on_key_ext(keys::SPACE, false, false, false);
 

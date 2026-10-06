@@ -18,6 +18,7 @@ fn test_double_consonant_english_restore() {
 
     // After all keys, buf should have all 6 chars (synced with raw_input)
     let buf_word: String = e
+        .state
         .buf
         .iter()
         .filter_map(|c| crate::utils::key_to_char(c.key, c.caps))
@@ -28,8 +29,8 @@ fn test_double_consonant_english_restore() {
         "assign",
         "Expected 'assign' but got '{}' (buf.len={}, raw.len={})",
         buf_word,
-        e.buf.len(),
-        e.raw_input.len()
+        e.state.buf.len(),
+        e.state.raw_input.len()
     );
 }
 
@@ -55,6 +56,7 @@ fn test_double_consonant_english_message() {
     }
 
     let buf_word: String = e
+        .state
         .buf
         .iter()
         .filter_map(|c| crate::utils::key_to_char(c.key, c.caps))
@@ -81,6 +83,7 @@ fn test_double_consonant_english_afford() {
     }
 
     let buf_word: String = e
+        .state
         .buf
         .iter()
         .filter_map(|c| crate::utils::key_to_char(c.key, c.caps))
@@ -109,7 +112,11 @@ fn test_auto_restore_cost() {
     e.on_key_ext(keys::T, false, false, false);
 
     // The buffer should contain Vietnamese-transformed characters ("cốt")
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         has_transforms,
         "'cost' should keep Vietnamese transforms (cốt) with Vietnamese-first policy"
@@ -136,7 +143,11 @@ fn test_auto_restore_console() {
         e.on_key_ext(key, false, false, false);
     }
 
-    let has_transforms = e.buf.iter().any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.tone != 0 || c.mark != 0 || c.stroke);
     assert!(
         !has_transforms,
         "'console' should have no Vietnamese transforms after auto-restore"
@@ -159,7 +170,7 @@ fn test_mark_not_restored_by_english_dict_vow() {
     let r = e.on_key_ext(keys::W, false, false, false);
 
     // 'w' should apply horn diacritical (stored in tone field), producing "vơ"
-    let has_horn = e.buf.iter().any(|c| c.tone != 0);
+    let has_horn = e.state.buf.iter().any(|c| c.tone != 0);
     assert!(
         has_horn,
         "'vow' should keep Vietnamese horn (vơ), not restore to English 'vow'"
@@ -169,8 +180,8 @@ fn test_mark_not_restored_by_english_dict_vow() {
 
     // Continue typing 'i' → should produce "vơi"
     let _r2 = e.on_key_ext(keys::I, false, false, false);
-    assert_eq!(e.buf.len(), 3, "Buffer should have 3 chars for 'vơi'");
-    let has_horn = e.buf.iter().any(|c| c.tone != 0);
+    assert_eq!(e.state.buf.len(), 3, "Buffer should have 3 chars for 'vơi'");
+    let has_horn = e.state.buf.iter().any(|c| c.tone != 0);
     assert!(has_horn, "'vơi' should retain horn after adding 'i'");
 }
 
@@ -187,7 +198,7 @@ fn test_mark_not_restored_by_english_dict_how() {
     e.on_key_ext(keys::O, false, false, false);
     e.on_key_ext(keys::W, false, false, false);
 
-    let has_horn = e.buf.iter().any(|c| c.tone != 0);
+    let has_horn = e.state.buf.iter().any(|c| c.tone != 0);
     assert!(
         has_horn,
         "'how' should keep Vietnamese horn (hơ), not restore to English 'how'"

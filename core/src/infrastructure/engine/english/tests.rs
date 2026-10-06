@@ -118,12 +118,12 @@ fn test_english_bypass_after_detection_user() {
     // After [u,s,s,e,r], verify English word detection is working
     // The key behavior: is_english_word flag should be set after 'ss' pattern
     assert!(
-        e.is_english_word,
+        e.state.is_english_word,
         "Should detect 'user' as English word after 'ss' pattern"
     );
 
     // Raw input should capture all keystrokes
-    assert_eq!(e.raw_input.len(), 5, "Raw input should have 5 keystrokes");
+    assert_eq!(e.state.raw_input.len(), 5, "Raw input should have 5 keystrokes");
 }
 */
 
@@ -144,19 +144,23 @@ fn test_english_bypass_after_detection_better() {
     }
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         6,
         "Buffer should have 6 characters for 'better'"
     );
 
     // Verify NO transforms were applied
-    let has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'better'"
     );
 
-    let output = e.buf.to_full_string();
+    let output = e.state.buf.to_full_string();
     assert_eq!(output, "better", "Output should be 'better'");
 }
 
@@ -185,19 +189,23 @@ fn test_english_bypass_after_detection_process() {
     }
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         7,
         "Buffer should have 7 characters for 'process'"
     );
 
     // Verify NO transforms were applied
-    let has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'process'"
     );
 
-    let output = e.buf.to_full_string();
+    let output = e.state.buf.to_full_string();
     assert_eq!(output, "process", "Output should be 'process'");
 }
 
@@ -217,19 +225,23 @@ fn test_english_bypass_stress() {
     }
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         6,
         "Buffer should have 6 characters for 'stress'"
     );
 
     // Verify NO transforms were applied
-    let has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'stress'"
     );
 
-    let output = e.buf.to_full_string();
+    let output = e.state.buf.to_full_string();
     assert_eq!(output, "stress", "Output should be 'stress'");
 }
 
@@ -257,19 +269,23 @@ fn test_english_bypass_express() {
     }
 
     assert_eq!(
-        e.buf.len(),
+        e.state.buf.len(),
         7,
         "Buffer should have 7 characters for 'express'"
     );
 
     // Verify NO transforms were applied
-    let has_transforms = e.buf.iter().any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
+    let has_transforms = e
+        .state
+        .buf
+        .iter()
+        .any(|c| c.mark > 0 || c.tone > 0 || c.stroke);
     assert!(
         !has_transforms,
         "Buffer should have no Vietnamese transforms for 'express'"
     );
 
-    let output = e.buf.to_full_string();
+    let output = e.state.buf.to_full_string();
     assert_eq!(output, "express", "Output should be 'express'");
 }
 
@@ -293,9 +309,9 @@ fn test_performance_english_detection() {
 
     let start = Instant::now();
     for (input, expected) in test_words {
-        e.buf.clear();
-        e.raw_input.clear();
-        e.is_english_word = false;
+        e.state.buf.clear();
+        e.state.raw_input.clear();
+        e.state.is_english_word = false;
 
         let result = type_word(&mut e, input);
         assert_eq!(

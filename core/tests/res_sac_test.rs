@@ -81,7 +81,7 @@ fn test_restore_english_word() {
             "After key={}: buffer='{}', is_english={}",
             key,
             e.get_buffer(),
-            e.is_english_word
+            e.is_english_word()
         );
     }
 
@@ -153,7 +153,7 @@ fn test_disconnect_english_word() {
             "After key={}: buffer='{}', is_english={}",
             key,
             e.get_buffer(),
-            e.is_english_word
+            e.is_english_word()
         );
     }
 

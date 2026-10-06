@@ -1,10 +1,12 @@
-use super::super::{vowel_compound, Char, Engine, Result, Transform};
+use super::super::{vowel_compound, Char, Result, Transform};
 use crate::data::{
     chars::{self, mark, tone},
     keys,
 };
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Try "w" as vowel "ư" in Telex mode
     ///
     /// Rules:

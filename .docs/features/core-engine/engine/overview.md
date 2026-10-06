@@ -4,7 +4,7 @@
 > Tài liệu này được giữ lại cho mục đích lịch sử. **Không còn phản ánh codebase hiện tại.**
 >
 > **Xem thay thế:** [clean-architecture.md](../clean-architecture.md)  
-> **Code mới tại:** `infrastructure/engine/` — facade `mod.rs` (mỏng, ~245 dòng) đã được tách (Phase 2) thành các module `config/ · core_types/ · buffer/ · state/ · key_handling/ · transform/ · shortcuts/ · english/ · restore/ · validation/ · features/` — và `infrastructure/adapters/`
+> **Code mới tại:** `infrastructure/engine/` — facade `mod.rs` (mỏng, ~108 dòng) đã được tách (Phase 2) thành các module `config/ · core_types/ · buffer/ · state/ · key_handling/ · transform/ · shortcuts/ · english/ · restore/ · validation/ · features/` — và `infrastructure/adapters/`
 
 ---
 

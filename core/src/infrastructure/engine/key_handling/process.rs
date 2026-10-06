@@ -1,7 +1,9 @@
-use super::super::{Engine, Result};
+use super::super::Result;
 use super::PreTransformOutcome;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Main processing pipeline - pattern-based
     #[inline]
     pub(in crate::infrastructure::engine) fn process(

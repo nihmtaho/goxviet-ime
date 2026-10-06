@@ -1,8 +1,10 @@
 //! Shortcut trigger and word-boundary application.
 
-use super::{Engine, Result};
+use super::Result;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     /// Try word boundary shortcuts (triggered by space, punctuation, etc.)
     /// The `trigger_char` determines whether the trigger char is appended to the output
     /// (space appends, punctuation/Enter do not — the platform types those).

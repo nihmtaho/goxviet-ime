@@ -390,7 +390,7 @@ impl ProcessorService {
     /// Used for Double OPTION key restore on macOS
     pub fn restore_to_raw(&mut self) -> TransformResult {
         // Temporarily enable ESC restore, send ESC key, then restore the setting
-        let was_enabled = self.engine.esc_restore_enabled;
+        let was_enabled = self.engine.esc_restore_enabled();
         self.engine.set_esc_restore(true);
         let result = self
             .engine
@@ -439,7 +439,7 @@ impl ProcessorService {
 
     /// Set whether shortcuts (text expansion) are enabled
     pub fn set_shortcuts_enabled(&mut self, enabled: bool) {
-        self.engine.shortcuts_enabled = enabled;
+        self.engine.set_shortcuts_enabled(enabled);
     }
 
     /// Reset buffer state (clear current word without destroying shortcuts/config)

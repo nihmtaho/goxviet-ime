@@ -1,7 +1,9 @@
-use super::super::{Engine, Result};
+use super::super::Result;
 use crate::data::keys;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     pub(super) fn post_transform(&mut self, key: u16, caps: bool, shift: bool) -> Result {
         // Note: is_english_word check moved to earlier (before modifiers) to prevent
         // Vietnamese transforms on English words like "user" from [u,s,s,e,r]

@@ -1,4 +1,4 @@
-use super::super::{Char, Engine, Transform};
+use super::super::{Char, Transform};
 use super::PreTransformOutcome;
 use crate::data::{
     chars::{mark, tone},
@@ -6,7 +6,9 @@ use crate::data::{
 };
 use crate::input;
 
-impl Engine {
+use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
     pub(super) fn pre_transform(
         &mut self,
         key: u16,
