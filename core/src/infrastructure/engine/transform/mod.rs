@@ -1,7 +1,12 @@
-//! Vietnamese language processing modules — re-exported from adapters/transformation/
-//!
-//! Original implementation moved to `crate::infrastructure::adapters::transformation`.
+//! Vietnamese transformation handlers and language-processing re-exports.
 
+mod letter;
+mod mark;
+mod revert;
+mod stroke;
+mod tone;
+
+// Compatibility re-exports retained from the prior transform shim.
 pub use crate::infrastructure::adapters::transformation::syllable;
 pub use crate::infrastructure::adapters::transformation::tone_positioning;
 pub use crate::infrastructure::adapters::transformation::transform;
