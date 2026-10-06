@@ -606,6 +606,17 @@ fn golden_corpus_phase1_matches_snapshot() {
         .as_object()
         .unwrap_or_else(|| panic!("golden JSON must be an object: {}", path.display()));
 
+    // Root profile-set pin: the snapshot's top-level keys must match exactly.
+    // A stale/renamed/extra top-level profile object fails loudly here before
+    // any per-profile entry comparison runs.
+    assert_eq!(
+        root.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        ["default", "history_enabled", "shortcut343"]
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
+        "root profile set must match exactly"
+    );
+
     let mut mismatches: Vec<(String, String, String, String)> = Vec::new(); // (profile, input, expected, actual)
     let mut key_diffs: Vec<(String, Vec<String>, Vec<String>)> = Vec::new(); // (profile, missing_from_snap, extra_in_snap)
 
