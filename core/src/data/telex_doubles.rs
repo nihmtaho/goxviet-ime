@@ -10029,6 +10029,22 @@ pub fn contains(word: &str) -> bool {
     WORDS.binary_search(&word).is_ok()
 }
 
+/// Check for a Telex-pattern word without allocating a lowercase copy.
+pub fn contains_case_insensitive(word: &str) -> bool {
+    if !word.is_ascii() {
+        return contains(&word.to_lowercase());
+    }
+
+    WORDS
+        .binary_search_by(|candidate| {
+            candidate
+                .bytes()
+                .map(|byte| byte.to_ascii_lowercase())
+                .cmp(word.bytes().map(|byte| byte.to_ascii_lowercase()))
+        })
+        .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

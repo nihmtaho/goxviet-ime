@@ -206,9 +206,9 @@ impl Engine {
                 .skip(subsequent_start.min(self.raw_input.len()))
                 .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
                 .collect();
-            format!("{}{}", stored.to_lowercase(), subsequent.to_lowercase())
+            format!("{}{}", stored, subsequent)
         } else {
-            self.get_raw_input_string()
+            self.get_raw_input_string_preserve_case()
         }
     }
 

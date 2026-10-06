@@ -136,7 +136,7 @@ impl Engine {
             let raw_str = self.build_telex_double_candidate();
 
             // (i) Whitelist lookup: word contains a Telex double pattern (oo/ee/aa/dd/ss/ff/...).
-            if crate::data::telex_doubles::contains(&raw_str) {
+            if crate::data::telex_doubles::contains_case_insensitive(&raw_str) {
                 let has_stroke = self.buf.iter().any(|c| c.stroke);
                 let buffer_invalid_vn = self.is_buffer_invalid_vietnamese();
                 let raw_in_english_dict = crate::data::is_english_word(&raw_str);
@@ -186,7 +186,7 @@ impl Engine {
                             let is_double_ss = last == b's' && second_last == b's';
                             let is_double_ff = last == b'f' && second_last == b'f';
                             if (is_double_ss || is_double_ff)
-                                && crate::data::is_english_word(&stored.to_lowercase())
+                                && crate::data::is_english_word(stored)
                             {
                                 let buffer_str = self.buf.to_full_string();
                                 let keep = crate::data::is_english_word(&buffer_str)
