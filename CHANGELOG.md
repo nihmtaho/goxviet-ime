@@ -28,6 +28,22 @@
 
 - **FFI correctness: `key_consumed` in `ime_process_key_v2` (Task 17 audit)**: the basic process API never wrote the `key_consumed` out-field (`to_ffi_process_result_v2` hardcoded it false and `ime_process_key_v2` never assigned `out->key_consumed` — GV:presentation/ffi/api.rs:186-190, conversions.rs:193/201), while `ime_process_key_ext_v2` / `ime_key_with_char_v2` populate it from the engine's `FLAG_KEY_CONSUMED` (`flags & 0x01`, set by `try_break_char_shortcut` / the `on_key_with_char` immediate-shortcut paths). A platform on the basic API could therefore re-insert (double-type) a trigger key the engine already consumed by an immediate shortcut. `ime_process_key_v2` now routes through `ProcessorService::process_key_ext` — the same engine entry point `process_key` already called — and writes all four out-fields, mirroring the `_ext` path exactly. NO ABI change: `FfiProcessResult_v2` keeps its frozen layout (`text`@0, `backspace_count`@8, `consumed`@9, `key_consumed`@10, size 16, align 8), matching the Swift mirror in `RustBridgeV2.swift` (same four fields, same order); the existing size guard is extended with an offset/align assertion. Engine logic untouched. Vectors in `core/tests/port_ffi_result_test.rs`.
 
+### Added
+
+- **Special-char break prefixes gate word-boundary shortcuts end-to-end (Phase 2, Task 12)**: the letter path used to clear `shortcut_prefix` whenever a letter arrived with an empty buffer, so a break-prefixed shortcut (`#fne`, `(`-prefixed, Shift/CapsLock-prefixed) lost its prefix at the first typed letter and never matched. The clear is removed (reference parity): break chars accumulate into `shortcut_prefix` at word start and across letters; only `clear()`, boundary/break keys, Backspace/ESC/ctrl reset it (still capped at 64). Vectors: `core/tests/port_shortcut_boundary_test.rs` 8/8 (incl. the reference `#fne → "for next episode "` case, backspace 4).
+
+### Fixed
+
+- **Backspace counts derived from char counts with u8 clamp (Phase 2, Task 9)**: mark-adapter sites and the moved shortcut glue cast a char count through an unclamped `as u8`, which WRAPS at ≥256 (256 → 0 backspaces — stale text on screen; 300 → 44). The counts now compute the visible-char count and clamp at `u8::MAX`. Boundary matrix 254/255/256/257 and a 200-char/598-byte multi-byte guard pinned by `core/tests/byte_count_backspace_test.rs` (6 tests). No FFI/ABI change (`backspace_count` stays a u8 out-field; the FFI conversion forwards it without truncation).
+
+### Performance
+
+- **Hot-path allocation reductions (Phase 2, Task 10)**: keep-English and telex-double lookups fold ASCII case-insensitively (`eq_ignore_ascii_case` / binary-search fold) instead of allocating `to_lowercase()` temporaries (Unicode fallback retained for non-ASCII); `ends_with_double_modifier` indexes the raw ring via a crate-private `RawInputBuffer::as_slice_ref()` instead of building a `Vec`; the alternating-mark pattern check runs case-preserving without a lowercase allocation. Behavior unchanged — golden corpus 1/1 and `port_revert_keep_english_test` 30/30 held at every step.
+
+### Refactored
+
+- **EngineState consolidation (Phase 2, Task B)**: all 39 engine state fields moved from the facade into `infrastructure/engine/state/engine_state.rs::EngineState`; `Engine` now owns a single `state: EngineState` and the handler bodies became methods on `impl EngineState` (key handling, transforms, restore, shortcuts, english, validation) with same-file one-line `pub fn` forwarders retained on `Engine` at the former call sites; the facade `mod.rs` now measures 108 lines. In-workspace consumers gained sanctioned getters replacing direct field reads (`set_shortcuts_enabled(bool)`, `is_english_word()`, crate-private `esc_restore_enabled()`); no FFI/C-ABI change and no platform code touched.
+
 ### Deviations
 
 - **Phase 2 Task 10 keep-English boundary guard deferred**: kept the unconditional boundary check because no cheap guard was proven outcome-identical. The exception set includes raw words such as `so`, `hi`, `to`, and `pa` that can reach the check without a Telex transform; today the branch emits an explicit replacement result even when the displayed spelling is already correct. A `had_any_transform`/modifier-only guard would suppress that result and change engine behavior. The existing golden corpus passes 1/1 and `port_revert_keep_english_test` passes 30/30 with the unconditional block.
