@@ -100,15 +100,6 @@ impl Engine {
             .collect()
     }
 
-    /// Get raw_input as a lowercase ASCII string.
-    pub(super) fn get_raw_input_string(&self) -> String {
-        self.raw_input
-            .iter()
-            .filter_map(|(key, caps, shift)| utils::key_to_char_ext(key, caps, shift))
-            .collect::<String>()
-            .to_lowercase()
-    }
-
     /// Check if current buffer is structurally invalid Vietnamese.
     // Phase-2 perf: boundary-path Vec allocation for validator; runs on space/punct/enter.
     pub(super) fn is_buffer_invalid_vietnamese(&self) -> bool {
@@ -141,17 +132,16 @@ impl Engine {
     /// logic differs from reference (it doesn't revert marks on already-circumflexed vowels),
     /// so the buf can be dirty at boundary — the ladder's `reconstruct_alternating_tail`
     /// rebuilds the clean form for emission.
-    // Phase-2 perf: allocations here are `get_raw_input_string()` (lowercase String) +
-    // `as_slice()` (Vec of triples) + the english_dict lookup. All boundary-only
-    // (space/punct/enter), mirror / Task 7 parity comments.
+    // Phase-2 perf: allocations here include a case-preserving raw String and an
+    // `as_slice()` Vec of triples, plus the English-dictionary lookup. Boundary-only.
     pub(super) fn is_alternating_mark_pattern(&self) -> bool {
         use crate::data::keys as k;
         const TONE_MOD_KEYS: &[u16] = &[k::S, k::F, k::R, k::X, k::J];
         const VOWEL_KEYS: &[u16] = &[k::A, k::E, k::I, k::O, k::U, k::Y];
 
         // Build raw string from raw_input buffer (full keys incl. subsequent ones after
-        // the telex_double_raw snapshot). Mirrors (get_raw_input_string()).
-        let raw_input_str = self.get_raw_input_string();
+        // the telex_double_raw snapshot). The dictionary lookup handles ASCII case.
+        let raw_input_str = self.get_raw_input_string_preserve_case();
 
         // Avoid overriding real English words like "theses".
         if crate::data::is_english_word(&raw_input_str) {
@@ -359,8 +349,7 @@ impl Engine {
 
     /// Returns true if the last two raw keystrokes are the same Telex modifier
     /// (tone key or vowel-doubling key), indicating an intentional revert.
-    /// Runs on the break-key path; the temporary Vec mirrors reference's indexing.
-    // Phase-2 perf: boundary-path Vec allocation for reverse indexing.
+    /// Runs on the break-key path; reads directly from the raw-input slice.
     pub(super) fn ends_with_double_modifier(&self) -> bool {
         if self.raw_input.len() < 2 {
             return false;
