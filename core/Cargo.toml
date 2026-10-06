@@ -62,5 +62,9 @@ name = "clean_arch_bench"
 harness = false
 
 [[bench]]
+name = "clean_arch_ffi_bench"
+harness = false
+
+[[bench]]
 name = "sprint_d_bench"
 harness = false

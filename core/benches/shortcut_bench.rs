@@ -5,7 +5,7 @@
 //! - Target: < 1ms for all cases
 
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use goxviet_core::engine::shortcut::{Shortcut, ShortcutTable};
+use goxviet_core::features::shortcut::{Shortcut, ShortcutTable};
 
 /// Benchmark shortcut lookup with varying table sizes
 fn bench_shortcut_lookup(c: &mut Criterion) {

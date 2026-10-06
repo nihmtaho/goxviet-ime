@@ -2,8 +2,10 @@
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
 use goxviet_core::application::dto::engine_config::EngineConfig;
-use goxviet_core::domain::entities::key_event::{Action, KeyEvent};
+use goxviet_core::data::keys;
+use goxviet_core::domain::entities::key_event::KeyEvent;
 use goxviet_core::presentation::di::Container;
+use goxviet_core::utils::char_to_key;
 
 /// Benchmark keystroke latency
 fn bench_keystroke_latency(c: &mut Criterion) {
@@ -15,24 +17,24 @@ fn bench_keystroke_latency(c: &mut Criterion) {
 
     group.bench_function("char_a", |b| {
         b.iter(|| {
-            let key_event = KeyEvent::text(black_box('a'));
-            let result = processor.lock().unwrap().process(black_box(key_event));
+            let key_event = KeyEvent::simple(black_box(char_to_key('a')));
+            let result = processor.lock().unwrap().process_key(black_box(key_event));
             black_box(result)
         });
     });
 
     group.bench_function("tone_s", |b| {
         b.iter(|| {
-            let key_event = KeyEvent::text(black_box('s'));
-            let result = processor.lock().unwrap().process(black_box(key_event));
+            let key_event = KeyEvent::simple(black_box(char_to_key('s')));
+            let result = processor.lock().unwrap().process_key(black_box(key_event));
             black_box(result)
         });
     });
 
     group.bench_function("backspace", |b| {
         b.iter(|| {
-            let key_event = KeyEvent::new(' ', Action::Backspace);
-            let result = processor.lock().unwrap().process(black_box(key_event));
+            let key_event = KeyEvent::simple(black_box(keys::DELETE));
+            let result = processor.lock().unwrap().process_key(black_box(key_event));
             black_box(result)
         });
     });
@@ -75,8 +77,8 @@ fn bench_throughput(c: &mut Criterion) {
         b.iter(|| {
             for _ in 0..1000 {
                 for ch in "viets ".chars() {
-                    let key_event = KeyEvent::text(ch);
-                    let _ = processor.lock().unwrap().process(key_event);
+                    let key_event = KeyEvent::simple(char_to_key(ch));
+                    let _ = processor.lock().unwrap().process_key(key_event);
                 }
             }
         });
