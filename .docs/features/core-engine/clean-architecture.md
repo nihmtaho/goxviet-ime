@@ -130,7 +130,7 @@ Ports are **the contracts** that the domain defines and infrastructure implement
 
 ### Engine Facade & Modules (`infrastructure/engine/`)
 
-The former monolithic facade was split (Phase 2) into a thin `mod.rs` (~245 lines) composing focused modules:
+The former monolithic facade was split (Phase 2) into a thin `mod.rs` (108 lines) composing focused modules:
 
 | Path | Description |
 |---|---|
