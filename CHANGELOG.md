@@ -58,6 +58,20 @@
 
 ---
 
+## [2.1.0] - 2026-10-12
+
+### Build
+
+- **arm64-only**: `ARCHS = arm64` is set in both project configurations, and the Rust static library `libgoxviet_core.a` is now built for `aarch64-apple-darwin` only — the x86_64 slice is no longer linked (halves the binary and removes the stale Feb 2026 duplicate copy that was committed by mistake). `ONLY_ACTIVE_ARCH = YES` remains a Debug-only setting.
+- **Deployment target pinned**: `MACOSX_DEPLOYMENT_TARGET` is the literal `14.0` in both configurations instead of `$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)`, so the app no longer inherits the SDK version of whichever machine happens to build it.
+- **Version**: `MARKETING_VERSION = 2.1.0` and `CURRENT_PROJECT_VERSION = 232` (was 231), resolving the previous 2.0.14/2.0.15/2.0.16 inconsistency. The core engine stays at `3.0.0` (`VERSION`, `ime_get_version_v2`).
+
+### Chore
+
+- Untracked the build artifacts that were committed by mistake: `platforms/macos/goxviet/libgoxviet_core.a` (still on disk — Xcode links it; now covered by the existing `*.a` rule in `.gitignore`), `platforms/macos/libgoxviet_core.a` (stray 20 MB duplicate, deleted) and `platforms/macos/goxviet/goxviet.xcodeproj/project.pbxproj.backup` (deleted).
+
+---
+
 ## [2.0.15] - 2026-05-01
 
 > 📝 **Release Note**: [.release-notes/release_note_2.0.15.md](.release-notes/release_note_2.0.15.md)
