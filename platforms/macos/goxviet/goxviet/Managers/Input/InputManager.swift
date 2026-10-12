@@ -43,8 +43,9 @@ class InputManager: LifecycleManaged {
         return pool
     }()
     
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    /// Tap lifecycle owner. Install/uninstall stays on the main run loop;
+    /// every callback is forwarded to handleEvent below.
+    private let tapController = EventTapController()
     private var mouseMonitor: Any?  // NSEvent monitor for mouse clicks
 
     // Running state for LifecycleManaged protocol
@@ -185,36 +186,13 @@ class InputManager: LifecycleManaged {
         
         // Note: Accessibility permission is checked in AppDelegate before calling start()
         // No need to check again here to avoid priority inversion issues
-        
-        let eventMask = (1 << CGEventType.keyDown.rawValue) |
-                        (1 << CGEventType.keyUp.rawValue) |
-                        (1 << CGEventType.flagsChanged.rawValue)
 
-        let tapLocation: CGEventTapLocation = useSessionTap ? .cgSessionEventTap : .cghidEventTap
-
-        guard let tap = CGEvent.tapCreate(
-            tap: tapLocation,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(eventMask),
-            callback: { (proxy, type, event, refcon) -> Unmanaged<CGEvent>? in
-                if let observer = refcon {
-                    let mySelf = Unmanaged<InputManager>.fromOpaque(observer).takeUnretainedValue()
-                    return mySelf.handleEvent(event: event, type: type, proxy: proxy)
-                }
-                return Unmanaged.passUnretained(event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            Log.info("Failed to create event tap")
-            return
+        let installed = tapController.install(useSessionTap: useSessionTap) { [weak self] event, type, proxy in
+            guard let self else { return Unmanaged.passUnretained(event) }
+            return self.handleEvent(event: event, type: type, proxy: proxy)
         }
-        
-        self.eventTap = tap
-        self.runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), self.runLoopSource, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        
+        guard installed else { return }
+
         isRunning = true
         Log.info("InputManager started")
         
@@ -244,15 +222,7 @@ class InputManager: LifecycleManaged {
             return
         }
         
-        if let runLoopSource = self.runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
-            self.runLoopSource = nil // Swift ARC releases the CFRunLoopSource retain here
-        }
-
-        if let eventTap = self.eventTap {
-            CGEvent.tapEnable(tap: eventTap, enable: false)
-            self.eventTap = nil // Swift ARC releases the CFMachPort retain here
-        }
+        tapController.uninstall()
         
         // NOTE: Observers are intentionally NOT unregistered here — see deinit for explanation.
         // Observers must persist across stop()/start() cycles (e.g. remote desktop mode toggle).
@@ -590,10 +560,8 @@ class InputManager: LifecycleManaged {
         // tapDisabledByTimeout (0xFFFFFFFE): macOS disabled tap because callback was too slow.
         // Re-enable immediately to resume key capture.
         if type.rawValue == 0xFFFFFFFE {
-            if let tap = eventTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                Log.warning("CGEventTap disabled by timeout — re-enabled")
-            }
+            tapController.reenable()
+            Log.warning("CGEventTap disabled by timeout — re-enabled")
             return nil
         }
         // tapDisabledByUserInput (0xFFFFFFFF): accessibility permission was revoked.
