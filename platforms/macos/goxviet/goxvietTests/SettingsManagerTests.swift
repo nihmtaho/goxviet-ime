@@ -273,6 +273,22 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(newManager.inputMethod, 1)
     }
     
+    // MARK: - Shortcut Tests
+
+    func testShortcutMultilineReplacementPreserved() throws {
+        let multiline = "123 Nguyễn Huệ\nQuận 1\nTP.HCM"
+        defer {
+            manager.removeShortcut(trigger: "addr_ml")
+            manager.removeShortcut(trigger: "addr_ml2")
+        }
+
+        XCTAssertTrue(manager.addShortcut(trigger: "addr_ml", replacement: multiline))
+        XCTAssertEqual(manager.getShortcutsForEngine().first { $0.key == "addr_ml" }?.value, multiline)
+
+        XCTAssertTrue(manager.updateShortcut(oldTrigger: "addr_ml", newTrigger: "addr_ml2", replacement: multiline))
+        XCTAssertEqual(manager.getShortcutsForEngine().first { $0.key == "addr_ml2" }?.value, multiline)
+    }
+
     // MARK: - Thread Safety Tests
     
     func testConcurrentAccess() throws {
