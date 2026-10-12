@@ -501,6 +501,14 @@ func clearDetectionCache() {
     DetectionCache.clear()
 }
 
+/// Browser contexts (incl. Telegram Web) use the medium delay profile (spec §6.2).
+/// Returns nil for non-browser bundle ids so callers keep their own delays.
+func browserDelayProfile(for bundleId: String) -> (UInt32, UInt32, UInt32)? {
+    guard BundleConstants.safariBrowsers.contains(bundleId)
+       || BundleConstants.addressBarBrowsers.contains(bundleId) else { return nil }
+    return DelayPreset.medium.delays
+}
+
 // MARK: - Method Detection
 
 /// Helper function to resolve role from AX element
@@ -638,10 +646,13 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
         return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:spotlight")
     }
 
+    // spec §6.2: browser contexts (incl. Telegram Web) get the medium delay profile
+    let browserDelays = browserDelayProfile(for: bundleId) ?? (0, 0, 0)
+
     // Safari: address bar uses emptyCharPrefix, content areas (Google Docs) use charByChar
     if BundleConstants.safariBrowsers.contains(bundleId) {
-        if role == "AXTextField" { return cached(.emptyCharPrefix, (0, 0, 0), "ax:safari") }
-        return cached(.emptyCharPrefix, (0, 0, 0), "char:safari")
+        if role == "AXTextField" { return cached(.emptyCharPrefix, browserDelays, "ax:safari") }
+        return cached(.emptyCharPrefix, browserDelays, "char:safari")
     }
 
     // Browser address bars: emptyCharPrefix to break autocomplete
@@ -649,14 +660,14 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     if BundleConstants.addressBarBrowsers.contains(bundleId) {
         if let role = role {
             if BundleConstants.addressBarRoles.contains(role) {
-                return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:browser")
+                return cached(.emptyCharPrefix, browserDelays, "emptyChar:browser")
             }
             // Role is known but not an address bar role, use charByChar for content areas
-            return cached(.charByChar, (0, 0, 0), "char:browser")
+            return cached(.charByChar, browserDelays, "char:browser")
         } else {
             // Role is nil (AX focus failed), assume address bar for known browsers
             Log.info("AX: role=nil for known browser \(bundleId), using emptyCharPrefix")
-            return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:browser:unknown")
+            return cached(.emptyCharPrefix, browserDelays, "emptyChar:browser:unknown")
         }
     }
 
