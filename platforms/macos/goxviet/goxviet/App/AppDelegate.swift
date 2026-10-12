@@ -15,9 +15,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Termination flag to prevent new operations during shutdown
     private var isTerminating = false
     
-    // Timer for auto-polling accessibility permission
-    private var accessibilityPollTimer: Timer?
-
     // Flag to track if permission was granted while modal was showing
     private var permissionGrantedWhileModalActive = false
     private var isModalAlertActive = false
@@ -167,65 +164,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             Log.info("Accessibility permission granted")
-            stopAccessibilityPollTimer()
 
             UserDefaults.standard.set(true, forKey: SettingsKey.permissionGranted)
 
             // Start InputManager only after permission is confirmed
             InputManager.shared.start()
         }
-    }
-    
-    // MARK: - Auto-Polling Timer
-    
-    func startAccessibilityPollTimer() {
-        // Ensure we're on main thread for Timer scheduling
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in
-                self?.startAccessibilityPollTimer()
-            }
-            return
-        }
-        
-        // Stop existing timer if any
-        stopAccessibilityPollTimer()
-        
-        // Poll every 1 second to check if permission was granted
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            let accessEnabled = AXIsProcessTrusted()
-            if accessEnabled {
-                Task { @MainActor [weak self] in
-                    guard let self = self else { return }
-                    Log.info("Accessibility permission detected via auto-polling")
-                    ResourceManager.shared.unregister(timerIdentifier: "AppDelegate.accessibilityPollTimer")
-                    self.accessibilityPollTimer = nil
-
-                    // If modal is active, just set the flag - don't try to manipulate UI
-                    if self.isModalAlertActive {
-                        self.permissionGrantedWhileModalActive = true
-                        Log.info("Permission granted while modal active - will handle after modal closes")
-                    } else {
-                        self.onAccessibilityGranted()
-                    }
-                }
-            }
-        }
-        ResourceManager.shared.register(timer: timer, identifier: "AppDelegate.accessibilityPollTimer")
-        accessibilityPollTimer = timer
-        Log.info("Started accessibility permission auto-polling")
-    }
-    
-    func stopAccessibilityPollTimer() {
-        // Ensure we're on main thread for Timer invalidation
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in
-                self?.stopAccessibilityPollTimer()
-            }
-            return
-        }
-        
-        ResourceManager.shared.unregister(timerIdentifier: "AppDelegate.accessibilityPollTimer")
-        accessibilityPollTimer = nil
     }
     
     func onAccessibilityGranted() {
@@ -236,8 +180,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        
-        stopAccessibilityPollTimer()
 
         Log.info("Accessibility permission granted - starting InputManager")
         UserDefaults.standard.set(true, forKey: SettingsKey.permissionGranted)
@@ -247,9 +189,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func showAccessibilityAlert() {
         // Reset flag
         permissionGrantedWhileModalActive = false
-        
-        // Start auto-polling when showing the alert
-        startAccessibilityPollTimer()
         
         isModalAlertActive = true
         
@@ -311,7 +250,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let prefpaneUrl = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
             NSWorkspace.shared.open(prefpaneUrl)
             
-            // Continue polling in background - will auto-detect when granted
+            // Auto-detect on next activation (didBecomeActiveNotification) or via the retry below
             Log.info("Opened System Settings, waiting for user to grant permission...")
             
             // Check again after a delay in case user already granted permission
@@ -321,11 +260,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             
         case .alertSecondButtonReturn:
             // Quit
-            stopAccessibilityPollTimer()
             NSApplication.shared.terminate(self)
             
         default:
-            stopAccessibilityPollTimer()
             break
         }
     }
@@ -676,13 +613,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     deinit {}
     
+    /// Action for an activation-time accessibility permission refresh (spec §6.2).
+    /// Replaces the former 1-second `AXIsProcessTrusted()` polling timer: the refresh
+    /// now runs from `didBecomeActiveNotification`, i.e. right when the user returns
+    /// from System Settings after granting the permission.
+    enum PermissionRefreshAction: Equatable {
+        case none           // not granted, or InputManager already running
+        case deferToModal   // granted while the permission alert is open — flag it
+        case grant          // granted and idle — run the grant flow
+    }
+
+    static func permissionRefreshAction(
+        granted: Bool,
+        isModalActive: Bool,
+        isInputManagerRunning: Bool
+    ) -> PermissionRefreshAction {
+        guard granted else { return .none }
+        if isModalActive { return .deferToModal }
+        return isInputManagerRunning ? .none : .grant
+    }
+
     func checkPermissionOnActivate() {
-        let accessEnabled = AXIsProcessTrusted()
-        
-        // If permission is now granted and InputManager isn't running, start it
-        if accessEnabled && !InputManager.shared.isRunning {
-            Log.info("Accessibility permission detected on app activation - starting InputManager")
-            InputManager.shared.start()
+        switch AppDelegate.permissionRefreshAction(
+            granted: AXIsProcessTrusted(),
+            isModalActive: isModalAlertActive,
+            isInputManagerRunning: InputManager.shared.isRunning
+        ) {
+        case .none:
+            break
+        case .deferToModal:
+            permissionGrantedWhileModalActive = true
+            Log.info("Permission granted while modal active - will handle after modal closes")
+        case .grant:
+            onAccessibilityGranted()
         }
     }
     
@@ -813,9 +776,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Cancel all pending operations
         NSObject.cancelPreviousPerformRequests(withTarget: self)
-        
-        // Cleanup all timers
-        stopAccessibilityPollTimer()
         
         // Close all windows
         NSApp.windows.forEach { window in
