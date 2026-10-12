@@ -91,8 +91,9 @@ xcodebuild \
     -derivedDataPath build/DerivedData \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
-    CODE_SIGNING_ALLOWED=NO \
-    | grep -E "^(Build|▸)" || true
+    CODE_SIGNING_ALLOWED=NO
+# shortcut: no output grep here — set -e must see xcodebuild's real exit code
+# (a silent grep mask once shipped an empty app bundle in the DMG)
 
 # Find the built app
 BUILT_APP=$(find build/DerivedData/Build/Products/Release -name "goxviet.app" -type d | head -1)

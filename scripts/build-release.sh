@@ -75,8 +75,8 @@ xcodebuild archive \
     -project goxviet.xcodeproj \
     -scheme goxviet \
     -configuration Release \
-    -archivePath build/goxviet.xcarchive \
-    | grep -E "^(Build|Archive)" || true
+    -archivePath build/goxviet.xcarchive
+# shortcut: no output grep — set -e must see xcodebuild's real exit code
 
 if [ ! -d "build/goxviet.xcarchive" ]; then
     echo -e "${RED}Error: Archive failed${NC}"
@@ -115,8 +115,8 @@ fi
 xcodebuild -exportArchive \
     -archivePath build/goxviet.xcarchive \
     -exportPath dist/ \
-    -exportOptionsPlist ExportOptions.plist \
-    | grep -E "^(Export|IPA)" || true
+    -exportOptionsPlist ExportOptions.plist
+# shortcut: no output grep — set -e must see xcodebuild's real exit code
 
 if [ ! -d "dist/goxviet.app" ]; then
     echo -e "${RED}Error: Export failed${NC}"
