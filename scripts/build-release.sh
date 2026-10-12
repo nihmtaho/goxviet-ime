@@ -47,19 +47,20 @@ echo -e "${GREEN}✓ Xcode build cleaned${NC}"
 # Step 2: Build Rust core in release mode
 echo -e "\n${YELLOW}[2/5] Building Rust core (release mode)...${NC}"
 cd "$PROJECT_ROOT/core"
-cargo build --release
+# arm64-only build; places the fresh lib at the path Xcode links
+"$SCRIPT_DIR/rust_build_lib_universal_for_macos.sh"
 
-if [ ! -f "target/release/libgoxviet_core.a" ]; then
+if [ ! -f "../platforms/macos/goxviet/libgoxviet_core.a" ]; then
     echo -e "${RED}Error: Rust library not found${NC}"
     exit 1
 fi
 
 echo -e "${GREEN}✓ Rust core built successfully${NC}"
-file target/release/libgoxviet_core.a
+file ../platforms/macos/goxviet/libgoxviet_core.a
 
 # Step 3: Verify library
 echo -e "\n${YELLOW}[3/5] Verifying Rust library...${NC}"
-ar -t target/release/libgoxviet_core.a | head -5
+ar -t ../platforms/macos/goxviet/libgoxviet_core.a | head -5
 echo -e "${GREEN}✓ Library verified${NC}"
 
 # Step 4: Build macOS app
