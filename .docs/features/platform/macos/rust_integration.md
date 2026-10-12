@@ -167,7 +167,7 @@ AppDelegate.applicationDidFinishLaunching
 ## Building the Static Library
 
 ```bash
-# Universal binary (arm64 + x86_64) for Xcode
+# Apple Silicon only (arm64); single `cargo --target aarch64-apple-darwin` + copy
 ./scripts/rust_build_lib_universal_for_macos.sh
 # Output: platforms/macos/goxviet/libgoxviet_core.a
 ```

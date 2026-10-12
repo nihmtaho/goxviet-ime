@@ -60,9 +60,26 @@
 
 ## [2.1.0] - 2026-10-12
 
+### Added
+
+- **Unicode Hex Input auto-disable** (spec §6.2): new `InputSourceWatcher` service subscribes to `kTISNotifySelectedKeyboardInputSourceChanged` and reports the current source ID; `InputManager` temporarily disables Vietnamese processing while `com.apple.keylayout.UnicodeHexInput` is selected, so hex code-point entry is never transformed. On return to a Latin source it re-enables only when `autoDisableForNonLatin` is on (hex-entry disable itself is unconditional). Unit-tested by simulated source-change notifications.
+- **Browser medium injection delay** (spec §6.2, Telegram Web compatibility): browser contexts — Safari and the address-bar browser list — now use the `DelayPreset.medium` delays in `TextInjectionHelper` instead of the previous zero-delay profiles (`browserDelayProfile(for:)`); non-browser apps keep their existing delays.
+- **Foxit PDF Reader char-by-char injection** (spec §6.2): `PerAppInjectionManager` gains a built-in strategy registry mapping `com.foxit-software.Foxit.PDF.Reader` to `.charByChar` when the user has not stored an explicit profile for it.
+- **Multiline shortcut replacements** (only intended user-visible change, spec §6.3): the shortcut editor now advertises and saves multiline replacements — an inline `(⌥↩ để lưu)` hint, save moved from **⌘↩ to ⌥↩** (**⌘↩ no longer saves** the sheet), and embedded newlines render as `↵` in the shortcut list. Newlines are preserved through add/update (`testShortcutMultilineReplacementPreserved`).
+
+### Changed
+
+- **Accessibility permission refresh on app activation** (spec §6.2): the 1-second `AXIsProcessTrusted()` polling timer in `AppDelegate` is removed; the permission check now runs from `didBecomeActiveNotification` (via `AppDelegate.permissionRefreshAction(granted:isModalActive:isInputManagerRunning:)`), so returning from System Settings after granting the permission picks it up without continuous background polling.
+
+### Refactored
+
+- **`InputManager` decomposed into MVC collaborators** (spec §6.3): `EventTapController` (thin CGEventTap owner, no policy/engine/UI), `InputPipeline` (pure keyDown decision order: toggle → enabled → source-skip → modifier-bypass → passthrough → ESC → nav → engine), `InjectionCoordinator` (inject → per-app profile → strategy dispatch), and `InputModePolicy` (whether processing applies and where toggle state persists — smart-mode per-app vs global, unit-tested) each extracted as their own commit; `InputManager` keeps lifecycle/orchestration and the collaborators are kept, not rewritten. No behavior change.
+- **Model layer behind DI protocols**: `KeyboardEngine` (implemented by `DefaultKeyboardEngine`, a thin delegation to the v2 FFI key API) and `SettingsProviding` (`SettingsManager`) protocols are injected into `InputManager` at the `AppDelegate` composition root, replacing its direct concrete-singleton use. `RustBridgeV2.swift` remains the sole raw-FFI file and is untouched. No behavior change.
+- **Architecture-review cleanups**: dropped the unreachable `navigationKeys` branch in the `.esc` case and guarded `setInputMethod` to 0/1 before `ime_method_v2`; `PerAppInjectionManager.reset` restores the built-in registry entry (Foxit char-by-char) instead of a blank `.auto` profile; deleted three compile-broken test files referencing removed v1 APIs (`RustBridgeSafeTests`, `WindowMemorySafetyTests`, `CleanArchitectureFFITests`) and their pbxproj membership exceptions.
+
 ### Build
 
-- **arm64-only**: `ARCHS = arm64` is set in both project configurations, and the Rust static library `libgoxviet_core.a` is now built for `aarch64-apple-darwin` only — the x86_64 slice is no longer linked (halves the binary and removes the stale Feb 2026 duplicate copy that was committed by mistake). `ONLY_ACTIVE_ARCH = YES` remains a Debug-only setting.
+- **arm64-only**: `ARCHS = arm64` is set in both project configurations, and the Rust static library `libgoxviet_core.a` is now built for `aarch64-apple-darwin` only — the x86_64 slice is no longer linked (halves the binary and removes the stale Feb 2026 duplicate copy that was committed by mistake). `ONLY_ACTIVE_ARCH = YES` remains a Debug-only setting. This release therefore has **no x86_64 artifact**: Intel users keep the last universal release, which remains available for download (spec §9).
 - **Deployment target pinned**: `MACOSX_DEPLOYMENT_TARGET` is the literal `14.0` in both configurations instead of `$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)`, so the app no longer inherits the SDK version of whichever machine happens to build it.
 - **Version**: `MARKETING_VERSION = 2.1.0` and `CURRENT_PROJECT_VERSION = 232` (was 231), resolving the previous 2.0.14/2.0.15/2.0.16 inconsistency. The core engine stays at `3.0.0` (`VERSION`, `ime_get_version_v2`).
 

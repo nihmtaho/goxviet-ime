@@ -28,7 +28,7 @@ cd core && cargo fmt && cargo clippy
 # Benchmarks (requires nightly or stable with criterion)
 cd core && cargo bench
 
-# Build universal macOS static library (arm64 + x86_64)
+# Build macOS static library (arm64 / Apple Silicon only)
 ./scripts/rust_build_lib_universal_for_macos.sh
 ```
 
