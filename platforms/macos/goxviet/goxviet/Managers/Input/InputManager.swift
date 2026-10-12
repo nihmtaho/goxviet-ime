@@ -47,6 +47,9 @@ class InputManager: LifecycleManaged {
     /// every callback is forwarded to handleEvent below.
     private let tapController = EventTapController()
 
+    /// Per-app injection dispatch (wraps kept TextInjector; strategies untouched).
+    private let injectionCoordinator = InjectionCoordinator()
+
     /// Pure keyDown decision chain (order unit-pinned in InputPipelineTests).
     private lazy var pipeline = InputPipeline(
         isToggleShortcut: { [weak self] keyCode, flags in
@@ -100,6 +103,9 @@ class InputManager: LifecycleManaged {
 
         // Sync shortcuts to engine after initialization
         SettingsManager.shared.syncShortcutsToEngine()
+
+        // Coordinator reads the live tap-location flag (remote-desktop toggle restarts the tap).
+        injectionCoordinator.useSessionTap = { [weak self] in self?.useSessionTap ?? false }
 
         // Setup observers for configuration changes
         setupObservers()
@@ -859,58 +865,7 @@ class InputManager: LifecycleManaged {
     /// Dispatch text injection to the appropriate strategy based on per-app profile.
     /// Call sites should prefer this over calling TextInjector directly for transform output.
     private func injectText(_ text: String, backspaces: Int, proxy: CGEventTapProxy) {
-        let bundleId = PerAppModeManagerEnhanced.shared.currentBundleId ?? ""
-        let profile = PerAppInjectionManager.shared.profile(for: bundleId)
-
-        switch profile.injectionMethod {
-        case .auto, .fast:
-            injectFast(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        case .slow:
-            injectFast(text, backspaces: backspaces, delays: DelayPreset.medium.delays, proxy: proxy)
-        case .charByChar:
-            injectCharByChar(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        case .selection:
-            if backspaces == 0 {
-                injectFast(text, backspaces: 0, delays: profile.delayPreset.delays, proxy: proxy)
-            } else {
-                TextInjector.shared.injectViaSelection(bs: backspaces, text: text, delays: profile.delayPreset.delays)
-            }
-        case .emptyCharPrefix:
-            injectFast("\u{200B}" + text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        }
-    }
-
-    /// Fast injection: send backspaces then full text string (existing strategy).
-    private func injectFast(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
-        let (method, _) = detectMethod()
-        TextInjector.shared.injectSync(
-            bs: backspaces,
-            text: text,
-            method: method,
-            delays: delays,
-            proxy: proxy
-        )
-    }
-
-    /// Char-by-char injection: send backspaces first, then each character individually.
-    private func injectCharByChar(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
-        // First clear old text with backspaces (inject empty text to just send bs)
-        if backspaces > 0 {
-            injectFast("", backspaces: backspaces, delays: delays, proxy: proxy)
-        }
-        // Then inject each character individually
-        for scalar in text.unicodeScalars {
-            let source = CGEventSource(stateID: .hidSystemState)
-            if let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true) {
-                // keyboardSetUnicodeString expects UniChar (UInt16 / UTF-16), not UInt32
-                var utf16 = Array(String(scalar).utf16)
-                event.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
-                event.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                let targetTap: CGEventTapLocation = useSessionTap ? .cgSessionEventTap : .cghidEventTap
-                event.post(tap: targetTap)
-            }
-            usleep(delays.2)
-        }
+        injectionCoordinator.inject(text, backspaces: backspaces, proxy: proxy)
     }
 
     // MARK: - DELETE Key Handling
