@@ -12,8 +12,18 @@ final class PerAppInjectionManager {
 
     // MARK: - Profile Access
 
+    /// Built-in strategy registry: bundle id → injection method used when the user
+    /// has not set an explicit profile (spec §6.2: Foxit PDF Reader char-by-char
+    /// exception, ported from reference release v1.0.133).
+    private static let builtinStrategies: [String: InjectionOverride] = [
+        "com.foxit-software.Foxit.PDF.Reader": .charByChar,
+    ]
+
     func profile(for bundleId: String) -> PerAppInjectionProfile {
-        profiles[bundleId] ?? PerAppInjectionProfile(bundleId: bundleId)
+        if let stored = profiles[bundleId] { return stored }
+        var profile = PerAppInjectionProfile(bundleId: bundleId)
+        profile.injectionMethod = Self.builtinStrategies[bundleId] ?? .auto
+        return profile
     }
 
     func setProfile(_ profile: PerAppInjectionProfile) {

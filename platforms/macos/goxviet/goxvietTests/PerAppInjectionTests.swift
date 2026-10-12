@@ -62,4 +62,28 @@ final class PerAppInjectionTests: XCTestCase {
         let all = manager.allProfiles
         XCTAssertFalse(all.contains(where: { $0.bundleId == "com.remove.me" }))
     }
+
+    // MARK: - Built-in strategy registry (spec §6.2)
+
+    static let foxitBundleId = "com.foxit-software.Foxit.PDF.Reader"
+
+    /// spec §6.2: Foxit PDF Reader must map to the existing .charByChar strategy
+    /// (reference release v1.0.133) without any user-configured profile.
+    func testFoxitPDFReaderMapsToCharByChar() {
+        let profile = manager.profile(for: Self.foxitBundleId)
+        XCTAssertEqual(profile.injectionMethod, .charByChar)
+    }
+
+    /// An explicit user profile must win over the built-in registry entry.
+    func testExplicitProfileOverridesFoxitRegistryEntry() {
+        var p = PerAppInjectionProfile(bundleId: Self.foxitBundleId)
+        p.injectionMethod = .fast
+        manager.setProfile(p)
+        XCTAssertEqual(manager.profile(for: Self.foxitBundleId).injectionMethod, .fast)
+    }
+
+    /// Apps without a registry entry keep the default .auto behavior.
+    func testUnknownAppKeepsAutoStrategy() {
+        XCTAssertEqual(manager.profile(for: "com.example.no.registry").injectionMethod, .auto)
+    }
 }
