@@ -2,6 +2,7 @@
 
 use super::Result;
 use crate::data::{chars::tone, keys};
+use crate::infrastructure::engine::buffer::Char;
 use crate::infrastructure::engine::state::restore as state_restore;
 use crate::infrastructure::external::english::phonotactic::PhonotacticEngine;
 use crate::utils;
@@ -11,9 +12,6 @@ use crate::utils;
 /// whether the result is a known English word with that double consonant.
 ///
 /// Returns the corrected word if found, or `None` otherwise.
-///
-/// Ported from the reference: `fn try_correct_double_tone` (similar
-/// architecture, different trigger surface).
 ///
 /// # Examples
 /// - "assset" (raw of a-s-s-s-e-t) → contains "sss" → "asset" → in dict → Some("asset")
@@ -101,7 +99,98 @@ pub(in crate::infrastructure::engine) fn try_correct_double_tone(word: &str) -> 
     None
 }
 
+/// True when `raw` contains a doubled Telex tone-marker consonant
+/// (ss/ff/rr/xx/jj) as consecutive keystrokes.
+///
+/// Allocation-free pre-gate for the live double-tone attempt: ordinary typing
+/// pays only a linear scan of the raw keystrokes and never reaches the
+/// correction.
+fn has_doubled_tone_marker(raw: &[(u16, bool, bool)]) -> bool {
+    raw.windows(2).any(|pair| {
+        pair[0].0 == pair[1].0
+            && matches!(pair[0].0, keys::S | keys::F | keys::R | keys::X | keys::J)
+    })
+}
+
 use crate::infrastructure::engine::state::EngineState;
+
+impl EngineState {
+    /// Live double-tone English correction.
+    ///
+    /// Runs at the end of each Telex keystroke. When the raw keystrokes contain
+    /// a doubled tone-marker consonant (ss/ff/rr/xx/jj) and the doubled form is
+    /// not itself an English word, the display is rewritten to the corrected
+    /// single-consonant word immediately — instead of waiting for the SPACE
+    /// boundary. The raw keystrokes are kept intact so backspace/ESC restore
+    /// still see what the user typed; only the buffer follows the corrected
+    /// word so later keystrokes append to it.
+    ///
+    /// `base` is the result the normal pipeline produced for this keystroke and
+    /// is returned unchanged when no correction applies. `displayed` is the
+    /// number of characters on screen for the current word before this
+    /// keystroke, used as the backspace count when rewriting the display.
+    pub(in crate::infrastructure::engine) fn try_live_double_tone_correction(
+        &mut self,
+        base: Result,
+        displayed: usize,
+    ) -> Result {
+        if self.method != 0
+            || !self.instant_restore_enabled
+            || !has_doubled_tone_marker(self.raw_input.as_slice_ref())
+        {
+            return base;
+        }
+        let raw_str = self.get_raw_input_string_preserve_case();
+        let Some(corrected) = try_correct_double_tone(&raw_str) else {
+            return base;
+        };
+        if corrected == self.buf.to_full_string() {
+            return base;
+        }
+        // Follow the corrected word in the buffer; keep raw_input as typed.
+        self.buf.clear();
+        for c in corrected.chars() {
+            let key = utils::char_to_key(c);
+            if key != 255 {
+                self.buf.push(Char::new(key, c.is_uppercase()));
+            }
+        }
+        self.last_transform = None;
+        let backspace = displayed.min(u8::MAX as usize) as u8;
+        let chars: Vec<char> = corrected.chars().collect();
+        Result::send(backspace, &chars)
+    }
+
+    /// Backspace counterpart of [`try_live_double_tone_correction`].
+    ///
+    /// When the displayed buffer is currently a live double-tone correction of
+    /// the raw keystrokes, a plain pop would desync the display from the
+    /// keystroke history. Instead, drop the last raw keystroke and re-render
+    /// the remaining raw form, so backspace stays coherent with what the user
+    /// actually typed. Returns `None` when the buffer is not in that state.
+    pub(in crate::infrastructure::engine) fn backspace_live_double_tone(
+        &mut self,
+    ) -> Option<Result> {
+        if self.method != 0 || self.raw_input.len() <= self.buf.len() {
+            return None;
+        }
+        let displayed = self.buf.to_full_string();
+        let raw_str = self.get_raw_input_string_preserve_case();
+        if try_correct_double_tone(&raw_str).as_deref() != Some(displayed.as_str()) {
+            return None;
+        }
+        self.raw_input.pop();
+        self.sync_buffer_with_raw_input();
+        self.last_transform = None;
+        let backspace = displayed.chars().count().min(u8::MAX as usize) as u8;
+        let raw_chars: Vec<char> = self
+            .raw_input
+            .iter()
+            .filter_map(|(k, c, s)| utils::key_to_char_ext(k, c, s))
+            .collect();
+        Some(Result::send(backspace, &raw_chars))
+    }
+}
 
 impl EngineState {
     /// Check for DEFINITE English patterns (e.g. invalid Vietnamese initials)
@@ -161,9 +250,8 @@ impl EngineState {
     /// Example: "tẽt" (from "text") + '.' → "text" then the '.' passes
     /// through → "text.".
     ///
-    /// Gating mirrors reference's `should_auto_restore` entry checks:
-    /// the user's auto-restore switch must be ON and the buffer non-empty —
-    /// the break path never bypasses `instant_restore_enabled`.
+    /// Gating: the user's auto-restore switch must be ON and the buffer
+    /// non-empty — the break path never bypasses `instant_restore_enabled`.
     pub(in crate::infrastructure::engine) fn try_auto_restore_on_break(&mut self) -> Result {
         if !self.instant_restore_enabled || self.buf.is_empty() {
             return Result::none();
@@ -215,8 +303,8 @@ impl EngineState {
     }
 
     /// Build raw chars from telex_double_raw (if stored) + subsequent raw_input,
-    /// or fall back to converting all of raw_input to chars. Mirrors reference's
-    /// collect_raw_chars so whitelist-based restore outputs the exact English word.
+    /// or fall back to converting all of raw_input to chars, so whitelist-based
+    /// restore outputs the exact English word.
     // Phase-2 perf: boundary-path Vec<char> allocation, parity with :4981-5008.
     pub(in crate::infrastructure::engine) fn build_raw_chars_exact(&self) -> Option<Vec<char>> {
         if let Some(ref stored) = self.telex_double_raw {
@@ -267,8 +355,8 @@ impl EngineState {
         Some(Result::send(backspace, &chars))
     }
 
-    /// Medial-W Vietnamese skip — Ported from the reference implementation engine/mod.rs:5333-5382
-    /// (regression: `banwfg` must commit as `bằng`, not restore to raw).
+    /// Medial-W Vietnamese skip (regression: `banwfg` must commit as `bằng`,
+    /// not restore to raw).
     ///
     /// In Telex, `w` typed AFTER a vowel and BEFORE consonants applies a horn/breve
     /// (banw → băn, w → ư family): it is a Vietnamese vowel-modifier attempt, not an
@@ -278,7 +366,7 @@ impl EngineState {
     /// including non-dictionary syllables like `cằng`/`mằng`/`bẳng` that the TuDien
     /// keep-guard alone would miss.
     ///
-    /// Mirrors reference's five-condition skip and its exclusions:
+    /// Applies a five-condition skip with these exclusions:
     /// - stroke buffer (đ) → `!has_stroke` gate; GV keeps current ladder behaviour
     ///   for stroke words (real Vietnamese survives via the dictionary checks anyway);
     /// - `w` as the LAST raw key → English tail: "law", "saw", "raw";
@@ -301,9 +389,7 @@ impl EngineState {
         if self.is_buffer_invalid_vietnamese() {
             return false;
         }
-        // :4882-4886, applied at :5376 — VN-specific vowel shape. In GV,
-        // breve ă shares tone::HORN (see data::chars::tone), matching reference where
-        // "breve uses HORN value".
+        // VN-specific vowel shape: breve ă shares tone::HORN (see data::chars::tone).
         let has_vn_specific_mark = self
             .buf
             .iter()
@@ -312,7 +398,7 @@ impl EngineState {
             return false;
         }
         // Phase-2 perf: boundary-only Vec copy of the raw buffer (reads raw_input
-        // positionally; reference does the same on its Vec at :5347-5373).
+        // positionally).
         let raw: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
         // — 'w' at final position is English ("law"/"saw"/"raw" keep
         // restoring via the trailing-W branch).

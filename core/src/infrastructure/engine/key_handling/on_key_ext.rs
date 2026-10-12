@@ -116,8 +116,7 @@ impl EngineState {
         {
             // Clear the boundary flag ONLY for word-breaking keys (comma, semicolon,
             // etc.). NEUTRAL keys (quotes/parens/brackets/arrows/TAB/ESC) preserve
-            // `at_sentence_boundary` so the next letter is still auto-capitalised —
-            // reference should_reset_pending_capitalize (engine/mod.rs:181-202, reference).
+            // `at_sentence_boundary` so the next letter is still auto-capitalised.
             // Word-breaking sequences like `ok. , v` still reset because `,` is non-neutral.
             self.at_sentence_boundary = false;
         }
@@ -269,9 +268,9 @@ impl EngineState {
                     // DOT key: build the sentence token (context + raw + '.') and check
                     // the abbreviation table. Decimal dots ("3.14") need no special case:
                     // the '.' may set pending, but the following DIGIT reaches the else
-                    // branch below and clears it — same net effect as reference's pending
-                    // reset on numbers. The former `break_after_commit`
-                    // guard was dropped with the unified counter (/).
+                    // branch below and clears it — the same net effect as clearing
+                    // pending on numbers. The former `break_after_commit`
+                    // guard was dropped with the unified counter.
                     // Build token in a stack buffer: pending_context + current_raw + '.'
                     // No heap allocation — uses AbbrevBuf (fixed 32-byte array).
                     let mut token = self.pending_punct_context;
@@ -396,6 +395,13 @@ impl EngineState {
                 return Result::none();
             }
 
+            // If the display is currently a live double-tone correction of the
+            // raw keystrokes, a plain pop would desync it from the history.
+            // Re-render the shortened raw form instead.
+            if let Some(result) = self.backspace_live_double_tone() {
+                return result;
+            }
+
             // Simple delete: just pop from buffer
             self.buf.pop();
             if !self.raw_input.is_empty() {
@@ -403,15 +409,15 @@ impl EngineState {
             }
             self.last_transform = None;
             self.cached_syllable_boundary = None;
-            // (engine/mod.rs:1072-1077) — backspace resets the
+            // Backspace resets the
             // circumflex gate on EVERY press, not only when the buffer empties.
             // Without this, a partial-delete path (e.g. `mee<e` leaves buf=`me`,
             // then a fresh 'e' would try to re-trigger `e→ê`) silently absorbed
             // the new vowel into the buf but skipped the transform. Reset both
             // `reverted_circumflex_key` and `had_circumflex_revert` here. NOTE:
             // `had_vowel_triggered_circumflex` is intentionally NOT reset on
-            // backspace (reference clears it only at word boundary / ESC, not in the
-            // per-key backspace path) — the boundary auto-restore ladder at
+            // backspace (it is cleared only at word boundary / ESC, not in the
+            // per-key backspace path) — the boundary auto-restore ladder
             // relies on it surviving partial deletes within the
             // same word.
             self.reverted_circumflex_key = None;
@@ -433,9 +439,8 @@ impl EngineState {
                 {
                     // The run of backspaces just undid the word whose typing
                     // triggered the FR-009 invalidation — the entry is restorable
-                    // again (reference history is a plain stack with no invalidation;
-                    // reference requires the chain to
-                    // pop past it).
+                    // again (the history is a plain stack with no invalidation;
+                    // the chain must pop past it).
                     self.word_history.revive_last();
                     self.spaces_after_commit = 1;
                 }
@@ -473,7 +478,7 @@ impl EngineState {
             self.restored_is_ascii = false;
         }
 
-        // (engine/mod.rs:1133-1138) — reset `has_non_letter_prefix` when the
+        // Reset `has_non_letter_prefix` when the
         // user starts typing a letter into an empty buffer. Without this, the DELETE
         // path's line 991 sets `has_non_letter_prefix = true` whenever the user empties
         // the buffer (whether via the restore-from-history window at line 924 or the
@@ -627,17 +632,23 @@ impl EngineState {
             self.raw_input.push(key, caps, shift);
         }
 
-        // A typed letter must NOT clear `shortcut_prefix` (gonhanh issue #107:
-        // special-char prefix). Reference (GV:engine/mod.rs) only clears the
-        // prefix on word boundaries, break keys, backspace/ESC/ctrl and in
-        // clear() — never in the letter path. Break chars such as `#`
+        // A typed letter must NOT clear `shortcut_prefix` (special-char prefix).
+        // The prefix is cleared only on word boundaries, break keys,
+        // backspace/ESC/ctrl and in clear() — never in the letter path. Break chars
+        // such as `#`
         // (Shift+3) or `(` (Shift+9) accumulate into `shortcut_prefix` while
         // the buffer is empty, and the letters that follow are appended to the
         // buffer by `process()`; the SPACE checkpoint then matches the full
         // `prefix + buffer` trigger (e.g. "#fne"). Clearing here dropped the
         // prefix so only "fne" was matched and the shortcut never fired.
 
-        self.process(key, caps, shift)
+        // Live double-tone English correction: when this keystroke completes a
+        // word with a doubled tone-marker consonant (ss/ff/rr/xx/jj), rewrite the
+        // display to the corrected word now instead of waiting for SPACE.
+        // `self.buf.len()` is the word length currently on screen.
+        let displayed = self.buf.len();
+        let result = self.process(key, caps, shift);
+        self.try_live_double_tone_correction(result, displayed)
     }
 }
 
