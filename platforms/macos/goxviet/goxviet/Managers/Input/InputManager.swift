@@ -46,6 +46,16 @@ class InputManager: LifecycleManaged {
     /// Tap lifecycle owner. Install/uninstall stays on the main run loop;
     /// every callback is forwarded to handleEvent below.
     private let tapController = EventTapController()
+
+    /// Pure keyDown decision chain (order unit-pinned in InputPipelineTests).
+    private lazy var pipeline = InputPipeline(
+        isToggleShortcut: { [weak self] keyCode, flags in
+            self?.currentShortcut.matches(keyCode: keyCode, flags: flags) ?? false
+        },
+        isEnabled: { SettingsManager.shared.isEnabled },
+        shouldSkipSource: { InputSourceMonitor.shared.shouldSkipVietnameseProcessing() },
+        isPassthroughMethod: { detectMethod().0 == .passthrough }
+    )
     private var mouseMonitor: Any?  // NSEvent monitor for mouse clicks
 
     // Running state for LifecycleManaged protocol
@@ -601,28 +611,20 @@ class InputManager: LifecycleManaged {
 
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
-        
-        // 4. Check for toggle shortcut (default: Control+Space)
-        if currentShortcut.matches(keyCode: keyCode, flags: flags) {
+
+        // KeyDown decision order lives in InputPipeline (pure, unit-pinned);
+        // side effects stay here so behavior is unchanged.
+        switch pipeline.handle(keyCode: keyCode, flags: flags) {
+        case .toggle:
             toggleEnabled()
             Log.info("Toggle shortcut triggered: \(currentShortcut.displayString)")
             return nil // Swallow event
-        }
-        
-        // 5. If IME is disabled, pass through
-        guard SettingsManager.shared.isEnabled else {
-            ime_clear_all_v2()
+        case .passthrough(let clearAll):
+            if clearAll {
+                ime_clear_all_v2()
+            }
             return Unmanaged.passUnretained(event)
-        }
-        
-        // 5.1. Check if Vietnamese is temporarily disabled due to non-Latin input source
-        if InputSourceMonitor.shared.shouldSkipVietnameseProcessing() {
-            ime_clear_all_v2()
-            return Unmanaged.passUnretained(event)
-        }
-        
-        // 6. Ignore events with command/control/option modifiers (except Shift)
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) {
+        case .modifierBypass:
             // Clear ALL state on modifier shortcuts (selection-delete, Cmd+A, Cmd+V, etc.)
             // This prevents stale buffer content from appearing after selection operations
             if freeDiacriticMode {
@@ -644,46 +646,28 @@ class InputManager: LifecycleManaged {
             }
 
             return Unmanaged.passUnretained(event)
-        }
-
-        // 6.1. Check for passthrough mode (iPhone Mirroring, games)
-        let (method, _) = detectMethod()
-        if method == .passthrough {
-            // Pass through without IME processing - remote device/game handles input
-            return Unmanaged.passUnretained(event)
-        }
-        
-        // 7. Handle ESC key for word restoration
-        if keyCode == 53 { // ESC key
+        case .esc:
             let (text, backspace, consumed) = ime_key_v2(UInt16(keyCode), false, false)
             if consumed {
                 injectText(text, backspaces: backspace, proxy: proxy)
                 return nil
             }
-        }
-        
-        // 8. Handle navigation keys (clear composition and pass through)
-        let navigationKeys: Set<UInt16> = [
-            36,  // Return
-            76,  // Enter
-            48,  // Tab
-            123, // Left arrow
-            124, // Right arrow
-            125, // Down arrow
-            126  // Up arrow
-        ]
-        
-        if navigationKeys.contains(keyCode) {
+            // Unconsumed ESC falls through to navigation/engine handling below.
+            if InputPipeline.navigationKeys.contains(keyCode) {
+                ime_clear_all_v2()
+                return Unmanaged.passUnretained(event)
+            }
+            return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
+        case .navigation:
             if freeDiacriticMode {
                 freeDiacriticMode = false
                 ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
             }
             ime_clear_all_v2()
             return Unmanaged.passUnretained(event)
+        case .engine:
+            return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
         }
-        
-        // 9. Process with Rust engine
-        return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
     }
     
     private func handleFlagsChanged(event: CGEvent, proxy: CGEventTapProxy) -> Unmanaged<CGEvent>? {
