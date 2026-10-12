@@ -21,6 +21,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var inputMethod: Int = 0 {
         didSet {
+            guard inputMethod != oldValue else { return }
             saveToDefaults(SettingsKey.inputMethod, value: inputMethod)
             syncToCore()
             postNotification(.inputMethodChanged, value: inputMethod)
@@ -29,6 +30,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var modernToneStyle: Bool = false {
         didSet {
+            guard modernToneStyle != oldValue else { return }
             saveToDefaults(SettingsKey.modernToneStyle, value: modernToneStyle)
             syncToCore()
             postNotification(.toneStyleChanged, value: modernToneStyle)
@@ -37,6 +39,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var restoreShortcutEnabled: Bool = true {
         didSet {
+            guard restoreShortcutEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.restoreShortcutEnabled, value: restoreShortcutEnabled)
             syncToCore()
             postNotification(.restoreShortcutChanged, value: restoreShortcutEnabled)
@@ -45,6 +48,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var restoreShortcut: RestoreShortcut = RestoreShortcut.load() {
         didSet {
+            guard restoreShortcut != oldValue else { return }
             restoreShortcut.save()
             postNotification(.restoreShortcutChanged, value: restoreShortcutEnabled)
         }
@@ -52,6 +56,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var freeToneEnabled: Bool = false {
         didSet {
+            guard freeToneEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.freeToneEnabled, value: freeToneEnabled)
             syncToCore()
             postNotification(.freeToneChanged, value: freeToneEnabled)
@@ -60,6 +65,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var instantRestoreEnabled: Bool = true {
         didSet {
+            guard instantRestoreEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.instantRestoreEnabled, value: instantRestoreEnabled)
             syncToCore()
             postNotification(.instantRestoreChanged, value: instantRestoreEnabled)
@@ -68,6 +74,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var smartModeEnabled: Bool = true {
         didSet {
+            guard smartModeEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.smartModeEnabled, value: smartModeEnabled)
             postNotification(.smartModeChanged, value: smartModeEnabled)
         }
@@ -75,12 +82,14 @@ final class SettingsManager: ObservableObject {
     
     @Published var autoDisableForNonLatin: Bool = true {
         didSet {
+            guard autoDisableForNonLatin != oldValue else { return }
             saveToDefaults(SettingsKey.autoDisableForNonLatin, value: autoDisableForNonLatin)
         }
     }
     
     @Published var hideFromDock: Bool = false {
         didSet {
+            guard hideFromDock != oldValue else { return }
             saveToDefaults(SettingsKey.hideFromDock, value: hideFromDock)
             // Use legacy notification for now (hideFromDockChanged not in TypedNotifications yet)
             NotificationCenter.default.post(name: NSNotification.Name("hideFromDockChanged"), object: hideFromDock)
@@ -91,6 +100,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var outputEncoding: OutputEncoding = .unicode {
         didSet {
+            guard outputEncoding != oldValue else { return }
             saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
             syncToCore()
             postNotification(.outputEncodingChanged, value: outputEncoding)
@@ -100,6 +110,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var shiftBackspaceEnabled: Bool = false {
         didSet {
+            guard shiftBackspaceEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.shiftBackspaceEnabled, value: shiftBackspaceEnabled)
             postNotification(.shiftBackspaceEnabledChanged, value: shiftBackspaceEnabled)
             Log.info("Shift+Backspace \(shiftBackspaceEnabled ? "enabled" : "disabled")")
@@ -108,6 +119,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var textExpansionEnabled: Bool = true {
         didSet {
+            guard textExpansionEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.textExpansionEnabled, value: textExpansionEnabled)
             // TODO: v2 API doesn't support shortcuts yet
             // _ = RustBridgeSafe.shared.setShortcutsEnabled(textExpansionEnabled)
@@ -120,6 +132,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var escRestoreEnabled: Bool = false {
         didSet {
+            guard escRestoreEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
             postNotification(.escRestoreChanged, value: escRestoreEnabled)
         }
@@ -127,6 +140,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var bracketShortcutsEnabled: Bool = false {
         didSet {
+            guard bracketShortcutsEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.bracketShortcutsEnabled, value: bracketShortcutsEnabled)
             postNotification(.bracketShortcutsChanged, value: bracketShortcutsEnabled)
         }
@@ -134,6 +148,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var foreignConsonantsEnabled: Bool = false {
         didSet {
+            guard foreignConsonantsEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.foreignConsonantsEnabled, value: foreignConsonantsEnabled)
             postNotification(.foreignConsonantsChanged, value: foreignConsonantsEnabled)
         }
@@ -141,6 +156,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var autoCapitaliseEnabled: Bool = false {
         didSet {
+            guard autoCapitaliseEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.autoCapitaliseEnabled, value: autoCapitaliseEnabled)
             postNotification(.autoCapitaliseChanged, value: autoCapitaliseEnabled)
         }
@@ -148,6 +164,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var wordHistoryEnabled: Bool = false {
         didSet {
+            guard wordHistoryEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
             postNotification(.wordHistoryChanged, value: wordHistoryEnabled)
         }
@@ -995,28 +1012,13 @@ final class SettingsManager: ObservableObject {
         
         // Setup shortcuts auto-save and sync
         setupShortcutsObserver()
-        
-        // Observe external changes (from settings window, menu, etc.)
-        NotificationCenter.default.publisher(for: .inputMethodChanged)
-            .compactMap { $0.object as? Int }
-            .sink { [weak self] method in
-                self?.setInputMethod(method)
-            }
-            .store(in: &cancellables)
-        
-        NotificationCenter.default.publisher(for: .toneStyleChanged)
-            .compactMap { $0.object as? Bool }
-            .sink { [weak self] modern in
-                self?.setModernToneStyle(modern)
-            }
-            .store(in: &cancellables)
-        
-        NotificationCenter.default.publisher(for: .smartModeChanged)
-            .compactMap { $0.object as? Bool }
-            .sink { [weak self] enabled in
-                self?.setSmartModeEnabled(enabled)
-            }
-            .store(in: &cancellables)
+
+        // NOTE: SettingsManager deliberately does NOT observe its own
+        // inputMethodChanged/toneStyleChanged/smartModeChanged notifications.
+        // It is the sole poster of those three names, and the setters it would
+        // re-enter no-op on identical values, so the observers only queued
+        // redundant main-thread work (and could stall the main thread under
+        // test). External callers invoke the setters directly.
     }
     
     /// Clean up all observers and subscriptions

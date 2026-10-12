@@ -261,7 +261,8 @@ class InputSourceMonitor: LifecycleManaged {
     }
     
     /// Check if the input source is Latin-based
-    private func isLatinInputSource(_ inputSourceId: String) -> Bool {
+    /// Internal: also used by InputManager to decide when to re-enable after Unicode Hex
+    func isLatinInputSource(_ inputSourceId: String) -> Bool {
         // Special case: generic keylayout without specific language is usually Latin
         if inputSourceId.hasPrefix("com.apple.keylayout.") {
             // If not in non-Latin list, assume Latin
@@ -276,7 +277,8 @@ class InputSourceMonitor: LifecycleManaged {
     // MARK: - State Management
     
     /// Temporarily disable Vietnamese input
-    private func temporarilyDisable() {
+    /// Internal: also called by InputManager when Unicode Hex Input becomes active
+    func temporarilyDisable() {
         // Save current state
         stateBeforeDisable = SettingsManager.shared.isEnabled
         
@@ -304,7 +306,8 @@ class InputSourceMonitor: LifecycleManaged {
     }
     
     /// Restore Vietnamese input state
-    private func restoreState() {
+    /// Internal: also called by InputManager when leaving Unicode Hex Input
+    func restoreState() {
         guard isTemporarilyDisabled else {
             return
         }

@@ -6,8 +6,9 @@
 //
 
 import XCTest
-@testable import GoxViet
+@testable import goxviet
 
+@MainActor
 final class PerAppModeManagerEnhancedTests: XCTestCase {
     
     var manager: PerAppModeManagerEnhanced!
@@ -308,22 +309,25 @@ final class PerAppModeManagerEnhancedTests: XCTestCase {
         manager.stop()
     }
     
-    func testConcurrentRefresh() throws {
+    func testConcurrentRefresh() async throws {
         manager.start()
         
         let expectation = self.expectation(description: "Concurrent refresh")
         expectation.expectedFulfillmentCount = 10
         
-        let queue = DispatchQueue(label: "test.refresh", attributes: .concurrent)
-        
-        for _ in 0..<10 {
-            queue.async {
-                self.manager.refresh()
-                expectation.fulfill()
+        // refresh() is MainActor-isolated (Swift 6 default isolation), so the
+        // refreshes must hop onto the MainActor: the old direct calls from a
+        // background dispatch queue trapped off-actor and killed the test runner.
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 {
+                group.addTask { @MainActor in
+                    self.manager.refresh()
+                    expectation.fulfill()
+                }
             }
         }
         
-        waitForExpectations(timeout: 10.0)
+        await fulfillment(of: [expectation], timeout: 10.0)
         manager.stop()
     }
     

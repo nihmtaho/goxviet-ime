@@ -226,6 +226,16 @@ class InputManager: LifecycleManaged {
         
         // Start input source monitor (auto-disable for non-Latin keyboards)
         InputSourceMonitor.shared.start()
+
+        // Start Unicode Hex Input watcher (auto-disable while hex entry is active).
+        // Must start after InputSourceMonitor: DNC delivers observers in
+        // registration order, so the monitor sees the transition first.
+        // The callback is installed before start() so a launch that happens while
+        // Unicode Hex Input is already the current source is handled too.
+        InputSourceWatcher.shared.onCurrentSourceChanged = { [weak self] sourceID in
+            self?.handleInputSourceChanged(sourceID)
+        }
+        InputSourceWatcher.shared.start()
     }
     
     func stop() {
@@ -255,7 +265,8 @@ class InputManager: LifecycleManaged {
         
         PerAppModeManagerEnhanced.shared.stop()
         InputSourceMonitor.shared.stop()
-        
+        InputSourceWatcher.shared.stop()
+
         isRunning = false
         Log.info("InputManager stopped")
     }
@@ -317,7 +328,28 @@ class InputManager: LifecycleManaged {
             Log.info("Focus moved INTO text input")
         }
     }
-    
+
+    // MARK: - Input Source Watching
+
+    /// Handle input source changes from InputSourceWatcher.
+    /// Vietnamese processing is disabled while Unicode Hex Input is active, and
+    /// re-enabled when the user switches to a Latin source again.
+    /// Reuses InputSourceMonitor's temporary-disable machinery (no new state store).
+    /// Internal (not private) so InputSourceWatcherTests can drive the gating logic.
+    func handleInputSourceChanged(_ sourceID: String) {
+        if InputSourceWatcher.isUnicodeHexInput(sourceID) {
+            InputSourceMonitor.shared.temporarilyDisable()
+        } else if InputSourceMonitor.shared.isLatinInputSource(sourceID) {
+            // Exit path: only re-enable if the user has auto-restore (autoDisableForNonLatin)
+            // on. Hex-entry disable stays unconditional (Unicode Hex makes the IME
+            // inoperable), but users who turned auto-restore off expect to re-enable
+            // manually, so we must not silently re-enable them here.
+            if SettingsManager.shared.autoDisableForNonLatin {
+                InputSourceMonitor.shared.restoreState()
+            }
+        }
+    }
+
     // MARK: - Configuration
     
     private func setupObservers() {

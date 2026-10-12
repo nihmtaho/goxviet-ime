@@ -8,11 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		964248E32F3DB9EC00F9DA20 /* libgoxviet_core.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 96DB42402F0B897C00C435C2 /* libgoxviet_core.a */; };
+		96A921702EF531D900BE0070 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 96A9216F2EF531D900BE0070 /* XCTest.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		96A921572EF531D900BE0070 /* goxviet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = goxviet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		96DB42402F0B897C00C435C2 /* libgoxviet_core.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libgoxviet_core.a; sourceTree = "<group>"; };
+		96A9216B2EF531D900BE0070 /* goxvietTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = goxvietTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		96A9216F2EF531D900BE0070 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -20,6 +23,23 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = goxviet;
 			sourceTree = "<group>";
+		};
+		96A9216A2EF531D900BE0070 /* goxvietTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				96A921712EF531D900BE0070 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			path = goxvietTests;
+			sourceTree = "<group>";
+		};
+		96A921712EF531D900BE0070 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				CleanArchitectureFFITests.swift,
+				RustBridgeSafeTests.swift,
+				WindowMemorySafetyTests.swift,
+			);
+			target = 96A921652EF531D900BE0070 /* goxvietTests */;
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -32,6 +52,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		96A921722EF531D900BE0070 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				96A921702EF531D900BE0070 /* XCTest.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -39,9 +67,18 @@
 			isa = PBXGroup;
 			children = (
 				96A921592EF531D900BE0070 /* goxviet */,
+				96A921692EF531D900BE0070 /* goxvietTests */,
 				96DB423F2F0B897C00C435C2 /* Frameworks */,
 				96A921582EF531D900BE0070 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		96A921692EF531D900BE0070 /* goxvietTests */ = {
+			isa = PBXGroup;
+			children = (
+				96A9216A2EF531D900BE0070 /* goxvietTests */,
+			);
+			name = goxvietTests;
 			sourceTree = "<group>";
 		};
 		96A921582EF531D900BE0070 /* Products */ = {
@@ -61,6 +98,16 @@
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
+
+/* Begin PBXContainerItemProxy section */
+		96A9216E2EF531D900BE0070 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 96A9214F2EF531D800BE0070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 96A921562EF531D900BE0070;
+			remoteInfo = goxviet;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXNativeTarget section */
 		96A921562EF531D900BE0070 /* goxviet */ = {
@@ -84,6 +131,26 @@
 			productName = VietnameseIMEFast;
 			productReference = 96A921572EF531D900BE0070 /* goxviet.app */;
 			productType = "com.apple.product-type.application";
+		};
+		96A921652EF531D900BE0070 /* goxvietTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 96A921662EF531D900BE0070 /* Build configuration list for PBXNativeTarget "goxvietTests" */;
+			buildPhases = (
+				96A921732EF531D900BE0070 /* Sources */,
+				96A921722EF531D900BE0070 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				96A9216D2EF531D900BE0070 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				96A9216A2EF531D900BE0070 /* goxvietTests */,
+			);
+			name = goxvietTests;
+			productName = goxvietTests;
+			productReference = 96A9216B2EF531D900BE0070 /* goxvietTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -117,9 +184,18 @@
 			projectRoot = "";
 			targets = (
 				96A921562EF531D900BE0070 /* goxviet */,
+				96A921652EF531D900BE0070 /* goxvietTests */,
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXTargetDependency section */
+		96A9216D2EF531D900BE0070 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 96A921562EF531D900BE0070 /* goxviet */;
+			targetProxy = 96A9216E2EF531D900BE0070 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
 		96A921552EF531D900BE0070 /* Resources */ = {
@@ -133,6 +209,13 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		96A921532EF531D900BE0070 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		96A921732EF531D900BE0070 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -374,6 +457,32 @@
 			};
 			name = Release;
 		};
+		96A921742EF531D900BE0070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.goxviet.ime.goxvietTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/goxviet.app/Contents/MacOS/goxviet";
+			};
+			name = Debug;
+		};
+		96A921752EF531D900BE0070 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.goxviet.ime.goxvietTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/goxviet.app/Contents/MacOS/goxviet";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -391,6 +500,15 @@
 			buildConfigurations = (
 				96A921632EF531D900BE0070 /* Debug */,
 				96A921642EF531D900BE0070 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		96A921662EF531D900BE0070 /* Build configuration list for PBXNativeTarget "goxvietTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				96A921742EF531D900BE0070 /* Debug */,
+				96A921752EF531D900BE0070 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

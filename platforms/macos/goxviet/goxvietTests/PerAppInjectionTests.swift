@@ -8,6 +8,7 @@
 import XCTest
 @testable import goxviet
 
+@MainActor
 final class PerAppInjectionTests: XCTestCase {
 
     var manager: PerAppInjectionManager!
