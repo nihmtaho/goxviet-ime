@@ -171,7 +171,10 @@ impl EngineState {
     pub(in crate::infrastructure::engine) fn backspace_live_double_tone(
         &mut self,
     ) -> Option<Result> {
-        if self.method != 0 || self.raw_input.len() <= self.buf.len() {
+        if self.method != 0
+            || self.raw_input.len() <= self.buf.len()
+            || !has_doubled_tone_marker(self.raw_input.as_slice_ref())
+        {
             return None;
         }
         let displayed = self.buf.to_full_string();
