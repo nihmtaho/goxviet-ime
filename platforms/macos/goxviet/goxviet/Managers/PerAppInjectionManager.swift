@@ -37,7 +37,12 @@ final class PerAppInjectionManager {
     }
 
     func reset(bundleId: String) {
-        profiles[bundleId] = PerAppInjectionProfile(bundleId: bundleId)
+        // Restore the effective default: builtin registry entries (e.g. Foxit
+        // char-by-char) apply here too, otherwise a reset would silently
+        // change behavior to .auto for those apps.
+        var fresh = PerAppInjectionProfile(bundleId: bundleId)
+        fresh.injectionMethod = Self.builtinStrategies[bundleId] ?? .auto
+        profiles[bundleId] = fresh
         save()
     }
 

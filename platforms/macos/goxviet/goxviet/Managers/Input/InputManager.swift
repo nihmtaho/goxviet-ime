@@ -548,6 +548,10 @@ class InputManager: LifecycleManaged {
     }
     
     func setInputMethod(_ method: Int) {
+        guard method == 0 || method == 1 else {
+            Log.error("Invalid input method: \(method)")
+            return
+        }
         settings.setInputMethod(method)
         ime_method_v2(UInt8(method))
 
@@ -670,11 +674,8 @@ class InputManager: LifecycleManaged {
                 injectText(text, backspaces: backspace, proxy: proxy)
                 return nil
             }
-            // Unconsumed ESC falls through to navigation/engine handling below.
-            if InputPipeline.navigationKeys.contains(keyCode) {
-                engine.clearAll()
-                return Unmanaged.passUnretained(event)
-            }
+            // Unconsumed ESC is not a navigation key (53 ∉ navigationKeys),
+            // so it always goes to the engine.
             return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
         case .navigation:
             if freeDiacriticMode {

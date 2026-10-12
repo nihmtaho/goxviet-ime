@@ -26,20 +26,8 @@
 		};
 		96A9216A2EF531D900BE0070 /* goxvietTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				96A921712EF531D900BE0070 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
-			);
 			path = goxvietTests;
 			sourceTree = "<group>";
-		};
-		96A921712EF531D900BE0070 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				CleanArchitectureFFITests.swift,
-				RustBridgeSafeTests.swift,
-				WindowMemorySafetyTests.swift,
-			);
-			target = 96A921652EF531D900BE0070 /* goxvietTests */;
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 

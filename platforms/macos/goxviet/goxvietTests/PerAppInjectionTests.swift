@@ -82,6 +82,16 @@ final class PerAppInjectionTests: XCTestCase {
         XCTAssertEqual(manager.profile(for: Self.foxitBundleId).injectionMethod, .fast)
     }
 
+    /// Reset must restore the effective default — the builtin entry for
+    /// registry apps, .auto otherwise — not a blank profile.
+    func testResetRestoresBuiltinForFoxit() {
+        var p = PerAppInjectionProfile(bundleId: Self.foxitBundleId)
+        p.injectionMethod = .fast
+        manager.setProfile(p)
+        manager.reset(bundleId: Self.foxitBundleId)
+        XCTAssertEqual(manager.profile(for: Self.foxitBundleId).injectionMethod, .charByChar)
+    }
+
     /// Apps without a registry entry keep the default .auto behavior.
     func testUnknownAppKeepsAutoStrategy() {
         XCTAssertEqual(manager.profile(for: "com.example.no.registry").injectionMethod, .auto)

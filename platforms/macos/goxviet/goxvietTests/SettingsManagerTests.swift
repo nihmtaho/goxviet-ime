@@ -271,6 +271,12 @@ final class SettingsManagerTests: XCTestCase {
         
         // Should have persisted value
         XCTAssertEqual(newManager.inputMethod, 1)
+        // And the value must be readable back from UserDefaults itself.
+        // Saves are debounced (0.3 s), so wait out the window first.
+        let saved = expectation(description: "debounced save fired")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { saved.fulfill() }
+        wait(for: [saved], timeout: 1.0)
+        XCTAssertEqual(UserDefaults.standard.integer(forKey: SettingsKey.inputMethod), 1)
     }
     
     // MARK: - Shortcut Tests
