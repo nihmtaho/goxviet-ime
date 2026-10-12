@@ -13,6 +13,7 @@ Four-phase upgrade of GoxViet, sequenced as **"port first, refactor second"** (A
 1. **Phase 1 – Port:** Merge missing features/fixes from the reference implementation (snapshot ≈ releases) into the current Rust engine, monolith-vs-monolith, each item guarded by a regression test.
 2. **Phase 2 – Refactor core:** Decompose the ~7,000-line `core/src/infrastructure/engine/mod.rs` into cohesive SOLID modules behind a stable facade, protected by the Phase-1 test net.
 3. **Phase 3 – macOS:** Apple-Silicon-only build (drop Intel/x86_64), port reference macOS *behavioral* fixes, refactor the Swift layer toward MVC/SOLID. **The GoxViet UI is preserved** — no reference UI, branding, or names are copied.
+3.5. **Phase 3.1 – Live double-tone fix:** English words with doubled Telex tone-marker consonants (ss/ff/rr/xx/jj) correct at the next keystroke, not only at word boundary. Core-only. **Shipped in 2.1.0.**
 4. **Phase 4 – Windows plan (docs only):** A TSF + Rust-FFI architecture plan and milestone roadmap. No Windows code in this branch.
 
 Reference sources:
@@ -193,6 +194,7 @@ Phase 2: refactor(core): engine decomposition (1 PR per module family)
 Phase 3: build(macos) arm64-only ─┐ (can run parallel to Phase 1)
          feat(macos): behavior ports ─┤
          refactor(macos): MVC pipeline split (per-extraction commits)
+Phase 3.1: fix(core): live double-tone correction (1 PR)
 Phase 4: docs(windows): TSF plan + rules update (final PR)
 ```
 

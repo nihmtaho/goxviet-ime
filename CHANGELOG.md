@@ -71,6 +71,10 @@
 
 - **Accessibility permission refresh on app activation** (spec §6.2): the 1-second `AXIsProcessTrusted()` polling timer in `AppDelegate` is removed; the permission check now runs from `didBecomeActiveNotification` (via `AppDelegate.permissionRefreshAction(granted:isModalActive:isInputManagerRunning:)`), so returning from System Settings after granting the permission picks it up without continuous background polling.
 
+### Fixed
+
+- **Live double-tone English correction** (core, spec §1 Phase 3.1): doubled Telex tone-marker consonants in qualifying English words (e.g. `dissp` → `disp`) now correct at the next keystroke while typing, not only at word end. Telex only, requires English auto-restore enabled, and a cheap pre-gate scan keeps ordinary typing cost at zero extra work. Word-boundary (SPACE) behavior unchanged; contract tests in `core/tests/double_tone_live_test.rs`.
+
 ### Refactored
 
 - **`InputManager` decomposed into MVC collaborators** (spec §6.3): `EventTapController` (thin CGEventTap owner, no policy/engine/UI), `InputPipeline` (pure keyDown decision order: toggle → enabled → source-skip → modifier-bypass → passthrough → ESC → nav → engine), `InjectionCoordinator` (inject → per-app profile → strategy dispatch), and `InputModePolicy` (whether processing applies and where toggle state persists — smart-mode per-app vs global, unit-tested) each extracted as their own commit; `InputManager` keeps lifecycle/orchestration and the collaborators are kept, not rewritten. No behavior change.
