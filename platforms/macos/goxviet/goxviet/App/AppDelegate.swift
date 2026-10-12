@@ -74,8 +74,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         PerAppInjectionManager.shared = PerAppInjectionManager()
         DebugLogger.shared = DebugLogger()
 
-        // Create InputManager singleton on main actor (init has @MainActor dependencies)
-        InputManager.shared = InputManager()
+        // Create InputManager singleton on main actor (init has @MainActor dependencies).
+        // Composition root: engine + settings collaborators are wired explicitly.
+        InputManager.shared = InputManager(engine: DefaultKeyboardEngine(),
+                                            settings: SettingsManager.shared)
 
         // Apply Dock visibility from user preference
         applyActivationPolicyFromPreference()

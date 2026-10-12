@@ -50,11 +50,15 @@ class InputManager: LifecycleManaged {
     /// Per-app injection dispatch (wraps kept TextInjector; strategies untouched).
     private let injectionCoordinator = InjectionCoordinator()
 
+    // Injected collaborators (composition root: AppDelegate).
+    private let engine: KeyboardEngine
+    private let settings: SettingsProviding
+
     /// Per-app mode decisions (kept PerAppModeManagerEnhanced collaborates).
     private lazy var modePolicy = InputModePolicy(
-        isEnabled: { SettingsManager.shared.isEnabled },
+        isEnabled: { [weak self] in self?.settings.isEnabled ?? false },
         shouldSkipSource: { InputSourceMonitor.shared.shouldSkipVietnameseProcessing() },
-        smartModeEnabled: { SettingsManager.shared.smartModeEnabled },
+        smartModeEnabled: { [weak self] in self?.settings.smartModeEnabled ?? false },
         setStateForCurrentApp: { PerAppModeManagerEnhanced.shared.setStateForCurrentApp($0) }
     )
 
@@ -98,7 +102,11 @@ class InputManager: LifecycleManaged {
     private var freeDiacriticMode = false
 
     
-    init() {
+    init(engine: KeyboardEngine = DefaultKeyboardEngine(),
+         settings: SettingsProviding = SettingsManager.shared) {
+        self.engine = engine
+        self.settings = settings
+
         // Initialize Rust bridge v2
         ime_init_v2()
 
@@ -302,7 +310,7 @@ class InputManager: LifecycleManaged {
             
             // Only clear buffers if currently focused on text input
             if self.isFocusedOnTextInput {
-                ime_clear_all_v2()
+                engine.clearAll()
                 TextInjector.shared.clearSessionBuffer()
                 Log.info("Mouse click on text input - cleared all buffers")
             } else {
@@ -338,7 +346,7 @@ class InputManager: LifecycleManaged {
             // on. Hex-entry disable stays unconditional (Unicode Hex makes the IME
             // inoperable), but users who turned auto-restore off expect to re-enable
             // manually, so we must not silently re-enable them here.
-            if SettingsManager.shared.autoDisableForNonLatin {
+            if settings.autoDisableForNonLatin {
                 InputSourceMonitor.shared.restoreState()
             }
         }
@@ -517,7 +525,7 @@ class InputManager: LifecycleManaged {
         if !enabled && freeDiacriticMode {
             freeDiacriticMode = false
             ime_instant_restore_v2(settings.instantRestoreEnabled)
-            ime_clear_all_v2()
+            engine.clearAll()
         }
 
         // Update SettingsManager
@@ -528,7 +536,7 @@ class InputManager: LifecycleManaged {
         
         // Clear buffer when toggling (only if InputManager is running)
         if isRunning {
-            ime_clear_v2()
+            engine.clearBuffer()
         }
         
         Log.info("IME \(enabled ? "enabled" : "disabled")")
@@ -633,7 +641,7 @@ class InputManager: LifecycleManaged {
             return nil // Swallow event
         case .passthrough(let clearAll):
             if clearAll {
-                ime_clear_all_v2()
+                engine.clearAll()
             }
             return Unmanaged.passUnretained(event)
         case .modifierBypass:
@@ -641,9 +649,9 @@ class InputManager: LifecycleManaged {
             // This prevents stale buffer content from appearing after selection operations
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
             }
-            ime_clear_all_v2()
+            engine.clearAll()
 
             // Cmd+Space (Spotlight) or Option+Space (Raycast/Alfred):
             // Spotlight/Raycast opens on keyDown — by the time this async block runs on the
@@ -659,23 +667,23 @@ class InputManager: LifecycleManaged {
 
             return Unmanaged.passUnretained(event)
         case .esc:
-            let (text, backspace, consumed) = ime_key_v2(UInt16(keyCode), false, false)
+            let (text, backspace, consumed) = engine.processKey(UInt16(keyCode), caps: false, ctrl: false)
             if consumed {
                 injectText(text, backspaces: backspace, proxy: proxy)
                 return nil
             }
             // Unconsumed ESC falls through to navigation/engine handling below.
             if InputPipeline.navigationKeys.contains(keyCode) {
-                ime_clear_all_v2()
+                engine.clearAll()
                 return Unmanaged.passUnretained(event)
             }
             return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
         case .navigation:
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
             }
-            ime_clear_all_v2()
+            engine.clearAll()
             return Unmanaged.passUnretained(event)
         case .engine:
             return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
@@ -747,15 +755,15 @@ class InputManager: LifecycleManaged {
                 ime_instant_restore_v2(false)
                 Log.info("Free diacritic mode ON")
             } else {
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
-                ime_clear_all_v2()
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
+                engine.clearAll()
                 Log.info("Free diacritic mode OFF")
             }
         } else if flags.contains(.maskCommand) || flags.contains(.maskAlternate) {
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
-                ime_clear_all_v2()
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
+                engine.clearAll()
                 Log.info("Free diacritic mode cancelled by Cmd/Opt")
             }
         }
@@ -819,8 +827,8 @@ class InputManager: LifecycleManaged {
         // Call Rust engine for other keys (use extended API to preserve Shift state)
         // Respect SettingsManager: only treat Shift as special for engine when user enabled Shift+Backspace
         // Only let the Rust engine treat Shift specially when the user enabled Shift+Backspace.
-        let useShiftForEngine = (shift && SettingsManager.shared.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = ime_key_ext_v2(UInt16(keyCode), caps, ctrl, useShiftForEngine)
+        let useShiftForEngine = (shift && settings.shiftBackspaceEnabled)
+        let (text, backspace, consumed) = engine.processKeyExt(UInt16(keyCode), caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed the key
         if !consumed {
@@ -829,7 +837,7 @@ class InputManager: LifecycleManaged {
             // the next word. Bracket keys are excluded (double-press detection needs state).
             let isBracketKey = (keyCode == KeyCodes.lbracket || keyCode == KeyCodes.rbracket)
             if keyCode.isBreakKey && !isBracketKey {
-                ime_clear_v2()
+                engine.clearBuffer()
             }
             Log.skip()
             return Unmanaged.passUnretained(event)
@@ -851,10 +859,10 @@ class InputManager: LifecycleManaged {
         // Break keys reset composition context, so buffer should be cleared.
         // EXCEPTION: bracket keys ([, ]) must NOT clear when handled as shortcuts — the engine
         // stores `last_bracket_key` to detect double-press ([[ → [, ]] → ]). Calling
-        // ime_clear_v2() after the first [ would wipe that state before the second [ arrives.
+        // engine.clearBuffer() after the first [ would wipe that state before the second [ arrives.
         let isBracketKey = (keyCode == KeyCodes.lbracket || keyCode == KeyCodes.rbracket)
         if keyCode.isBreakKey && !isBracketKey {
-            ime_clear_v2()
+            engine.clearBuffer()
             Log.info("Cleared buffer after break key: \(keyCode)")
         }
         
@@ -888,11 +896,11 @@ class InputManager: LifecycleManaged {
         let rightIsDown = CGEventSource.keyState(.combinedSessionState, key: rightShiftKey)
         let shiftActive = shift || leftIsDown || rightIsDown
 
-        if shiftActive && SettingsManager.shared.shiftBackspaceEnabled {
+        if shiftActive && settings.shiftBackspaceEnabled {
             guard let src = CGEventSource(stateID: .privateState) else { return }
             
             // Clear engine buffer since we're deleting the entire word
-            ime_clear_all_v2()
+            engine.clearAll()
             
             // Send Option+Backspace (native macOS word delete)
             TextInjector.shared.postKey(51, source: src, flags: .maskAlternate, proxy: proxy)
@@ -902,8 +910,8 @@ class InputManager: LifecycleManaged {
         
         // Process DELETE through Rust engine (use extended API to preserve Shift state)
         // When processing DELETE, ensure engine sees Shift only if feature enabled
-        let useShiftForEngine = (shiftActive && SettingsManager.shared.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = ime_key_ext_v2(51, caps, ctrl, useShiftForEngine)
+        let useShiftForEngine = (shiftActive && settings.shiftBackspaceEnabled)
+        let (text, backspace, consumed) = engine.processKeyExt(51, caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed and has content to replace
         if consumed {
@@ -978,7 +986,7 @@ extension InputManager {
     }
     
     func clearComposition() {
-        ime_clear_v2()
+        engine.clearBuffer()
     }
     
     func getCurrentShortcut() -> KeyboardShortcut {
