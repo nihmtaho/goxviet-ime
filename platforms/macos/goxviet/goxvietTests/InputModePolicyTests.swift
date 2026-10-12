@@ -13,28 +13,6 @@ import XCTest
 @MainActor
 final class InputModePolicyTests: XCTestCase {
 
-    /// Table-driven gate matrix: (isEnabled, sourceSkip) → shouldProcessInput.
-    func testShouldProcessInputMatrix() {
-        let cases: [(enabled: Bool, sourceSkip: Bool, expected: Bool)] = [
-            (true, false, true),   // normal typing: Vietnamese processes
-            (true, true, false),   // non-Latin source: skip even when enabled
-            (false, false, false), // IME off: pass through
-            (false, true, false),  // off + foreign source: still off
-        ]
-        for c in cases {
-            let policy = InputModePolicy(
-                isEnabled: { c.enabled },
-                shouldSkipSource: { c.sourceSkip },
-                smartModeEnabled: { false },
-                setStateForCurrentApp: { _ in XCTFail("gate must not write per-app state") }
-            )
-            XCTAssertEqual(
-                policy.shouldProcessInput(), c.expected,
-                "enabled=\(c.enabled) sourceSkip=\(c.sourceSkip)"
-            )
-        }
-    }
-
     func testNoteEnabledChangeWritesPerAppStateOnlyInSmartMode() {
         // Smart mode ON: enable and disable both persist to the current app.
         for enabled in [true, false] {

@@ -118,7 +118,7 @@ class InputManager: LifecycleManaged {
         loadSavedSettings()
 
         // Sync shortcuts to engine after initialization
-        SettingsManager.shared.syncShortcutsToEngine()
+        settings.syncShortcutsToEngine()
 
         // Coordinator reads the live tap-location flag (remote-desktop toggle restarts the tap).
         injectionCoordinator.useSessionTap = { [weak self] in self?.useSessionTap ?? false }
@@ -519,8 +519,6 @@ class InputManager: LifecycleManaged {
     }
     
     func setEnabled(_ enabled: Bool) {
-        let settings = SettingsManager.shared
-
         // Exit free diacritic mode when IME is disabled
         if !enabled && freeDiacriticMode {
             freeDiacriticMode = false
@@ -528,7 +526,7 @@ class InputManager: LifecycleManaged {
             engine.clearAll()
         }
 
-        // Update SettingsManager
+        // Persist via the injected seam (never SettingsManager.shared here)
         settings.setEnabled(enabled)
 
         // Update Rust engine
@@ -546,11 +544,11 @@ class InputManager: LifecycleManaged {
     }
     
     func toggleEnabled() {
-        setEnabled(!SettingsManager.shared.isEnabled)
+        setEnabled(!settings.isEnabled)
     }
     
     func setInputMethod(_ method: Int) {
-        SettingsManager.shared.setInputMethod(method)
+        settings.setInputMethod(method)
         ime_method_v2(UInt8(method))
 
         // Sprint D (T6.3): load data-driven InputMethodConfig via new FFI endpoint
@@ -566,20 +564,20 @@ class InputManager: LifecycleManaged {
     }
     
     func setModernToneStyle(_ modern: Bool) {
-        SettingsManager.shared.setModernToneStyle(modern)
+        settings.setModernToneStyle(modern)
         ime_modern_v2(modern)
         Log.info("Modern tone style: \(modern ? "enabled" : "disabled")")
     }
     
     func setInstantRestore(_ enabled: Bool) {
-        SettingsManager.shared.setInstantRestoreEnabled(enabled)
+        settings.setInstantRestoreEnabled(enabled)
         ime_instant_restore_v2(enabled)
         Log.info("Instant auto-restore: \(enabled ? "enabled" : "disabled")")
     }
     
     func reloadShortcuts() {
         // Sync all shortcuts from SettingsManager to the engine
-        SettingsManager.shared.syncShortcutsToEngine()
+        settings.syncShortcutsToEngine()
         Log.info("Shortcuts reloaded via SettingsManager sync")
     }
     
@@ -982,7 +980,7 @@ class InputManager: LifecycleManaged {
 
 extension InputManager {
     func getCurrentState() -> Bool {
-        return SettingsManager.shared.isEnabled
+        return settings.isEnabled
     }
     
     func clearComposition() {
@@ -999,12 +997,12 @@ extension InputManager {
     }
     
     func setRestoreShortcutEnabled(_ enabled: Bool) {
-        SettingsManager.shared.setRestoreShortcutEnabled(enabled)
+        settings.setRestoreShortcutEnabled(enabled)
         restoreShortcutEnabled = enabled
     }
     
     func setFreeTone(_ enabled: Bool) {
-        SettingsManager.shared.setFreeToneEnabled(enabled)
+        settings.setFreeToneEnabled(enabled)
         ime_free_tone_v2(enabled)
     }
 }

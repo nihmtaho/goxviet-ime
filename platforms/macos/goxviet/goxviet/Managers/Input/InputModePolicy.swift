@@ -14,11 +14,6 @@ struct InputModePolicy {
     var smartModeEnabled: () -> Bool
     var setStateForCurrentApp: (Bool) -> Void
 
-    /// Combined keyDown gate: IME enabled AND current source allows Vietnamese.
-    func shouldProcessInput() -> Bool {
-        isEnabled() && !shouldSkipSource()
-    }
-
     /// Persist per-app state after a toggle — smart mode only, else global.
     func noteEnabledChange(_ enabled: Bool) {
         if smartModeEnabled() {
