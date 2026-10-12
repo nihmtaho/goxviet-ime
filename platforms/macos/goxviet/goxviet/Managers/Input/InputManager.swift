@@ -50,13 +50,21 @@ class InputManager: LifecycleManaged {
     /// Per-app injection dispatch (wraps kept TextInjector; strategies untouched).
     private let injectionCoordinator = InjectionCoordinator()
 
+    /// Per-app mode decisions (kept PerAppModeManagerEnhanced collaborates).
+    private lazy var modePolicy = InputModePolicy(
+        isEnabled: { SettingsManager.shared.isEnabled },
+        shouldSkipSource: { InputSourceMonitor.shared.shouldSkipVietnameseProcessing() },
+        smartModeEnabled: { SettingsManager.shared.smartModeEnabled },
+        setStateForCurrentApp: { PerAppModeManagerEnhanced.shared.setStateForCurrentApp($0) }
+    )
+
     /// Pure keyDown decision chain (order unit-pinned in InputPipelineTests).
     private lazy var pipeline = InputPipeline(
         isToggleShortcut: { [weak self] keyCode, flags in
             self?.currentShortcut.matches(keyCode: keyCode, flags: flags) ?? false
         },
-        isEnabled: { SettingsManager.shared.isEnabled },
-        shouldSkipSource: { InputSourceMonitor.shared.shouldSkipVietnameseProcessing() },
+        isEnabled: { [weak self] in self?.modePolicy.isEnabled() ?? false },
+        shouldSkipSource: { [weak self] in self?.modePolicy.shouldSkipSource() ?? false },
         isPassthroughMethod: { detectMethod().0 == .passthrough }
     )
     private var mouseMonitor: Any?  // NSEvent monitor for mouse clicks
@@ -526,9 +534,7 @@ class InputManager: LifecycleManaged {
         Log.info("IME \(enabled ? "enabled" : "disabled")")
         
         // Update per-app state if smart mode is enabled
-        if settings.smartModeEnabled {
-            PerAppModeManagerEnhanced.shared.setStateForCurrentApp(enabled)
-        }
+        modePolicy.noteEnabledChange(enabled)
     }
     
     func toggleEnabled() {
