@@ -524,7 +524,7 @@ impl EngineState {
         // `has_english_modifier_pattern` for the s/j and sonorant exemptions).
         // Sits before the phonotactic fallbacks below so it is a signal of its own,
         // not a last resort.
-        if self.has_english_modifier_pattern(true) {
+        if self.has_english_modifier_pattern() {
             self.is_english_word = true;
             let result = self.auto_restore_english_with_space(commit_char);
             self.sync_buffer_with_raw_input();

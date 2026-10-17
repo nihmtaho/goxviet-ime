@@ -15,7 +15,8 @@ const WORDS: &[(&str, &str)] = &[
 
 /// Vietnamese inputs whose shape the new rule could plausibly catch. Every row is a
 /// real Vietnamese syllable typed with the tone key BEFORE its coda, exactly as
-/// `tieest`/`bafn`/`barn` are shaped.
+/// `tieest`/`bafn`/`barn` are shaped. Every row passes BOTH before and after the change,
+/// so the rule must never regress them.
 const GUARDS: &[(&str, &str)] = &[
     // `s`/`j` are always exempt (sắc/nặng are the only tones a checked syllable can take).
     ("vieejt ", "việt "),
