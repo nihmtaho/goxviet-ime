@@ -260,13 +260,16 @@ impl EngineState {
             }
         }
 
-        // Dictionary-backed heavy absorption: 2+ absorbed modifier keys AND the raw
+        // Dictionary-backed heavy absorption: 3+ absorbed modifier keys AND the raw
         // keystrokes a known English word. The rendered buffer may still be a valid
         // Vietnamese syllable ("thế" from "theses"), which is why the guard below would
-        // defer to the boundary — but a dictionary word with absorbed modifiers is
-        // stronger evidence than the structure check. Scoped to the dictionary so real
-        // Vietnamese input (whose raw is never an English word) is untouched.
-        if raw_len >= buf_len + 2 && self.raw_input_is_english_word() {
+        // defer to the boundary — but a dictionary word with three absorbed modifiers is
+        // stronger evidence than the structure check. Three, not two: `boost`/`roost`
+        // absorb two and are the tone-before-coda spellings of `bốt`/`rốt`, so a lower
+        // cut made the same Vietnamese word depend on where the tone key was typed.
+        // Scoped to the dictionary so real Vietnamese input (whose raw is never an
+        // English word) is untouched.
+        if raw_len >= buf_len + 3 && self.raw_input_is_english_word() {
             self.is_english_word = true;
             let mut result = self.instant_restore_english();
             result.backspace = result.backspace.saturating_sub(offset);

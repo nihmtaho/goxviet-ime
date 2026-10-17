@@ -46,6 +46,17 @@ const GUARDS: &[(&str, &str)] = &[
     ("voxng ", "võng "),
     ("hafm ", "hàm "),
     ("barnh ", "bảnh "),
+    // Tone-before-coda vs tone-at-end must agree: `boost`/`roost` are the
+    // tone-before-coda spellings of `bốt`/`rốt` and both spellings are English
+    // dictionary words. A word may not change because the tone key moved.
+    ("boost", "bốt"),
+    ("boost ", "bốt "),
+    ("roost", "rốt"),
+    ("roost ", "rốt "),
+    ("boots", "bốt"),
+    ("boots ", "bốt "),
+    ("roots", "rốt"),
+    ("roots ", "rốt "),
 ];
 
 #[test]

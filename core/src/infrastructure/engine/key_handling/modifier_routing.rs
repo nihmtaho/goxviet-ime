@@ -333,13 +333,7 @@ impl EngineState {
                                 self.buf.iter().map(|c| c.tone).collect();
                             let buf_is_viet = crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&buf_keys_tonecheck, &buf_tones_tonecheck).is_valid;
 
-                            // A valid-Vietnamese buffer normally defers the English decision to the
-                            // boundary check. Heavy absorption on a dictionary word is the exception:
-                            // "theses" renders the valid syllable "thế" by the fifth key, so without
-                            // this the restore never runs and the user keeps "thế".
-                            let heavy_english = self.raw_input.len() >= self.buf.len() + 2
-                                && self.raw_input_is_english_word();
-                            if !buf_is_viet || heavy_english {
+                            if !buf_is_viet {
                                 // Post-transform confidence check: restore if high English confidence
                                 if let Some(restore_result) =
                                     self.check_and_restore_english(0, false)
@@ -464,6 +458,19 @@ impl EngineState {
                     // (e.g., "bâ" from "baau") and intermediate raw may match English dict
                     // (e.g., "baa") even though the final word is Vietnamese ("bâu").
                     // The boundary check correctly uses the FULL word for disambiguation.
+                    //
+                    // Exception: a repeated mark on a heavily absorbed dictionary word closes
+                    // the word ("theses": 3 absorbed keys, buffer "thế"). The final key is a
+                    // redundant mark, so without this the valid-Vietnamese guard would keep
+                    // "thế" until SPACE. The 3-key gate is the same one the restore branch uses;
+                    // `boost`/`roost` (2 absorbed) do not qualify.
+                    if self.raw_input.len() >= self.buf.len() + 3
+                        && self.raw_input_is_english_word()
+                    {
+                        if let Some(restored) = self.check_and_restore_english(0, false) {
+                            return Some(restored);
+                        }
+                    }
 
                     return Some(result); // Return the result from try_mark with correct backspace
                 } else if keys::is_number(key) {
