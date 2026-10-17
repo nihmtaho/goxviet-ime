@@ -131,12 +131,14 @@ impl Container {
         self.shortcut_manager.clone()
     }
 
-    /// Update configuration (recreates processor service)
+    /// Update configuration in place (preserves typing buffer and shortcuts)
     pub fn update_config(&mut self, new_config: EngineConfig) {
-        *self.config.lock().unwrap_or_else(|e| e.into_inner()) = new_config;
-        self.processor_service = Arc::new(Mutex::new(Self::create_processor_service(
-            self.config.clone(),
-        )));
+        *self.config.lock().unwrap_or_else(|e| e.into_inner()) = new_config.clone();
+        let mut processor = self
+            .processor_service
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        processor.apply_config(&new_config);
     }
 
     /// Get current configuration

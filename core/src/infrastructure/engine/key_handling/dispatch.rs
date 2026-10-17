@@ -55,7 +55,13 @@ impl EngineState {
             self.spaces_after_commit = 0;
         }
 
+        // The break-char shortcut prefix accumulates across break keys (e.g.
+        // `--` → `—`), so it must survive the reset that ends this key's
+        // commit. `clear()` now drops the prefix for real word boundaries
+        // (space/ESC call it directly), so carry it over explicitly here.
+        let shortcut_prefix = std::mem::take(&mut self.shortcut_prefix);
         self.clear();
+        self.shortcut_prefix = shortcut_prefix;
         self.cached_syllable_boundary = None;
         self.is_english_word = false;
         restore_result

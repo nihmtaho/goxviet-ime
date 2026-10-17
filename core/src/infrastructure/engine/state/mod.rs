@@ -41,6 +41,9 @@ impl EngineState {
         self.restored_pending_clear = false;
         self.restored_is_ascii = false;
         self.pending_u_horn_pos = None;
+        // A committed/cleared word also ends any in-progress break-char
+        // shortcut prefix (e.g. a lone `-` typed before a space).
+        self.shortcut_prefix.clear();
         // Note: Do NOT reset at_sentence_boundary, sentence_punct_pending, or
         // pending_punct_context here. These are set by the DOT/!/? or SPACE/ENTER
         // handlers *before* or *after* commit_and_break_sequence() calls clear();
@@ -63,7 +66,6 @@ impl EngineState {
         self.at_sentence_boundary = false;
         self.sentence_punct_pending = false;
         self.pending_punct_context.clear();
-        self.shortcut_prefix.clear();
     }
 
     /// Restore buffer from a Vietnamese word string
@@ -84,6 +86,10 @@ impl EngineState {
                 self.raw_input.push(parsed.key, parsed.caps, false);
             }
         }
+
+        // Arm the restored buffer so the next keystroke is interpreted against
+        // it (modifier toggles, u-horn state) instead of a stale composition.
+        self.arm_restored_buffer();
 
         // CRITICAL: Re-detect English status for the restored word
         // This ensures subsequent keys are handled correctly if backspaced into English

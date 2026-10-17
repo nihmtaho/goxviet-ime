@@ -74,7 +74,7 @@ impl Shortcut {
     /// Create a new shortcut with word boundary trigger (applies to all input methods)
     /// Case-insensitive matching with smart case output.
     /// Trigger is stored lowercase; output follows `CaseMode::MatchCase`.
-    /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
+    /// Replacement is truncated to MAX_REPLACEMENT_LEN (255) codepoints if too long.
     pub fn new(trigger: &str, replacement: &str) -> Self {
         Self {
             trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
@@ -88,7 +88,7 @@ impl Shortcut {
 
     /// Create an immediate trigger shortcut (applies to all input methods).
     /// Case-insensitive matching with smart case output.
-    /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
+    /// Replacement is truncated to MAX_REPLACEMENT_LEN (255) codepoints if too long.
     pub fn immediate(trigger: &str, replacement: &str) -> Self {
         Self {
             trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
@@ -102,7 +102,7 @@ impl Shortcut {
 
     /// Create a Telex-specific shortcut with immediate trigger.
     /// Case-insensitive matching with smart case output.
-    /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
+    /// Replacement is truncated to MAX_REPLACEMENT_LEN (255) codepoints if too long.
     pub fn telex(trigger: &str, replacement: &str) -> Self {
         Self {
             trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching
@@ -116,7 +116,7 @@ impl Shortcut {
 
     /// Create a VNI-specific shortcut with immediate trigger.
     /// Case-insensitive matching with smart case output.
-    /// Replacement is truncated to MAX_REPLACEMENT_LEN (63) codepoints if too long.
+    /// Replacement is truncated to MAX_REPLACEMENT_LEN (255) codepoints if too long.
     pub fn vni(trigger: &str, replacement: &str) -> Self {
         Self {
             trigger: trigger.to_lowercase(), // Store lowercase for case-insensitive matching

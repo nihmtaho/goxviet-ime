@@ -165,40 +165,45 @@ impl ProcessorService {
         config: &crate::application::dto::EngineConfig,
     ) -> Self {
         // Create legacy engine based on input method
-        let mut engine = crate::infrastructure::engine::Engine::new();
-
-        // Configure legacy engine from EngineConfig
-        engine.set_modern_tone(config.use_modern_tone_placement);
-        engine.set_english_auto_restore(config.instant_restore_enabled);
-        engine.set_esc_restore(config.esc_restore_enabled);
-        engine.set_bracket_shortcuts(config.bracket_shortcuts_enabled);
-        engine.set_foreign_consonants(config.foreign_consonants_enabled);
-        engine.set_auto_capitalise(config.auto_capitalise_enabled);
-        engine.set_word_history_enabled(config.word_history_enabled);
-        engine.set_free_tone(config.free_tone_enabled);
-        engine.set_skip_w_shortcut(config.skip_w_shortcut);
-
-        // Set method based on input_method trait
-        match input_method.method_id() {
-            crate::domain::ports::input::InputMethodId::Telex => {
-                engine.set_method(0);
-            }
-            crate::domain::ports::input::InputMethodId::Vni => {
-                engine.set_method(1);
-            }
-            _ => {
-                engine.set_method(0); // Default to Telex
-            }
-        }
-
-        Self {
+        let mut service = Self {
             input_method,
             validator,
             tone_transformer,
             mark_transformer,
             buffer_manager,
             language_detector,
-            engine,
+            engine: crate::infrastructure::engine::Engine::new(),
+        };
+        service.apply_config(config);
+        service
+    }
+
+    /// Apply `config` to the existing engine in place.
+    ///
+    /// Single home for the config→engine setter list: `new` delegates here
+    /// after construction. Applying in place preserves the typing buffer and
+    /// every shortcut registered through the FFI.
+    pub fn apply_config(&mut self, config: &crate::application::dto::EngineConfig) {
+        self.engine
+            .set_modern_tone(config.use_modern_tone_placement);
+        self.engine
+            .set_english_auto_restore(config.instant_restore_enabled);
+        self.engine.set_esc_restore(config.esc_restore_enabled);
+        self.engine
+            .set_bracket_shortcuts(config.bracket_shortcuts_enabled);
+        self.engine
+            .set_foreign_consonants(config.foreign_consonants_enabled);
+        self.engine
+            .set_auto_capitalise(config.auto_capitalise_enabled);
+        self.engine
+            .set_word_history_enabled(config.word_history_enabled);
+        self.engine.set_free_tone(config.free_tone_enabled);
+        self.engine.set_skip_w_shortcut(config.skip_w_shortcut);
+        self.engine.set_shortcuts_enabled(config.enable_shortcuts);
+
+        match config.input_method {
+            crate::domain::ports::input::InputMethodId::Vni => self.engine.set_method(1),
+            _ => self.engine.set_method(0), // Default to Telex
         }
     }
 
@@ -520,7 +525,6 @@ mod tests {
     use crate::domain::{
         entities::{buffer::InputBuffer, key_event::KeyEvent, syllable::Syllable},
         ports::input::InputMethodId,
-        value_objects::validation_result::ValidationError,
     };
 
     // Mock implementations for testing
@@ -620,7 +624,7 @@ mod tests {
             &self,
             _text: &CharSequence,
         ) -> crate::domain::ports::validation::DetectionResult {
-            use crate::domain::ports::validation::{ConfidenceLevel, DetectedLanguage};
+            use crate::domain::ports::validation::ConfidenceLevel;
             crate::domain::ports::validation::DetectionResult::vietnamese(ConfidenceLevel::High)
         }
         fn is_vietnamese(&self, _text: &CharSequence) -> bool {

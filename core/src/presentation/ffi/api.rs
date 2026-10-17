@@ -531,7 +531,15 @@ pub extern "C" fn ime_add_shortcut_v2(
 
         let processor = container.processor_service();
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
-        if locked.add_shortcut(trigger_str, expansion_str) {
+        // Symbol-only triggers have no word boundary to wait for, so they must
+        // fire the moment the buffer matches.
+        use crate::features::shortcut::Shortcut;
+        let shortcut = if trigger_str.chars().all(|c| !c.is_alphabetic()) {
+            Shortcut::immediate(trigger_str, expansion_str)
+        } else {
+            Shortcut::new(trigger_str, expansion_str)
+        };
+        if locked.add_shortcut_full(shortcut) {
             FfiStatusCode::Success
         } else {
             FfiStatusCode::ErrorAlreadyExists
@@ -866,6 +874,53 @@ pub extern "C" fn ime_restore_word_v2(engine: *mut c_void, word: *const c_char) 
 // Input Method Config API (T6.2)
 // ============================================================================
 
+/// Load a data-driven InputMethodConfig from JSON (v2 API — Sprint D)
+///
+/// Accepts a JSON-encoded `InputMethodConfig` and updates the engine's
+/// active input method. Based on KieuGo.ini pattern.
+///
+/// # JSON format
+/// ```json
+/// {"name":"telex","mappings":{"s":"tone_sac","f":"tone_huyen","dd":"stroke_d"}}
+/// ```
+///
+/// # Safety
+/// * `engine_ptr` must be valid and non-NULL
+/// * `config_json` must point to at least `len` readable bytes
+/// * Does NOT require NUL terminator — use raw pointer + length
+#[no_mangle]
+pub extern "C" fn ime_load_input_config_v2(
+    engine_ptr: *mut c_void,
+    config_json: *const u8,
+    len: usize,
+) -> FfiStatusCode {
+    use crate::domain::entities::input_method_config::InputMethodConfig;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    if engine_ptr.is_null() || config_json.is_null() || len == 0 {
+        return FfiStatusCode::ErrorInvalidArgument;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: caller guarantees config_json points to `len` bytes
+        let bytes = unsafe { std::slice::from_raw_parts(config_json, len) };
+
+        let config = match InputMethodConfig::from_json_bytes(bytes) {
+            Ok(c) => c,
+            Err(_) => return FfiStatusCode::ErrorParseError,
+        };
+
+        let container = unsafe { &mut *(engine_ptr as *mut Container) };
+        container.load_input_config(config);
+        FfiStatusCode::Success
+    }));
+
+    match result {
+        Ok(status) => status,
+        Err(_) => FfiStatusCode::ErrorPanic,
+    }
+}
+
 #[cfg(test)]
 mod api_tests {
     use super::*;
@@ -912,52 +967,5 @@ mod api_tests {
             );
             ime_destroy_engine_v2(engine);
         }
-    }
-}
-
-/// Load a data-driven InputMethodConfig from JSON (v2 API — Sprint D)
-///
-/// Accepts a JSON-encoded `InputMethodConfig` and updates the engine's
-/// active input method. Based on KieuGo.ini pattern.
-///
-/// # JSON format
-/// ```json
-/// {"name":"telex","mappings":{"s":"tone_sac","f":"tone_huyen","dd":"stroke_d"}}
-/// ```
-///
-/// # Safety
-/// * `engine_ptr` must be valid and non-NULL
-/// * `config_json` must point to at least `len` readable bytes
-/// * Does NOT require NUL terminator — use raw pointer + length
-#[no_mangle]
-pub extern "C" fn ime_load_input_config_v2(
-    engine_ptr: *mut c_void,
-    config_json: *const u8,
-    len: usize,
-) -> FfiStatusCode {
-    use crate::domain::entities::input_method_config::InputMethodConfig;
-    use std::panic::{catch_unwind, AssertUnwindSafe};
-
-    if engine_ptr.is_null() || config_json.is_null() || len == 0 {
-        return FfiStatusCode::ErrorInvalidArgument;
-    }
-
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees config_json points to `len` bytes
-        let bytes = unsafe { std::slice::from_raw_parts(config_json, len) };
-
-        let config = match InputMethodConfig::from_json_bytes(bytes) {
-            Ok(c) => c,
-            Err(_) => return FfiStatusCode::ErrorParseError,
-        };
-
-        let container = unsafe { &mut *(engine_ptr as *mut Container) };
-        container.load_input_config(config);
-        FfiStatusCode::Success
-    }));
-
-    match result {
-        Ok(status) => status,
-        Err(_) => FfiStatusCode::ErrorPanic,
     }
 }
