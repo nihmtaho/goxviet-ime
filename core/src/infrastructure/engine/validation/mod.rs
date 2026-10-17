@@ -3,6 +3,7 @@
 use super::Result;
 use crate::data::{chars, constants, keys, tone, vowel::Vowel};
 use crate::infrastructure::engine::syllable;
+use crate::infrastructure::engine::types::config::InputMethod;
 use crate::utils;
 
 use crate::infrastructure::engine::state::EngineState;
@@ -164,14 +165,18 @@ impl EngineState {
             return None;
         }
 
-        // A modifier digit the engine applied intentionally over a single-nucleus run:
-        // after `a8`→`ă` (`o7`→`ơ`) the next same-base vowel is a literal continuation the
-        // reference keeps building (`a8a8`→`ăă`, `o7o`→`ơo`). Restoring here would emit the
-        // digit and drop the transform — the same failure the `triple_o_raw_sync_exempt`
-        // exemption guards. Scoped to VNI (a digit modifier this method applied) and to the
-        // same-base horn/breve doubling, the shape this exists for. Telex `w` words
-        // ("always", "cowboy") and every other invalid pair still restore.
-        if self.method == 1 && last_vowel.tone == tone::HORN && last_vowel.key == new_key {
+        // A modifier digit the engine applied intentionally: after `a8`→`ă` (`o7`→`ơ`)
+        // the next same-base vowel is a literal continuation the engine keeps building
+        // (`a8a8`→`ăă`, `o7o`→`ơo`). Restoring here would emit the digit and drop the
+        // transform — the same failure the `triple_o_raw_sync_exempt` exemption guards.
+        // The real condition is same-base horn/breve continuation, not a nucleus bound:
+        // `u7o7o`→`ươo` and `o7o7o`→`ơơo` take it too. Scoped to VNI (a digit modifier
+        // this method applied). Telex `w` words ("always", "cowboy") and every other
+        // invalid pair still restore.
+        if self.method == InputMethod::Vni as u8
+            && last_vowel.tone == tone::HORN
+            && last_vowel.key == new_key
+        {
             return None;
         }
 

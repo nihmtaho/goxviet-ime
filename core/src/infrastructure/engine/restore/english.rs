@@ -340,8 +340,10 @@ impl EngineState {
     /// This is the engine's existing dictionary (`data::is_english_word`), reached
     /// without allocation: the raw buffer is bounded at 64 entries, so the
     /// lowercase word is built in a stack array and the dictionary's `Cow` stays
-    /// borrowed. Called only for a duplicated-final-consonant shape with a
-    /// single-vowel raw, never on the ordinary keystroke path.
+    /// borrowed. Called from the duplicated-final-consonant keep (rare shape) and,
+    /// for a word that absorbed three or more modifier keys, on the live path —
+    /// both the mid-word restore and the mark that closes the word. The stack
+    /// bound keeps the live calls allocation-free too.
     pub(in crate::infrastructure::engine) fn raw_input_is_english_word(&self) -> bool {
         let mut word = [0u8; 64];
         let mut len = 0usize;

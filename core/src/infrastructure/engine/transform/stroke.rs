@@ -126,8 +126,8 @@ impl EngineState {
         // — the stroke just applied: the revert below then undoes it and emits the digit
         // ("d99" → "d9"). "d9" itself still strokes because its plain 'd' is found here
         // first. `rposition`, not `position`: with two strokes already in the buffer
-        // ("đuđ" from "d9ud9") the repeated '9' must undo the last one ("đuđ9"), not the
-        // first ("duđ9").
+        // ("đuđ" from "d9ud9") the repeated '9' must undo the last stroke ("đud9"),
+        // not the first ("duđ9").
         let pos = self
             .buf
             .iter()
