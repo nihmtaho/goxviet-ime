@@ -116,12 +116,12 @@ git commit -m "docs(core): rename and reword engine gap analysis"
 - Modify: `core/src/utils.rs` — after `pub fn vni` (line 380); inline test at end of file.
 
 **Interfaces:**
-- Consumes: `Engine::set_english_auto_restore`, `set_auto_capitalize`, `set_modern_tone` (exist, `core/src/infrastructure/engine/config/mod.rs:88-140`).
+- Consumes: `Engine::set_english_auto_restore`, `set_auto_capitalise`, `set_modern_tone` (exist, `core/src/infrastructure/engine/config/mod.rs:48`, `:63`, `:116-128`). Note the British spelling on the third: `set_auto_capitalise`. Note also that `set_english_auto_restore` writes `instant_restore_enabled`, which `Engine::new()` already sets to `true` (`core/src/infrastructure/engine/state/engine_state.rs:128`) — so `telex_auto_restore` is a *named intent*, not a config change, and produces the same output as plain `telex`. Keep it: later tasks read better with an explicit name, and it keeps the harness parallel to the other three.
 - Produces: four re-exported `fn(&[(&str, &str)])`:
-  - `telex_auto_restore` — Telex + auto-restore on, label `"[Telex AutoRestore]"`
-  - `telex_auto_capitalize` — Telex + auto-capitalise on, label `"[Telex AutoCapitalize]"`
-  - `telex_traditional` — Telex + modern off, label `"[Telex Traditional]"`
-  - `vni_traditional` — VNI + modern off, label `"[VNI Traditional]"`
+  - `telex_auto_restore` — Telex, auto-restore on, label `"[Telex AutoRestore]"`
+  - `telex_auto_capitalize` — Telex, auto-capitalise on, label `"[Telex AutoCapitalize]"`
+  - `telex_traditional` — Telex, modern off, label `"[Telex Traditional]"`
+  - `vni_traditional` — VNI, modern off, label `"[VNI Traditional]"`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -129,9 +129,11 @@ git commit -m "docs(core): rename and reword engine gap analysis"
 #[test]
 fn runner_variants_select_config() {
     test_utils::telex(&[("hoas", "hoá")]);
-    test_utils::telex_traditional(&[("hoas", "hòa")]);
+    test_utils::telex_traditional(&[("hoas", "hóa")]);
 }
 ```
+
+Both values are measured, not guessed. `s` is the acute mark, so the traditional/modern split shows up as *which vowel carries it* (`hóa` = tone on the first vowel, `hoá` = tone on the last), not as a different tone. Do not "correct" `hóa` to `hòa` — `hòa` is the grave tone and needs `hoaf`.
 
 - [ ] **Step 2: Run to verify it fails**
 
@@ -221,15 +223,16 @@ git commit -m "test(core): remove legacy integration test suite"
 - `TELEX_MODIFIED`: `aa ee oo ow uw aw dd` plus each toned (`aas`, `aaf`, `aaj`, `ows`, `uwj`, `aws`) → ~20 rows.
 - `CODAS`: `{a,e,i,o,u} × {c,ch,m,n,ng,nh,p,t}` that are real Vietnamese rhymes (`ac ach am an ang anh ap at`, `oc om on ong op ot`, `uc um un ung up ut`, `em en eng ep et`, `im in inh ip it`) → ~30 rows.
 
-`engine_test.rs` — six tables:
-- `REVERT`: `ass`→`as`, `aaa`→`aa`, `oo`→`ô` revert pair `oooo`→`ôô`, `ddd`→`dd`.
+`engine_test.rs` — eight tables. The modern/traditional values below were measured against the engine, not assumed: `s` is the acute mark, so the style shows up as *which vowel* carries the tone (`hóa` = first vowel, `hoá` = last). Add `hoaf` rows too — the grave tone makes the split unmistakable.
+- `REVERT`: `ass`→`as`, `aaa`→`aa`, `oooo`→`ôô`, `ddd`→`dd`.
 - `STROKE`: `dods`→`đó`, `dayddr`→`daydr`.
 - `TONE_REPLACE`: `asf`→`à`, `asr`→`ả`, `asx`→`ã`, `asj`→`ạ`.
 - `ONSETS`: `quas`→`quá`, `gias`→`giá`, `quyeens`→`quyến`.
-- `MODERN`: `hoas`→`hoá`, `thuys`→`thuý`, `khoes`→`khoé` (via `telex`).
-- `TRADITIONAL`: the same three via `telex_traditional` → `hòa`, `thúy`, `khoè`.
-- `TRADITIONAL_VNI`: `hoas` typed as `hoa1` via `vni_traditional` → `hòa`; and the modern counterpart via `vni` → `hoá`.
-- `CASING` (Review Focus 1): `Hoas`→`Hoà`, `HOAS`→`HOÀ`, `hOa`→`hOa` via `telex`.
+- `MODERN` (via `telex`): `hoas`→`hoá`, `khoes`→`khoé`, `thuys`→`thuý`, `hoaf`→`hoà`.
+- `TRADITIONAL` (via `telex_traditional`): `hoas`→`hóa`, `khoes`→`khóe`, `thuys`→`thúy`, `hoaf`→`hòa`.
+- `TRADITIONAL_VNI`: `hoa1` via `vni_traditional` → `hóa`; the same input via `vni` → `hoá`.
+- `CASING` (Review Focus 1, via `telex`): `Hoas`→`Hoá`, `HOAS`→`HOÁ`, `hOa`→`hOa`.
+- `AUTO_CAPITALISE` (via `telex_auto_capitalize`): `v.v.`→`v.v.`, `tp.`→`tp.`, `chao. tiep`→`chao. Tiep`, `xin chao. tiep`→`xin chao. Tiep`. The first two rows are the abbreviation table refusing to capitalise after `v.v.`/`tp.` — if they fail, that feature is broken and the failure is a real finding, not a wrong expectation.
 
 `typing_test.rs` — ~60 real words through `telex` and `vni`, including the ones the spec measured as already correct: `nuowcs`, `muowif`, `nguowif`, `thuowng`, `dduwowcj`, `quow`, `khuow`, `thuow`. Plus Review Focus 5: five rows with 5+ vowel runs (`khuyeu`, `ngoeo`, `uowis`, `oaio`, `uyeu`), each asserting whatever the engine produces after you run it — read the actual output, do not guess.
 
@@ -397,6 +400,8 @@ The guard case is written as ASCII Telex (`tinhr`), not as the composed `tỉnh`
 
 Run: `cargo test --test english_modifier_pattern_test`
 Expected: FAIL — got `"tẽt "` for `text`.
+
+Note: `telex_auto_restore` does not actually change config (`set_english_auto_restore` writes `instant_restore_enabled`, already `true` by default — see Task 1). The gap this task fixes was measured in exactly that default configuration, so the runner is the right name for the intent and the test must fail as written. If it does *not* fail, stop and report: the gap does not reproduce at the current default and this task's premise needs re-measuring.
 
 - [ ] **Step 3: Implement and wire**
 
