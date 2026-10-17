@@ -707,11 +707,17 @@ Expected: no new warnings.
 
 ```bash
 REF=$(printf 'gon%s' 'hanh')
-git ls-files | xargs grep -ilF "$REF"
+git ls-files -z | xargs -0 grep -ilF "$REF"
 git log --oneline -25 | grep -iF "$REF"
 ```
 
 Expected: both empty.
+
+Use `-z`/`-0`: `git ls-files` word-splits on the tracked PNG under `platforms/macos/goxviet/goxviet/AppIcon.icon/Assets/`, which contains spaces and produces spurious `grep: No such file` noise (and a non-zero exit) on every run of the unsuffixed form.
+
+- [ ] **Step 3b: Fix the meaningless pseudo-identifier left by Task 0's reword**
+
+`.docs/features/core-engine/gap-analysis-vs-reference-ime.md` contains the backticked pseudo-identifier `` crate bản tham chiếu-core ``, produced by a mechanical rename of the reference crate's name. Replace it with readable prose, e.g. `` crate lõi của bản tham chiếu ``. Check the same file for any other `bản tham chiếu-` or `bản tham chiếu_` artifact from the same sed run.
 
 - [ ] **Step 4: Test index**
 
