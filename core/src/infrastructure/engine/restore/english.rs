@@ -242,6 +242,42 @@ impl EngineState {
         phonotactic.english_confidence >= 98 || layer1_invalid_initials
     }
 
+    /// True when the raw keystrokes end in a Telex tone key immediately followed by a
+    /// consonant — the English shape (`text`, `next`, `context`), where the tone key
+    /// would have fused with the vowel before it, so a consonant right after it cannot
+    /// be the syllable's coda.
+    ///
+    /// Two exemptions keep real Vietnamese shapes:
+    /// - `s`/`j` (sắc/nặng) are always exempt: a checked syllable takes only those two
+    ///   tones, so `tieest`/`vieejt` are Vietnamese, not English;
+    /// - `f`/`r`/`x` (huyền/hỏi/ngã) are exempt before a sonorant coda (`m`/`n`, covering
+    ///   `ng`/`nh`): those tones stand on nasal codas (`bafn`→`bàn`, `barn`→`bản`).
+    ///
+    /// `is_word_complete` selects the scan window. At the boundary the whole word is
+    /// known; mid-word only the pair the current keystroke just completed counts, so the
+    /// signal fires once, when the evidence arrives.
+    pub(in crate::infrastructure::engine) fn has_english_modifier_pattern(
+        &self,
+        is_word_complete: bool,
+    ) -> bool {
+        // s/f/r/x/j are tone keys in Telex only; in VNI they are literal letters.
+        if self.method != 0 || self.raw_input.len() < 2 {
+            return false;
+        }
+        let raw = self.raw_input.as_slice_ref();
+        let end = raw.len().saturating_sub(usize::from(!is_word_complete));
+        raw[..end].windows(2).any(|pair| {
+            let (tone, next) = (pair[0].0, pair[1].0);
+            match tone {
+                keys::S | keys::J => false,
+                keys::F | keys::R | keys::X => {
+                    crate::data::keys::is_consonant(next) && !matches!(next, keys::M | keys::N)
+                }
+                _ => false,
+            }
+        })
+    }
+
     /// Instant restore to raw ASCII (no trailing space)
     pub(in crate::infrastructure::engine) fn instant_restore_english(&self) -> Result {
         state_restore::instant_restore_english(&self.buf, &self.raw_input)
