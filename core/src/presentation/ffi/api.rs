@@ -534,7 +534,7 @@ pub extern "C" fn ime_add_shortcut_v2(
         // Symbol-only triggers have no word boundary to wait for, so they must
         // fire the moment the buffer matches.
         use crate::features::shortcut::Shortcut;
-        let shortcut = if trigger_str.chars().all(|c| !c.is_alphabetic()) {
+        let shortcut = if trigger_str.chars().all(|c| !c.is_alphanumeric()) {
             Shortcut::immediate(trigger_str, expansion_str)
         } else {
             Shortcut::new(trigger_str, expansion_str)

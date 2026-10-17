@@ -99,6 +99,30 @@ fn long_replacement_is_capped_not_dropped() {
     ime_destroy_engine_v2(engine);
 }
 
+/// A digit-only trigger is ordinary buffer content, not a symbol: it must stay
+/// on the word-boundary path so its terminating space survives.
+#[test]
+fn digit_trigger_keeps_terminating_space() {
+    let engine = ime_create_engine_v2(std::ptr::null());
+    assert!(!engine.is_null());
+
+    let trigger = CString::new("123").unwrap();
+    let expansion = CString::new("abc").unwrap();
+    assert_eq!(
+        ime_add_shortcut_v2(engine, trigger.as_ptr(), expansion.as_ptr()),
+        FfiStatusCode::Success
+    );
+
+    let mut screen = String::new();
+    for key in b"123 " {
+        press(engine, *key, &mut screen);
+    }
+    // Measured through the FFI: replacement plus the surviving space.
+    assert_eq!(screen, "abc ");
+
+    ime_destroy_engine_v2(engine);
+}
+
 /// Fixes 3 and 4 together: `ime_set_config_v2` must reach the existing engine
 /// and must not rebuild it (which would drop FFI-registered shortcuts).
 #[test]
