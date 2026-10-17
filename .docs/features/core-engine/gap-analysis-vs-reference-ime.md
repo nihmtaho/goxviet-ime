@@ -2,84 +2,131 @@
 
 - **Ngày:** 2026-10-17
 - **Phạm vi:** `core/` (Rust core engine)
-- **Đối tượng so sánh:** `.uvasx/bản tham chiếu/core/` (bản tham chiếu, crate `bản tham chiếu-core`)
+- **Đối tượng so sánh:** `.uvasx/bản tham chiếu/core/` (bản tham chiếu, crate lõi của bản tham chiếu)
 - **Phương pháp:** đọc code + chạy A/B thật (`type_word` trên cùng chuỗi phím, config khớp nhau) trên cả hai engine.
 
 > **Cảnh báo config:** `Engine::new()` của goxviet mặc định `skip_w_shortcut=true`, `free_tone=true`
 > (`core/src/infrastructure/engine/state/engine_state.rs`), trong khi bản ship qua FFI lại là `false`
 > (`core/src/application/dto/engine_config.rs:93-116`). Nhiều so sánh dễ bị sai lệch vì bẫy này.
 > Mọi bảng dưới đã chạy lại với config khớp (`skip_w=false, free_tone=false`).
+>
+> **Bảng mục 1–2 đã được đo lại sau khi vá (2026-10-17)**, bằng harness `engine_with_method`
+> (`core/src/utils.rs`) — tức đúng config ship. Cột `goxviet` dưới đây là giá trị **hậu vá**; dòng nào
+> khớp bản tham chiếu thì ghi rõ `đã khớp`, dòng nào còn lệch thì giữ và chú thích.
 
 ---
 
 ## 1. Nhóm gap thật — ưu tiên cao
 
-### A. English auto-restore: thiếu nhánh "modifier + phụ âm"
+### A. English auto-restore: nhánh "modifier + phụ âm"
 
 Reference có `has_english_modifier_pattern` (`ref src/engine/mod.rs:7280-7375`) — luật *phím dấu + phụ âm ⇒ tiếng Anh*.
-goxviet chỉ dựa vào phonotactic, mà phonotactic không cho tín hiệu với `[t,e,x,t]`.
+goxviet đã port luật này (`core/src/infrastructure/engine/restore/english.rs:258`, quyết định ở
+`restore/boundary.rs:535`) cùng `has_extra_duplicate_final_consonant` (`restore/english.rs:283`).
 
-| gõ | bản tham chiếu | goxviet |
+| gõ | bản tham chiếu | goxviet (hậu vá) |
 |---|---|---|
-| `text ` | `text` | `tẽt` |
-| `next ` | `next` | `nẽt` |
-| `chucwsc ` | `chứcc` | `chucwsc` |
-| `theses ` | `theses` | `thế` |
-| `lissa ` | `lisa` | `lissa` |
+| `text ` | `text` | `text` — đã khớp |
+| `next ` | `next` | `next` — đã khớp |
+| `chucwsc ` | `chứcc` | `chứcc` — đã khớp |
+| `theses ` | `theses` | `thế` — **còn lệch** |
+| `lissa ` | `lisa` | `lissa` — **còn lệch** |
 
-`chucwsc` là thiếu `has_extra_duplicate_final_consonant` (`ref mod.rs:6102`) — goxviet không có hàm tương đương.
+`chucwsc` khớp được nhờ nhánh modifier + phụ âm, không phải `has_extra_duplicate_final_consonant`.
+`theses`/`lissa` vẫn rơi vào ổ Vietnamese hợp lệ nên chưa restore; cả hai chưa được ghim bằng test.
 `wow / javascript / keyboard` thì **giống nhau**, không phải gap.
+
+- Pinned by: core/tests/english_modifier_pattern_test.rs::modifier_plus_consonant_restores_english
+- Pinned by: core/tests/english_modifier_pattern_test.rs::modifier_plus_consonant_keeps_vietnamese
+- Pinned by: core/tests/duplicate_final_consonant_test.rs::duplicate_final_consonant_is_not_restored
 
 ### B. VNI: modifier dư bị nhả ra thành ký tự số
 
 `ref try_tone` khi không còn target thì *hấp thụ* phím (`ref mod.rs:2626-2633`);
-`try_tone` của goxviet trả `None` (`core/src/infrastructure/engine/transform/tone.rs:311-314`)
-→ rơi xuống nhánh số-thành-break (`core/src/infrastructure/engine/key_handling/modifier_routing.rs:373-376`).
+`try_tone` của goxviet đã có nhánh hấp thụ tương đương (`core/src/infrastructure/engine/transform/tone.rs`),
+nên phần lớn họ `u7o7` không còn rơi xuống nhánh số-thành-break.
 
-| gõ (VNI) | bản tham chiếu | goxviet |
+| gõ (VNI) | bản tham chiếu | goxviet (hậu vá) |
 |---|---|---|
-| `u7o7` | `ươ` | `ươ7` |
-| `u7o7c` | `ươc` | `ươ7c` |
-| `u7o72` | `ườ` | `ươ72` |
-| `thu7o7ng` | `thương` | `thươ7ng` |
-| `o7o` | `ơo` | `o7o` |
-| `a8a8` | `ăă` | `a8a8` |
-| `d99` | `d9` | `đ9` |
+| `u7o7` | `ươ` | `ươ` — đã khớp |
+| `u7o7c` | `ươc` | `ươc` — đã khớp |
+| `u7o72` | `ườ` | `ườ` — đã khớp |
+| `thu7o7ng` | `thương` | `thương` — đã khớp |
+| `o7o` | `ơo` | `o7o` — **còn lệch** |
+| `a8a8` | `ăă` | `a8a8` — **còn lệch** |
+| `d99` | `d9` | `đ9` — **còn lệch** |
+
+Hai dòng còn lệch là chỗ nucleus *chưa* đủ dấu nên guard hấp thụ không áp; `d99` lệch vì breve/horn
+dùng chung một giá trị nội bộ (xem mục 5, residual 3).
+
+- Pinned by: core/tests/redundant_modifier_test.rs::redundant_horn_after_complete_compound_is_absorbed
+- Pinned by: core/tests/redundant_modifier_test.rs::redundant_modifier_after_consonant_only_buffer_still_emits_digit
+- Pinned by: core/tests/redundant_modifier_test.rs::vni_shared_breve_horn_modifier_is_absorbed
 
 ### C. Chữ số bị coi là break key
 
-goxviet route `keys::is_number` vào nhánh commit (`core/src/infrastructure/engine/key_handling/on_key_ext.rs:264-345`
-→ `core/src/infrastructure/engine/key_handling/dispatch.rs:18-60`); reference để chữ số vào buffer.
+goxviet đã bỏ chữ số khỏi nhánh commit: chữ số giờ là nội dung buffer và đi theo đường word-boundary,
+khớp với reference.
 
-| gõ | bản tham chiếu | goxviet |
+| gõ | bản tham chiếu | goxviet (hậu vá) |
 |---|---|---|
-| shortcut `f1`→"formula one", gõ `f1 ` | `formula one ` | `f1 ` |
+| shortcut `f1`→"formula one", gõ `f1 ` | `formula one ` | `formula one ` — đã khớp |
+
+- Pinned by: core/tests/digit_key_test.rs::numeric_trigger_shortcut_expands
+- Pinned by: core/tests/digit_key_test.rs::telex_digit_cases
+- Pinned by: core/tests/digit_key_test.rs::vni_digits_still_apply_marks
 
 ### D. Validator VN quá dễ dãi (gọi trực tiếp `validate()`)
 
-| tổ hợp khóa | bản tham chiếu | goxviet | ghi chú |
-|---|---|---|---|
-| `ge gha gho ngha nge ngi` | invalid | **valid** | `SPELLING_RULES` g/gh, ng/ngh chết ở gate (`vietnamese_validator.rs:466-491` chỉ check c/k) |
-| `ng nh ch ngh gh b c` | invalid | **valid** | thiếu luật "phải có nguyên âm" |
-| `io ya yu oo` | invalid | **valid** | cụm nguyên âm ngoại lai được nhận |
-| `krong kra` | **valid** | invalid | list initial 2 ký tự thiếu `(K,R)` |
-| `ngueu` | **valid** | invalid | `VALID_TRIPHTHONGS` thiếu `uêu` |
+Luật 1–5 đã được bật ở gate (`core/src/infrastructure/adapters/validation/vietnamese_validator.rs`),
+nên hầu hết dòng đã đóng. Ngoại lệ duy nhất còn lại là `oo` (xem mục 5).
 
-Hệ quả gián tiếp: buffer ít bị coi là "invalid VN" hơn ⇒ cổng auto-restore tiếng Anh yếu đi,
-phải bù bằng ngưỡng phonotactic.
+| tổ hợp khóa | bản tham chiếu | goxviet (hậu vá) | ghi chú |
+|---|---|---|---|
+| `ge gha gho ngha nge ngi` | invalid | invalid — đã khớp | luật 1 (g/gh, ng/ngh) |
+| `ng nh ch ngh gh b c` | invalid | invalid — đã khớp | luật 2 (phải có nguyên âm) |
+| `io ya yu` | invalid | invalid — đã khớp | luật 3 (cụm nguyên âm ngoại lai) |
+| `oo` | invalid | **valid** — còn lệch | ngoại lệ `[O,O]` cố ý: buffer sống của `ô`, xem mục 5 |
+| `krong kra` | **valid** | valid — đã khớp | luật 4 nhận `(K,R)` |
+| `ngueu` | **valid** | valid — đã khớp | luật 5 nhận `uêu` |
+
+Hệ quả gián tiếp đã xảy ra và được đo bằng corpus gate ở mục 5: buffer bị coi là "invalid VN" nhiều hơn
+⇒ cổng auto-restore tiếng Anh mạnh hơn (96.69% → 96.78%).
+
+- Pinned by: core/tests/spelling_gate_test.rs::spelling_rules_are_enforced
+- Pinned by: core/tests/spelling_gate_test.rs::a_syllable_needs_a_vowel
+- Pinned by: core/tests/spelling_gate_test.rs::foreign_vowel_clusters_are_rejected
+- Pinned by: core/tests/spelling_gate_test.rs::minority_initial_cluster_and_triphthong_are_accepted
+- Pinned by: core/tests/spelling_gate_test.rs::real_vowel_clusters_stay_valid
+- Pinned by: core/tests/spelling_gate_test.rs::raw_double_o_stays_valid
+- Pinned by: core/tests/vietnamese_corpus_test.rs::vietnamese_corpus_composes_back
 
 ### E. Runtime / config
 
+Các dòng runtime đã đóng (đo lại 2026-10-17):
+
+| việc | bản tham chiếu | goxviet (hậu vá) |
+|---|---|---|
+| `restore_word` | arm `restored_pending_clear` + `re_detect_last_transform` (`ref mod.rs:4721-4749`) | đã arm buffer (`state/mod.rs:75-101`); đo: `restore_word("xin")` rồi gõ `uw` → `ư` — đã khớp |
+| `clear()` reset `shortcut_prefix` | có (`ref mod.rs:4585`) | có (`state/mod.rs:46`) |
+| `ime_set_config_v2` | setter tại chỗ | setter tại chỗ, không dựng lại engine, giữ shortcut đã add |
+| `enable_shortcuts` trong config | n/a | đã truyền vào engine; tắt thì shortcut ngừng nở |
+
+Hai dòng còn khác là **quyết định** (D3, mục 5), không phải gap:
+
 | việc | bản tham chiếu | goxviet |
 |---|---|---|
-| Tắt IME qua config | `ime_enabled` (mặc định on) | **không có** — `to_engine_config_v2` hard-code `enabled: true` (`core/src/presentation/ffi/conversions.rs:134`) |
-| Shortcut khi IME tắt | chữ/số vẫn tích, Space kích hoạt (`ref mod.rs:650-746`) | `on_key_ext.rs:19-54` xoá sạch → `btw ` ≠ `by the way ` (**đã chạy, khác thật**) |
-| `restore_word` | arm `restored_pending_clear` + `re_detect_last_transform` (`ref mod.rs:4721-4749`) | không arm (`core/src/infrastructure/engine/state/mod.rs:73-95`) → gõ tiếp bị dính vào từ cũ (**đã chạy: ref `ư`, goxviet `uw`**) |
-| `clear()` reset `shortcut_prefix` | có (`ref mod.rs:4585`) | không (`core/src/infrastructure/engine/state/mod.rs:20`) |
 | Word history backspace-sau-space | luôn bật | `word_history_enabled` mặc định **false** (`engine_state.rs:133`) |
 | `instant_restore_enabled` mặc định | **false** | **true** |
-| `ime_set_config_v2` | setter tại chỗ | **tạo engine mới** → mất buffer + shortcut đã add |
-| `enable_shortcuts` trong config | n/a | field chết, không được truyền vào engine |
+
+Hai dòng "Tắt IME qua config" và "Shortcut khi IME tắt" đã bị **gỡ khỏi phạm vi core** (D1/D2, mục 5):
+platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụng trong Rust theo quyết định.
+
+- Pinned by: core/tests/engine_config_test.rs::restored_word_starts_a_new_composition_on_a_consonant
+- Pinned by: core/tests/engine_config_test.rs::backspace_inside_restored_word_keeps_display_and_raw_together
+- Pinned by: core/tests/shortcut_runtime_test.rs::config_applies_in_place_without_dropping_shortcuts
+- Pinned by: core/tests/shortcut_runtime_test.rs::shortcut_prefix_does_not_survive_a_space
+- Pinned by: core/tests/shortcut_runtime_test.rs::digit_trigger_keeps_terminating_space
 
 ---
 
@@ -88,7 +135,7 @@ phải bù bằng ngưỡng phonotactic.
 | gõ | bản tham chiếu | goxviet | đánh giá |
 |---|---|---|---|
 | `uow` / `uows` / `huow` | `uơ / uớ / huơ` | `ươ / ướ / hươ` | chỉ khác ở âm tiết mở; `quow`, `khuow`, `thuow`, `muowif`, `nguowif`, `nuowcs` đều **giống** |
-| `kisna` | `kían` | `kína` | đảo vị trí dấu; từ vô nghĩa |
+| `kisna` | `kían` | `kisna` | **đã đổi hình sau vá:** luật modifier + phụ âm (mục 1A) coi `s` là tín hiệu tiếng Anh nên chuỗi được restore nguyên trạng; trước vá goxviet trả `kína` |
 | `auns / oins / eons` | `áun / óin / éon` | `aún / oín / eón` | đảo thứ tự `TONE_FIRST_PATTERNS` (`core/src/data/vowel.rs:290-293` đặt rule "có coda → âm 2" *trước*) |
 | `mienx / tienx / hiens` | `miẽn / tiẽn / hién` | `miễn / tiễn / hiến` | goxviet tự thêm dấu mũ ie→iê; **goxviet đúng hơn** (hiến là từ thật) |
 | `ddd` | `dd` | `ddd` | revert gạch ngang d; baseline suite bỏ dòng `ddd`→`dd` vì engine trả `ddd` |
@@ -106,22 +153,23 @@ phải bù bằng ngưỡng phonotactic.
 
 ---
 
-## 4. Thứ tự sửa đề xuất
+## 4. Thứ tự sửa (đã thực hiện)
 
-1. **B** — hấp thụ modifier dư trong `try_tone` (một nhánh, ăn ngay toàn bộ họ `u7o7`/`a8a8`).
-2. **A** — port `has_english_modifier_pattern` + `has_extra_duplicate_final_consonant`.
-3. **C** — bỏ chữ số khỏi break key.
-4. **E** — `restore_word` arm state; `clear()` reset prefix; truyền `enable_shortcuts`; `ime_set_config_v2` giữ buffer.
-5. **D** — bật `SPELLING_RULES` g/gh, ng/ngh + luật có-nguyên-âm ở gate validator.
+1. **B** — hấp thụ modifier dư trong `try_tone` — **xong**; `u7o7`/`u7o7c`/`u7o72`/`thu7o7ng` khớp, `o7o`/`a8a8` còn lệch (xem 1B).
+2. **A** — port `has_english_modifier_pattern` + `has_extra_duplicate_final_consonant` — **xong**; `text`/`next`/`chucwsc` khớp, `theses`/`lissa` còn lệch (xem 1A).
+3. **C** — bỏ chữ số khỏi break key — **xong** (xem 1C).
+4. **E** — `restore_word` arm state; `clear()` reset prefix; truyền `enable_shortcuts`; `ime_set_config_v2` giữ buffer — **xong**; hai dòng IME on/off bị gỡ khỏi phạm vi (D1/D2).
+5. **D** — bật `SPELLING_RULES` g/gh, ng/ngh + luật có-nguyên-âm ở gate validator — **xong**; ngoại lệ `oo` cố ý (xem 1D, mục 5).
 
 ---
 
 ## 5. Chưa kiểm tra / rủi ro
 
-- Chưa test VNI truyền thống; chưa chạy full test suite của hai repo.
+- Suite của goxviet nay xanh đầy đủ (kể cả doctest); suite của bản tham chiếu vẫn chưa chạy.
 - Các dòng `file:line` của reference ở mục E là **đọc code**, chưa chạy end-to-end.
-- **Rủi ro:** gom sửa **D** sẽ làm nhiều buffer thành "invalid VN" hơn → hành vi auto-restore English
-  thay đổi trên diện rộng, phải chạy lại `eval_english_100k` / `eval_vietnamese_22k` trước khi merge.
+- **Rủi ro đã kiểm chứng (D):** sửa **D** làm nhiều buffer thành "invalid VN" hơn → hành vi auto-restore
+  English mạnh hơn trên diện rộng. Đã chạy lại corpus gate (`eval_english_100k` / `eval_vietnamese_22k`
+  tương đương, xem kết quả phía dưới) thay vì merge mù.
 - **Dòng bị loại khỏi baseline suite (Task 3)**:
   - `oooo`: kỳ vọng `ôô`, engine trả `ooo` (khoá modifier lặp ở cuối không revert về `ôô`). Đã xoá dòng
     khỏi test thay vì nới assertion.
@@ -132,8 +180,8 @@ phải bù bằng ngưỡng phonotactic.
   `engine_with_method(method)` để dùng đúng config ship. Vì vậy hiện tượng `dduwowcj` trả nguyên chuỗi
   (đã ghi ở bản trước của mục này) là **ảo giác do config harness**, không phải gap của engine: với config
   ship thì `dduwowcj` → `được`, `uwow` → `ươ`, `uwowng` → `ương`. Dòng `dduwowcj`→`được` đã được đưa lại
-  vào `TELEX_WORDS`. Riêng bảng VNI `u7o7` ở mục 1B không nằm trong nhóm này — nó đã được đo với config khớp
-  (`skip_w=false, free_tone=false`) nên vẫn là gap thật.
+  vào `TELEX_WORDS`. Bảng VNI `u7o7` ở mục 1B là gap thật khi mới đo (đo bằng config khớp) và đã được vá
+  ở Task 4 — xem giá trị hậu vá ở mục 1B.
 - **Hấp thụ modifier dư — hệ quả của việc breve/horn dùng chung một giá trị (Task 4):**
   `ToneType::value()` map `Breve` về cùng `tone::HORN` (`core/src/input/mod.rs:37`), nên nhánh hấp thụ
   modifier dư trong `try_tone` coi breve và horn là **một dấu**. Hệ quả: modifier dư *khác loại* trên
@@ -174,3 +222,56 @@ phải bù bằng ngưỡng phonotactic.
   ví dụ**, không phải ví dụ: Telex biến `oo` của nó thành `ô`, nên từ có `oo` literal chính là nhóm hỏng
   ở baseline. Giữ `[O,O]` hợp lệ. Hệ quả: trong dòng `io ya yu oo` ở mục 1D, goxviet nay từ chối
   `io/ya/yu` nhưng vẫn nhận `oo`.
+
+### Quyết định phạm vi (D1–D4)
+
+- **D1/D2 — bật/tắt IME ở tầng core đã bị gỡ khỏi phạm vi (quyết định, không phải thiếu sót).**
+  Platform macOS xử lý ở Swift: `Core/RustEngineV2.swift:183` (`setEnabled`) và nhánh pass-through
+  `if !isEnabled` ở `Core/RustEngineV2.swift:99`, nên không cần `ime_enabled` trong Rust.
+  **Hệ quả:** trên đường IME thật (FFI → engine hạ tầng), `EngineConfig::enabled` **không có tác dụng trong
+  Rust theo quyết định này**, không phải bỏ sót — `enabled: true` hard-code ở
+  `core/src/presentation/ffi/conversions.rs:95`, còn việc bật/tắt do Swift quyết định.
+  (Tầng application `ProcessorService::process` vẫn tự check `config.is_enabled()` nhưng không nằm trên
+  đường IME của platform.) Kéo theo, hàng "Shortcut khi IME tắt" của mục 1E không còn nghĩa ở tầng core.
+- **D3 — engine giữ mặc định của mình.** `instant_restore_enabled` bật sẵn, `word_history_enabled` tắt sẵn
+  (`core/src/infrastructure/engine/state/engine_state.rs:128,133`). Kế hoạch chỉ sửa *cơ chế*, không sửa
+  *con số* này, nên hai hàng còn lại của mục 1E là quyết định, không phải gap.
+- **D4 — 767 `#[test]` inline trong `core/src/` giữ nguyên chỗ cũ.** Phạm vi của kế hoạch là `core/tests/**`;
+  việc gom test inline ra ngoài không nằm trong lần này.
+
+### Residual đã biết (giữ nguyên, không sửa trong lần này)
+
+1. **Nhấp nháy tiếng Anh giữa từ.** `text`/`next` hiển thị `tẽt`/`nẽt` cho tới khi dấu cách chốt từ, rồi mới
+   đúng (`text `/`next ` — đo được). Nguyên nhân: quyết định trực tiếp là
+   `restore/mod.rs::check_and_restore_english`; guard "buffer hợp lệ tiếng Việt" của nó cố ý đẩy một buffer
+   có cấu trúc hợp lệ và đã có dấu như `tẽt` sang bước chốt ở word boundary, nên predicate của Task 6 không
+   bắn được ở giữa từ. Đầu ra ở boundary vẫn đúng; chỉ phần hiển thị giữa từ là muộn.
+2. **Chữ số không còn xoá `is_english_word`.** Sau Task 5, chữ số là nội dung buffer nên không đi qua nhánh
+   non-letter từng reset cờ. **Đo được là trung tính:** `the1 ` → `the1 ` (nhánh restore phát lại `raw_input`
+   nguyên vẹn, chữ số vẫn nằm trong đó). Ghim ở `core/tests/digit_key_test.rs::telex_digit_cases`.
+3. **VNI breve bị horn hấp thụ.** `u78` → `ư` và `o78` → `ơ`, vì `ToneType::Breve` và `ToneType::Horn`
+   dùng chung `tone::HORN` (`core/src/input/mod.rs:37`). Ghim trên cả hai input method ở
+   `core/tests/redundant_modifier_test.rs::vni_shared_breve_horn_modifier_is_absorbed` và
+   `::telex_shared_breve_horn_modifier_is_absorbed`; đường lùi là thu hẹp guard về horn, nhưng như vậy đổi
+   luôn các dòng pin của VNI.
+
+### Phát hiện đã defer (biết là còn nợ, cố ý chưa sửa)
+
+- `VALID_DIPHTHONGS.contains` là quét tuyến tính 19 dòng, gọi hai lần cho mỗi bigram
+  (`vietnamese_validator.rs:713`), trong khi `.rules` yêu cầu tra cứu validation O(1).
+- `(K,R)` được biểu diễn bằng ba bản gần giống nhau — `data/constants.rs::VALID_INITIALS_2`,
+  `vietnamese_validator.rs::is_valid_initial_consonant`, `::is_allowed_exception` — cộng một danh sách thứ
+  tư bỏ sót nó. Hiện chưa lộ sai lệch nhưng các bản sao có thể trôi khỏi nhau.
+- `VALID_TRIPHTHONGS` chết và đang trôi: dòng mới cho luật 5 (`[U,E,U]`) không có đường đọc
+  (`is_valid_3vowel_combo` là một match arm riêng, không dùng hằng này), và hằng đã thiếu sẵn vài cặp mà
+  match arm chấp nhận (`O,A,O`; `U,Y,U`; `U,A,I`; `U,A,O`; `U,E,O`).
+- `gê`, biến thể khẩu ngữ thật của `ghê`, bị luật 1 từ chối cùng `ge` vì `validate` không có thông tin dấu
+  để phân biệt (`vietnamese_validator.rs`, arm `(G, _, 1)`).
+- Một nhúm từ tiếng Anh trong corpus hồi quy dưới luật 4 (`kr`-đầu) và các luật lân cận; `iooo` và
+  `housewife` **chưa xác minh nguyên nhân** (xem danh sách 11 từ phía trên).
+- `ProcessorService::new` lấy method của engine theo `config.input_method` (`processor_service.rs:204`)
+  thay vì theo `method_id()` của adapter được inject — chỉ tiềm ẩn, vì mọi caller trong repo ghép adapter
+  và config khớp nhau.
+- `mod test_utils` trong `core/src/utils.rs` không được gate `#[cfg(test)]`, nên các test runner lọt vào
+  bản release; và `raw_mode` (`core/src/utils.rs:555`) vẫn dựng engine bằng default chỉ-dùng-cho-test của
+  `Engine::new()` thay vì config ship.
