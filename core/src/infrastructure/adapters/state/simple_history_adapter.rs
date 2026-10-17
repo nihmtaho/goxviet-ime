@@ -58,6 +58,7 @@ impl SimpleHistoryAdapter {
     ///
     /// ```
     /// # use goxviet_core::infrastructure::adapters::state::SimpleHistoryAdapter;
+    /// # use goxviet_core::domain::ports::state::HistoryTracker;
     /// let adapter = SimpleHistoryAdapter::new(50);
     /// assert_eq!(adapter.history_size(), 0);
     /// ```

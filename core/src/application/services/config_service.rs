@@ -86,7 +86,10 @@ impl ConfigService {
     /// # use goxviet_core::application::services::ConfigService;
     /// # use goxviet_core::application::dto::EngineConfig;
     /// let service = ConfigService::new();
-    /// let config = EngineConfig::default();
+    /// let config = EngineConfig {
+    ///     auto_correct: true,
+    ///     ..EngineConfig::default()
+    /// };
     /// assert!(service.is_auto_restore_enabled(&config));
     /// ```
     pub fn is_auto_restore_enabled(&self, config: &EngineConfig) -> bool {
@@ -160,8 +163,9 @@ impl ConfigService {
     ///
     /// ```
     /// # use goxviet_core::application::services::ConfigService;
-    /// # use goxviet_core::application::dto::{EngineConfig, ToneStrategy};
+    /// # use goxviet_core::application::dto::EngineConfig;
     /// # use goxviet_core::domain::ports::input::InputMethodId;
+    /// # use goxviet_core::domain::ports::transformation::ToneStrategy;
     /// let service = ConfigService::new();
     /// let base = EngineConfig::default();
     /// let new = EngineConfig::vni().with_tone_strategy(ToneStrategy::Traditional);

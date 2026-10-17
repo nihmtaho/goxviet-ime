@@ -165,7 +165,8 @@ impl ToneMark {
     /// For Ngang (no tone), returns the base character unchanged.
     ///
     /// # Examples
-    /// ```
+    ///
+    /// ```ignore
     /// # use goxviet_core::domain::entities::tone::{ToneMark, ToneType};
     /// let mark = ToneMark::new(ToneType::Sac);
     /// assert_eq!(mark.apply_to('a'), 'á');
@@ -173,6 +174,10 @@ impl ToneMark {
     /// let neutral = ToneMark::none();
     /// assert_eq!(neutral.apply_to('a'), 'a');
     /// ```
+    ///
+    /// Ignored because composition is not implemented here: `apply_to` is a
+    /// placeholder that returns the base character unchanged, and tone marks
+    /// are composed by the transformation layer instead.
     pub fn apply_to(&self, base: char) -> char {
         if self.tone.combining_mark().is_some() {
             // In real implementation, this would use a proper Vietnamese

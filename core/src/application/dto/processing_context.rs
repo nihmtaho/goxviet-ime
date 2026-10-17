@@ -30,7 +30,7 @@ use crate::domain::{
 /// # use goxviet_core::application::dto::ProcessingContext;
 /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
 /// let context = ProcessingContext::new(
-///     KeyEvent::char('a'),
+///     KeyEvent::simple('a' as u16),
 ///     InputMethodId::Telex
 /// );
 /// assert_eq!(context.input_method(), InputMethodId::Telex);
@@ -73,7 +73,7 @@ impl ProcessingContext {
     /// # use goxviet_core::application::dto::ProcessingContext;
     /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
     /// let context = ProcessingContext::new(
-    ///     KeyEvent::char('a'),
+    ///     KeyEvent::simple('a' as u16),
     ///     InputMethodId::Telex
     /// );
     /// ```
@@ -135,7 +135,7 @@ impl ProcessingContext {
     /// #     ports::input::InputMethodId,
     /// #     value_objects::char_sequence::CharSequence,
     /// # };
-    /// let context = ProcessingContext::new(KeyEvent::char('s'), InputMethodId::Telex)
+    /// let context = ProcessingContext::new(KeyEvent::simple('s' as u16), InputMethodId::Telex)
     ///     .with_buffer(CharSequence::from("hoa"));
     /// assert_eq!(context.buffer_content().as_str(), "hoa");
     /// ```
@@ -151,7 +151,7 @@ impl ProcessingContext {
     /// ```
     /// # use goxviet_core::application::dto::ProcessingContext;
     /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
-    /// let context = ProcessingContext::new(KeyEvent::char('a'), InputMethodId::Telex)
+    /// let context = ProcessingContext::new(KeyEvent::simple('a' as u16), InputMethodId::Telex)
     ///     .with_app_context("com.apple.Terminal");
     /// assert_eq!(context.app_context(), Some("com.apple.Terminal"));
     /// ```
@@ -167,7 +167,7 @@ impl ProcessingContext {
     /// ```
     /// # use goxviet_core::application::dto::ProcessingContext;
     /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
-    /// let context = ProcessingContext::new(KeyEvent::char('a'), InputMethodId::Telex)
+    /// let context = ProcessingContext::new(KeyEvent::simple('a' as u16), InputMethodId::Telex)
     ///     .with_enabled(false);
     /// assert!(!context.is_enabled());
     /// ```
@@ -183,7 +183,7 @@ impl ProcessingContext {
     /// ```
     /// # use goxviet_core::application::dto::ProcessingContext;
     /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
-    /// let context = ProcessingContext::new(KeyEvent::char('a'), InputMethodId::Telex)
+    /// let context = ProcessingContext::new(KeyEvent::simple('a' as u16), InputMethodId::Telex)
     ///     .with_smart_mode(true);
     /// assert!(context.is_smart_mode());
     /// ```
@@ -199,7 +199,7 @@ impl ProcessingContext {
     /// ```
     /// # use goxviet_core::application::dto::ProcessingContext;
     /// # use goxviet_core::domain::{entities::key_event::KeyEvent, ports::input::InputMethodId};
-    /// let context = ProcessingContext::new(KeyEvent::char('a'), InputMethodId::Telex)
+    /// let context = ProcessingContext::new(KeyEvent::simple('a' as u16), InputMethodId::Telex)
     ///     .with_metadata("debug_session_123");
     /// assert_eq!(context.metadata(), Some("debug_session_123"));
     /// ```
