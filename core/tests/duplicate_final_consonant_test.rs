@@ -76,3 +76,23 @@ const RAW_ENGLISH_WORD_DECIDES: &[(&str, &str)] = &[
 fn duplicate_final_consonant_does_not_veto_english_restore() {
     common::telex_auto_restore(RAW_ENGLISH_WORD_DECIDES);
 }
+
+/// The keep yields to the English dictionary. These four are a surname and three
+/// abbreviations that the project's own English corpus lists; the runtime dictionary
+/// now carries them so a user typing them gets their literal keystrokes back instead
+/// of `bủtt`/`dítt`/`ẻngg`/`épp`.
+const CORPUS_WORDS_IN_DICTIONARY: &[(&str, &str)] = &[
+    ("burtt", "burtt"),
+    ("burtt ", "burtt "),
+    ("distt", "distt"),
+    ("distt ", "distt "),
+    ("engrg", "engrg"),
+    ("engrg ", "engrg "),
+    ("epsp", "epsp"),
+    ("epsp ", "epsp "),
+];
+
+#[test]
+fn corpus_words_in_dictionary_restore() {
+    common::telex_auto_restore(CORPUS_WORDS_IN_DICTIONARY);
+}
