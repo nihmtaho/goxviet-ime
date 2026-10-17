@@ -737,6 +737,12 @@ Then **bring section 1's own tables up to date**: they were written before the f
 
 Finally, run the token check again (Step 3) after these edits — they touch prose that mentions the reference.
 
+Three specific residuals must be written into section 5 so they are not lost, each with its measured shape:
+
+1. **Mid-word English flicker.** `text`/`next` display `tẽt`/`nẽt` until the word boundary lands, then correct. The boundary output is right; only the mid-word display is late. Cause: the live decision is `restore/mod.rs::check_and_restore_english`, whose valid-Vietnamese guard deliberately defers a structurally-valid-with-tones buffer like `tẽt` to the boundary check, so the Task 6 predicate cannot fire there.
+2. **Digits no longer clear `is_english_word`.** After Task 5 a digit is buffered content and no longer passes through the non-letter branch that reset the flag. Measured neutral (`the1 ` → `the1 `, because the restore replays `raw_input` with the digit in it) and pinned by a test.
+3. **VNI breve after horn is absorbed.** `u78` → `ư` and `o78` → `ơ`, because `ToneType::Breve` and `ToneType::Horn` share `tone::HORN` (`core/src/input/mod.rs:37`). Pinned on both input methods; revert route is narrowing the guard to horn, which changes the VNI pin rows too.
+
 - [ ] **Step 5: Commit**
 
 ```bash
