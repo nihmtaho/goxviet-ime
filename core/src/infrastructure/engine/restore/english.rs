@@ -276,6 +276,10 @@ impl EngineState {
     /// Vietnamese syllable can have (`chucwsc` renders `chứcc`). The extra
     /// consonant is a literal the user typed, so the raw keystrokes are NOT the
     /// English word; keep the buffer the user is looking at.
+    ///
+    /// Compares `key` only, so a stroked `đ` next to a plain `d` counts as a
+    /// duplicate even though a reader sees two different letters. No Vietnamese
+    /// syllable has an `đd` coda, so that shape is unreachable in practice.
     pub(in crate::infrastructure::engine) fn has_extra_duplicate_final_consonant(&self) -> bool {
         let len = self.buf.len();
         if len < 2 {
