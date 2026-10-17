@@ -122,8 +122,15 @@ phải bù bằng ngưỡng phonotactic.
 - Các dòng `file:line` của reference ở mục E là **đọc code**, chưa chạy end-to-end.
 - **Rủi ro:** gom sửa **D** sẽ làm nhiều buffer thành "invalid VN" hơn → hành vi auto-restore English
   thay đổi trên diện rộng, phải chạy lại `eval_english_100k` / `eval_vietnamese_22k` trước khi merge.
-- **Dòng bị loại khỏi baseline suite (Task 3)** — kỳ vọng của plan khác output thật của engine, đã xoá dòng
-  khỏi test thay vì nới assertion:
-  - `oooo`: kỳ vọng `ôô`, engine trả `ooo` (khoá modifier lặp ở cuối không revert về `ôô`).
-  - `dduwowcj`: kỳ vọng `được`, engine trả nguyên `dduwowcj`. Cùng họ với gap **B** (chuỗi `uo7o7` của VNI):
-    `duwowcj` và `dduwowc` cũng trả nguyên chuỗi, trong khi `dduowcj` (thiếu một `w`) cho `được` đúng.
+- **Dòng bị loại khỏi baseline suite (Task 3)**:
+  - `oooo`: kỳ vọng `ôô`, engine trả `ooo` (khoá modifier lặp ở cuối không revert về `ôô`). Đã xoá dòng
+    khỏi test thay vì nới assertion.
+- **Sửa harness (Task 3, sau review):** `mod test_utils` trong `core/src/utils.rs` dựng engine bằng
+  `Engine::new()`, mà hàm này mang default chỉ-dùng-cho-test khác với bản ship: `skip_w_shortcut` và
+  `free_tone_enabled` là `true` ở đó nhưng `false` trong `EngineConfig::default()` (thứ mà
+  `ime_create_engine_v2(NULL)` đưa cho platform). Các runner nay đi qua
+  `engine_with_method(method)` để dùng đúng config ship. Vì vậy hiện tượng `dduwowcj` trả nguyên chuỗi
+  (đã ghi ở bản trước của mục này) là **ảo giác do config harness**, không phải gap của engine: với config
+  ship thì `dduwowcj` → `được`, `uwow` → `ươ`, `uwowng` → `ương`. Dòng `dduwowcj`→`được` đã được đưa lại
+  vào `TELEX_WORDS`. Riêng bảng VNI `u7o7` ở mục 1B không nằm trong nhóm này — nó đã được đo với config khớp
+  (`skip_w=false, free_tone=false`) nên vẫn là gap thật.
