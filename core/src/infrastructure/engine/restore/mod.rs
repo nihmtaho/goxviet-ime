@@ -193,6 +193,14 @@ impl EngineState {
             return None;
         }
 
+        // Keep: a duplicated final consonant ("chứcc" from `chucwsc`) is never a
+        // valid Vietnamese syllable, so the invalid-Vietnamese branch below would
+        // "restore" it back to the raw keystrokes and eat the last letter. The
+        // literal is intentional — keep the buffer we already rendered.
+        if self.has_extra_duplicate_final_consonant() {
+            return None;
+        }
+
         // Heavy-absorption bypass: when raw_input has 2+ more entries than buf,
         // it means 2+ Telex/VNI modifier keys were absorbed (e.g. "safari" absorbs
         // f=huyền, aa=â, r=hỏi → 3 absorbed keys, raw=6 > buf=3).

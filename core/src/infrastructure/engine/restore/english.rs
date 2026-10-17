@@ -272,6 +272,21 @@ impl EngineState {
         })
     }
 
+    /// True when the buffer ends with the same consonant twice — a shape no
+    /// Vietnamese syllable can have (`chucwsc` renders `chứcc`). The extra
+    /// consonant is a literal the user typed, so the raw keystrokes are NOT the
+    /// English word; keep the buffer the user is looking at.
+    pub(in crate::infrastructure::engine) fn has_extra_duplicate_final_consonant(&self) -> bool {
+        let len = self.buf.len();
+        if len < 2 {
+            return false;
+        }
+        let (Some(prev), Some(last)) = (self.buf.get(len - 2), self.buf.get(len - 1)) else {
+            return false;
+        };
+        last.key == prev.key && keys::is_consonant(last.key)
+    }
+
     /// Instant restore to raw ASCII (no trailing space)
     pub(in crate::infrastructure::engine) fn instant_restore_english(&self) -> Result {
         state_restore::instant_restore_english(&self.buf, &self.raw_input)

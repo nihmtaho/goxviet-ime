@@ -355,6 +355,14 @@ impl EngineState {
             return None;
         }
 
+        // DUPLICATED FINAL CONSONANT keep:
+        // The buffer ends in the same consonant twice ("chứcc" from `chucwsc`) — a
+        // shape no Vietnamese syllable has, but the literal is intentional, so the
+        // invalid-Vietnamese fallbacks below must not rewrite it to the raw keys.
+        if self.has_extra_duplicate_final_consonant() {
+            return None;
+        }
+
         // ENDS-WITH-DOUBLE-MODIFIER + VALID VN keep:
         // When a revert left a clean buffer that is structurally valid Vietnamese, keep it.
         let has_marks_or_tones = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
