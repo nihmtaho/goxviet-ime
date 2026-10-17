@@ -134,3 +134,11 @@ phải bù bằng ngưỡng phonotactic.
   ship thì `dduwowcj` → `được`, `uwow` → `ươ`, `uwowng` → `ương`. Dòng `dduwowcj`→`được` đã được đưa lại
   vào `TELEX_WORDS`. Riêng bảng VNI `u7o7` ở mục 1B không nằm trong nhóm này — nó đã được đo với config khớp
   (`skip_w=false, free_tone=false`) nên vẫn là gap thật.
+- **Hấp thụ modifier dư — hệ quả của việc breve/horn dùng chung một giá trị (Task 4):**
+  `ToneType::value()` map `Breve` về cùng `tone::HORN` (`core/src/input/mod.rs:37`), nên nhánh hấp thụ
+  modifier dư trong `try_tone` coi breve và horn là **một dấu**. Hệ quả: modifier dư *khác loại* trên
+  nucleus đã đủ dấu cũng bị hấp thụ, không còn nhả số — `u78` → `ư` (trước: `ư8`), `o78` → `ơ`.
+  Đây là hành vi **cố ý** (không còn target nào để áp thì tiêu thụ phím), đã khoá lại toàn bộ phạm vi
+  trong `core/tests/redundant_modifier_test.rs`: VNI `u78`, `o78`, `u7o78`, `d99`, `b7`, `b8`, `u6`;
+  Telex `aww`, `uwoww`, `dduwowc`, `dduwowcw`. Nếu sau này có kỳ vọng thật mâu thuẫn thì đảo ngược
+  bằng cách thu hẹp guard về `ToneType::Horn` (một dòng).
