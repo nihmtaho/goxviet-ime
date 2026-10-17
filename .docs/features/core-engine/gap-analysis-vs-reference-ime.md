@@ -254,6 +254,16 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
    `core/tests/redundant_modifier_test.rs::vni_shared_breve_horn_modifier_is_absorbed` và
    `::telex_shared_breve_horn_modifier_is_absorbed`; đường lùi là thu hẹp guard về horn, nhưng như vậy đổi
    luôn các dòng pin của VNI.
+4. **Hệ quả của ngoại lệ `w` trong absorb gate (Task 12):** `howw ` → `how ` và `powwow ` → `powơ `.
+   Đây **không phải hồi quy mới** — đo trên cả base `8e43a8ef` lẫn HEAD Task 12 đều cho cùng kết quả.
+   `w` được miễn khỏi điều kiện "không thể là nội dung" trong gate hấp thụ modifier dư (để giữ các pin
+   `aww ` → `ă `, `uwoww ` → `ươ `), nên khi nucleus đã đủ dấu nó vẫn bị hấp thụ/thêm horn: `howw` mất
+   chữ `w` thứ hai, còn `powwow` áp horn lên `o`. Sửa hai dòng này sẽ phá các pin trên; giữ nguyên và ghi
+   lại làm residual có chủ ý.
+5. **Chữ số đứng trước dấu thanh kép mất hiệu chỉnh (Task 12):** `in1ffer ` → `in1ffer ` (trước:
+   `in1fer `). Sau khi chữ số thành nội dung buffer, bộ hiệu chỉnh double/triple-tone chỉ chạy trên raw
+   ASCII alphabetic, nên chuỗi có `1` không còn được sửa `ff` → `f`. Đây là cái giá của guard lớp 3:
+   raw vẫn được giữ nguyên (không mất chữ), chỉ mất một lần tự sửa lỗi gõ.
 
 ### Phát hiện đã defer (biết là còn nợ, cố ý chưa sửa)
 

@@ -70,6 +70,9 @@ const TELEX_LETTER_KEYS_ARE_CONTENT: &[(&str, &str)] = &[
     ("loose ", "loose "),
     ("referee ", "referee "),
     ("therefore ", "therefore "),
+    // Class-1 fixes the swallowed letter here, but the final blocker for these
+    // three is the class-2 duplicate-final-consonant keep (`nn`, `cc`, `tt`);
+    // they are also pinned in `duplicate_final_consonant_test.rs`.
     ("banana ", "banana "),
     ("rococo ", "rococo "),
     ("catatonic ", "catatonic "),

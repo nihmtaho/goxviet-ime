@@ -42,12 +42,16 @@ fn duplicate_final_consonant_keeps_vietnamese() {
     common::telex_auto_restore(GUARDS);
 }
 
-/// Class-2 regression: the keep signal must not veto the live English restore.
-/// These buffers end in the same consonant twice, exactly like `chứcc`, but raw
-/// provenance separates them — the double letter is either adjacent (`payroll`)
-/// or a vowel modifier was absorbed between the pair (`sextet`). Do not broaden
-/// the keep rule back to the bare buffer shape.
-const ENGLISH_RESTORE_WINS: &[(&str, &str)] = &[
+/// Class-2 regression: the keep signal is decided by whether the raw keystrokes
+/// are an English word, not by the modifier order the user happened to type.
+///
+/// The first block must yield to the English restore; the second block is the
+/// same Vietnamese word in tone-last and tone-first order and must keep in both.
+/// `banfn`/`bafnn` and `chucwsc`/`chuwscc` render identical buffer shapes, so a
+/// rule that reads keystroke order instead of English evidence breaks one of
+/// each pair (the hole the previous fix left).
+const RAW_ENGLISH_WORD_DECIDES: &[(&str, &str)] = &[
+    // English: restore.
     ("sextet", "sextet"),
     ("sextet ", "sextet "),
     ("retest ", "retest "),
@@ -55,12 +59,20 @@ const ENGLISH_RESTORE_WINS: &[(&str, &str)] = &[
     ("payroll", "payroll"),
     ("payroll ", "payroll "),
     ("tubewell ", "tubewell "),
+    ("quietest ", "quietest "),
     ("banana ", "banana "),
     ("rococo ", "rococo "),
     ("catatonic ", "catatonic "),
+    // Vietnamese: keep, in both key orders.
+    ("chucwsc ", "chứcc "),
+    ("chuwscc ", "chứcc "), // `chuw`→ư, `s`→sắc, then literal `cc`
+    ("banfn ", "bànn "),
+    ("bafnn ", "bànn "), // tone-first twin
+    ("tinfn ", "tìnn "),
+    ("tifnn ", "tìnn "), // tone-first twin
 ];
 
 #[test]
 fn duplicate_final_consonant_does_not_veto_english_restore() {
-    common::telex_auto_restore(ENGLISH_RESTORE_WINS);
+    common::telex_auto_restore(RAW_ENGLISH_WORD_DECIDES);
 }

@@ -301,48 +301,72 @@ impl EngineState {
         last.key == prev.key && keys::is_consonant(last.key)
     }
 
-    /// Keep-signal for the duplicated-final-consonant shape, decided by raw
-    /// provenance.
+    /// Keep-signal for the duplicated-final-consonant shape.
     ///
-    /// `chucwsc` → `chứcc` (raw separates the pair with modifier keys) and
-    /// `sextet` → `sễtt` / `payroll` → `paỷoll` (raw either absorbs a vowel
-    /// between the pair or has it adjacent) share the same buffer shape, so the
-    /// buffer alone cannot separate them.
+    /// The keep yields when the raw keystrokes are an English word; otherwise it
+    /// keeps. This is the only evidence that separates `chucwsc` → `chứcc` from
+    /// `sextet` → `sễtt` (both end in the same consonant twice), and it is
+    /// independent of the order the user typed the modifiers:
+    /// `banfn`/`bafnn` and `chucwsc`/`chuwscc` are the same words in both orders.
+    ///
+    /// The keep is scoped to a single-vowel-key raw run: the one-nucleus shape
+    /// this signal was introduced for (a Vietnamese syllable plus absorbed Telex
+    /// modifiers). Multi-vowel runs are words (`banana`, `rococo`, `catatonic`
+    /// duplicate a consonant mid-word), so they yield to the restore ladder. The
+    /// duplicated coda is likewise scoped to the pinned `cc`/`nn` shapes; other
+    /// doubled codas restore as before.
     pub(in crate::infrastructure::engine) fn duplicate_final_consonant_keep(&self) -> bool {
-        self.has_extra_duplicate_final_consonant()
-            && self
-                .buf
-                .last()
-                .is_some_and(|c| self.duplicate_pair_is_literal_append(c.key))
+        self.has_extra_duplicate_final_consonant() && self.duplicate_keep_applies()
     }
 
-    /// True when the duplicated final consonant's earlier occurrence is a literal
-    /// append rather than the English word's own letter.
+    /// True when the duplicate keep applies to the current raw run: a single-vowel
+    /// nucleus whose duplicated coda is one of the literal shapes the keep
+    /// contract pins (`cc` in `chucwsc`, `nn` in `banfn`/`tinfn`), and not an
+    /// English word. Shared with the coda-extension site, which decides before
+    /// the duplicate is pushed to the buffer.
     ///
-    /// Keep only when raw separates the pair with at least one non-vowel modifier
-    /// key (`chucwsc` "ws", `banfn` "f"). An adjacent pair (`payroll`/`tubewell`
-    /// "ll") is simply the English word's double letter, and a vowel between the
-    /// pair (`sextet` "e", `banana` "a") is an absorbed vowel modifier; both
-    /// restore.
+    /// Other doubled codas restore as before: they were never part of the keep
+    /// contract, and the English corpus contains single-vowel words (`burtt`,
+    /// `distt`) whose doubled `tt` must stay raw.
+    pub(in crate::infrastructure::engine) fn duplicate_keep_applies(&self) -> bool {
+        let Some(last) = self.buf.last() else {
+            return false;
+        };
+        if !matches!(last.key, keys::C | keys::N) {
+            return false;
+        }
+        let vowels = self
+            .raw_input
+            .iter()
+            .filter(|(key, _, _)| keys::is_vowel(*key))
+            .count();
+        vowels <= 1 && !self.raw_input_is_english_word()
+    }
+
+    /// True when the raw keystrokes are a known English word.
     ///
-    /// The last raw key is the just-typed duplicate (letters are pushed to
-    /// `raw_input` before the transform runs), so scanning backwards from it
-    /// finds the pair without any buffer→raw index mapping.
-    pub(in crate::infrastructure::engine) fn duplicate_pair_is_literal_append(
-        &self,
-        key: u16,
-    ) -> bool {
-        let raw = self.raw_input.as_slice_ref();
-        let Some(new_idx) = raw.len().checked_sub(1) else {
-            return true;
+    /// This is the engine's existing dictionary (`data::is_english_word`), reached
+    /// without allocation: the raw buffer is bounded at 64 entries, so the
+    /// lowercase word is built in a stack array and the dictionary's `Cow` stays
+    /// borrowed. Called only for a duplicated-final-consonant shape with a
+    /// single-vowel raw, never on the ordinary keystroke path.
+    pub(in crate::infrastructure::engine) fn raw_input_is_english_word(&self) -> bool {
+        let mut word = [0u8; 64];
+        let mut len = 0usize;
+        for (key, _, _) in self.raw_input.iter() {
+            let Some(ch) = utils::key_to_char(key, false) else {
+                return false;
+            };
+            if !ch.is_ascii_alphabetic() || len == word.len() {
+                return false;
+            }
+            word[len] = ch as u8;
+            len += 1;
+        }
+        let Ok(raw) = std::str::from_utf8(&word[..len]) else {
+            return false;
         };
-        let Some(prev) = raw[..new_idx].iter().rposition(|(k, _, _)| *k == key) else {
-            return true;
-        };
-        prev + 1 < new_idx
-            && !raw[prev + 1..new_idx]
-                .iter()
-                .any(|(k, _, _)| keys::is_vowel(*k))
+        crate::data::is_english_word(raw)
     }
 
     /// Instant restore to raw ASCII (no trailing space)

@@ -308,13 +308,12 @@ impl EngineState {
         // Only Vietnamese digraph codas (ch, ng, nh) are valid two-consonant endings.
         // Any other two-consonant sequence (pp, pb, nt, lt, etc.) is never valid Vietnamese.
         if !matches!(proposed_coda.as_str(), "ch" | "ng" | "nh") {
-            // A literal duplicated final consonant separated by modifier keys is the
-            // character the user typed ("chức" + 'c'): keep the buffer rather than
-            // rewriting it back to the raw keystrokes. Raw provenance decides: an
-            // adjacent pair ("payroll"→"paỷoll") or an absorbed vowel between the
-            // pair ("sextet"→"sễtt", "banana"→"bânna") means the raw keystrokes are
-            // the English word and this coda must restore.
-            if new_key == last.key && self.duplicate_pair_is_literal_append(new_key) {
+            // A duplicated final consonant is the literal the user typed
+            // ("chức" + 'c'): keep the buffer rather than rewriting it back to
+            // the raw keystrokes. The decision is whether the raw is an English
+            // word, not the modifier order (`banfn` and tone-first `bafnn` both
+            // keep; `sextet` restores).
+            if new_key == last.key && self.duplicate_keep_applies() {
                 return None;
             }
             let result = self.instant_restore_to_raw_with_char();
