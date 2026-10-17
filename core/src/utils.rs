@@ -367,10 +367,23 @@ mod test_utils {
     // TEST RUNNERS
     // ============================================================
 
+    /// Engine configured the way the crate actually ships it, for `method`.
+    ///
+    /// `Engine::new()` carries test-only defaults that deliberately differ from
+    /// the shipped `EngineConfig::default()`: `skip_w_shortcut` and
+    /// `free_tone_enabled` are `true` there and `false` when shipped.
+    pub fn engine_with_method(method: u8) -> Engine {
+        let mut e = Engine::new();
+        e.set_method(method);
+        e.set_skip_w_shortcut(false);
+        e.set_free_tone(false);
+        e
+    }
+
     /// Run Telex test cases
     pub fn telex(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
+            let mut e = engine_with_method(0);
             let result = type_word(&mut e, input);
             assert_eq!(result, *expected, "[Telex] '{}' → '{}'", input, result);
         }
@@ -379,8 +392,7 @@ mod test_utils {
     /// Run VNI test cases
     pub fn vni(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
-            e.set_method(1);
+            let mut e = engine_with_method(1);
             let result = type_word(&mut e, input);
             assert_eq!(result, *expected, "[VNI] '{}' → '{}'", input, result);
         }
@@ -389,7 +401,7 @@ mod test_utils {
     /// Run Telex test cases with English auto-restore enabled
     pub fn telex_auto_restore(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
+            let mut e = engine_with_method(0);
             e.set_english_auto_restore(true);
             let result = type_word(&mut e, input);
             assert_eq!(
@@ -403,7 +415,7 @@ mod test_utils {
     /// Run Telex test cases with auto-capitalise enabled
     pub fn telex_auto_capitalize(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
+            let mut e = engine_with_method(0);
             e.set_auto_capitalise(true);
             let result = type_word(&mut e, input);
             assert_eq!(
@@ -417,7 +429,7 @@ mod test_utils {
     /// Run Telex test cases with traditional tone placement (modern off)
     pub fn telex_traditional(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
+            let mut e = engine_with_method(0);
             e.set_modern_tone(false);
             let result = type_word(&mut e, input);
             assert_eq!(
@@ -431,8 +443,7 @@ mod test_utils {
     /// Run VNI test cases with traditional tone placement (modern off)
     pub fn vni_traditional(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
-            e.set_method(1);
+            let mut e = engine_with_method(1);
             e.set_modern_tone(false);
             let result = type_word(&mut e, input);
             assert_eq!(

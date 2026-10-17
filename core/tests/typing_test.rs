@@ -8,6 +8,7 @@ const TELEX_WORDS: &[(&str, &str)] = &[
     ("muowif", "mười"),
     ("nguowif", "người"),
     ("thuowng", "thương"),
+    ("dduwowcj", "được"),
     ("quow", "quơ"),
     ("khuow", "khuơ"),
     ("thuow", "thuơ"),
