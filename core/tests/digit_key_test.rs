@@ -10,6 +10,12 @@ const TELEX_DIGITS: &[(&str, &str)] = &[
     ("abc1", "abc1"),
     // Backspace over a buffered digit costs exactly one character.
     ("abc1<", "abc"),
+    // SPACE after a digit word must not duplicate or drop it: the boundary ladder
+    // emitted a doubled "ff1 " once digits left the break route.
+    ("abc1 ", "abc1 "),
+    // A prior letter sets `is_english_word` ("the") and a digit no longer clears it,
+    // but the boundary restore replays `raw_input` ("the1") unchanged — neutral output.
+    ("the1 ", "the1 "),
 ];
 
 const VNI_DIGITS: &[(&str, &str)] = &[("a1", "á")];
