@@ -164,6 +164,17 @@ impl EngineState {
             return None;
         }
 
+        // A modifier digit the engine applied intentionally over a single-nucleus run:
+        // after `a8`→`ă` (`o7`→`ơ`) the next same-base vowel is a literal continuation the
+        // reference keeps building (`a8a8`→`ăă`, `o7o`→`ơo`). Restoring here would emit the
+        // digit and drop the transform — the same failure the `triple_o_raw_sync_exempt`
+        // exemption guards. Scoped to VNI (a digit modifier this method applied) and to the
+        // same-base horn/breve doubling, the shape this exists for. Telex `w` words
+        // ("always", "cowboy") and every other invalid pair still restore.
+        if self.method == 1 && last_vowel.tone == tone::HORN && last_vowel.key == new_key {
+            return None;
+        }
+
         let pair = format!("{}{}", last_char, new_char);
 
         use crate::infrastructure::adapters::validation::syllable_structure_validator;

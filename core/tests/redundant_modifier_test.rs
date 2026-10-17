@@ -40,6 +40,16 @@ const VNI_SHARED_BREVE_HORN: &[(&str, &str)] = &[
     ("u6", "u6"),
 ];
 
+/// 1B — a VNI modifier digit over a single-nucleus run must not be raw-restored by
+/// the vowel-cluster check. `a8`→`ă` then a literal `a` continues the run instead of
+/// reverting to `a8a`, so a second `8` gives `ăă`; likewise `o7`→`ơ` then `o` → `ơo`.
+const VNI_SINGLE_NUCLEUS_RUN: &[(&str, &str)] = &[("a8a8", "ăă"), ("o7o", "ơo")];
+
+#[test]
+fn vni_modifier_over_single_nucleus_run_is_not_raw_restored() {
+    common::vni(VNI_SINGLE_NUCLEUS_RUN);
+}
+
 #[test]
 fn vni_shared_breve_horn_modifier_is_absorbed() {
     common::vni(VNI_SHARED_BREVE_HORN);
