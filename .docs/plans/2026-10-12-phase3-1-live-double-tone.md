@@ -133,7 +133,7 @@ One line under `[2.1.0]` Fixed: e.g. `- Core: doubled Telex tone consonants in E
 
 - [ ] **Step 3: Grep gate — zero reference mentions in changed files**
 
-Run: `rg -in 'reference|gonhanh|uvasx' core/tests/double_tone_live_test.rs core/src/infrastructure/engine/restore/english.rs core/src/infrastructure/engine/key_handling/mod.rs .docs/specs/2026-10-04-the-next-goxviet-engine-design.md CHANGELOG.md | rg -v 'Reference to|reference implementation$|port source|reference sources|x-unikey'`
+Run: `rg -in 'reference|bản tham chiếu|uvasx' core/tests/double_tone_live_test.rs core/src/infrastructure/engine/restore/english.rs core/src/infrastructure/engine/key_handling/mod.rs .docs/specs/2026-10-04-the-next-goxviet-engine-design.md CHANGELOG.md | rg -v 'Reference to|reference implementation$|port source|reference sources|x-unikey'`
 Expected: no hits that attribute this phase's logic to an external codebase (pre-existing spec §1 mentions stay — historical record, out of scope).
 
 - [ ] **Step 4: Commit**

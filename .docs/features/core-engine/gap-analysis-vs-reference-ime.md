@@ -1,0 +1,124 @@
+# Gap analysis — Rust core engine: `bản tham chiếu` vs `goxviet`
+
+- **Ngày:** 2026-10-17
+- **Phạm vi:** `core/` (Rust core engine)
+- **Đối tượng so sánh:** `.uvasx/bản tham chiếu/core/` (bản tham chiếu, crate `bản tham chiếu-core`)
+- **Phương pháp:** đọc code + chạy A/B thật (`type_word` trên cùng chuỗi phím, config khớp nhau) trên cả hai engine.
+
+> **Cảnh báo config:** `Engine::new()` của goxviet mặc định `skip_w_shortcut=true`, `free_tone=true`
+> (`core/src/infrastructure/engine/state/engine_state.rs`), trong khi bản ship qua FFI lại là `false`
+> (`core/src/application/dto/engine_config.rs:93-116`). Nhiều so sánh dễ bị sai lệch vì bẫy này.
+> Mọi bảng dưới đã chạy lại với config khớp (`skip_w=false, free_tone=false`).
+
+---
+
+## 1. Nhóm gap thật — ưu tiên cao
+
+### A. English auto-restore: thiếu nhánh "modifier + phụ âm"
+
+Reference có `has_english_modifier_pattern` (`ref src/engine/mod.rs:7280-7375`) — luật *phím dấu + phụ âm ⇒ tiếng Anh*.
+goxviet chỉ dựa vào phonotactic, mà phonotactic không cho tín hiệu với `[t,e,x,t]`.
+
+| gõ | bản tham chiếu | goxviet |
+|---|---|---|
+| `text ` | `text` | `tẽt` |
+| `next ` | `next` | `nẽt` |
+| `chucwsc ` | `chứcc` | `chucwsc` |
+| `theses ` | `theses` | `thế` |
+| `lissa ` | `lisa` | `lissa` |
+
+`chucwsc` là thiếu `has_extra_duplicate_final_consonant` (`ref mod.rs:6102`) — goxviet không có hàm tương đương.
+`wow / javascript / keyboard` thì **giống nhau**, không phải gap.
+
+### B. VNI: modifier dư bị nhả ra thành ký tự số
+
+`ref try_tone` khi không còn target thì *hấp thụ* phím (`ref mod.rs:2626-2633`);
+`try_tone` của goxviet trả `None` (`core/src/infrastructure/engine/transform/tone.rs:311-314`)
+→ rơi xuống nhánh số-thành-break (`core/src/infrastructure/engine/key_handling/modifier_routing.rs:373-376`).
+
+| gõ (VNI) | bản tham chiếu | goxviet |
+|---|---|---|
+| `u7o7` | `ươ` | `ươ7` |
+| `u7o7c` | `ươc` | `ươ7c` |
+| `u7o72` | `ườ` | `ươ72` |
+| `thu7o7ng` | `thương` | `thươ7ng` |
+| `o7o` | `ơo` | `o7o` |
+| `a8a8` | `ăă` | `a8a8` |
+| `d99` | `d9` | `đ9` |
+
+### C. Chữ số bị coi là break key
+
+goxviet route `keys::is_number` vào nhánh commit (`core/src/infrastructure/engine/key_handling/on_key_ext.rs:264-345`
+→ `core/src/infrastructure/engine/key_handling/dispatch.rs:18-60`); reference để chữ số vào buffer.
+
+| gõ | bản tham chiếu | goxviet |
+|---|---|---|
+| shortcut `f1`→"formula one", gõ `f1 ` | `formula one ` | `f1 ` |
+
+### D. Validator VN quá dễ dãi (gọi trực tiếp `validate()`)
+
+| tổ hợp khóa | bản tham chiếu | goxviet | ghi chú |
+|---|---|---|---|
+| `ge gha gho ngha nge ngi` | invalid | **valid** | `SPELLING_RULES` g/gh, ng/ngh chết ở gate (`vietnamese_validator.rs:466-491` chỉ check c/k) |
+| `ng nh ch ngh gh b c` | invalid | **valid** | thiếu luật "phải có nguyên âm" |
+| `io ya yu oo` | invalid | **valid** | cụm nguyên âm ngoại lai được nhận |
+| `krong kra` | **valid** | invalid | list initial 2 ký tự thiếu `(K,R)` |
+| `ngueu` | **valid** | invalid | `VALID_TRIPHTHONGS` thiếu `uêu` |
+
+Hệ quả gián tiếp: buffer ít bị coi là "invalid VN" hơn ⇒ cổng auto-restore tiếng Anh yếu đi,
+phải bù bằng ngưỡng phonotactic.
+
+### E. Runtime / config
+
+| việc | bản tham chiếu | goxviet |
+|---|---|---|
+| Tắt IME qua config | `ime_enabled` (mặc định on) | **không có** — `to_engine_config_v2` hard-code `enabled: true` (`core/src/presentation/ffi/conversions.rs:134`) |
+| Shortcut khi IME tắt | chữ/số vẫn tích, Space kích hoạt (`ref mod.rs:650-746`) | `on_key_ext.rs:19-54` xoá sạch → `btw ` ≠ `by the way ` (**đã chạy, khác thật**) |
+| `restore_word` | arm `restored_pending_clear` + `re_detect_last_transform` (`ref mod.rs:4721-4749`) | không arm (`core/src/infrastructure/engine/state/mod.rs:73-95`) → gõ tiếp bị dính vào từ cũ (**đã chạy: ref `ư`, goxviet `uw`**) |
+| `clear()` reset `shortcut_prefix` | có (`ref mod.rs:4585`) | không (`core/src/infrastructure/engine/state/mod.rs:20`) |
+| Word history backspace-sau-space | luôn bật | `word_history_enabled` mặc định **false** (`engine_state.rs:133`) |
+| `instant_restore_enabled` mặc định | **false** | **true** |
+| `ime_set_config_v2` | setter tại chỗ | **tạo engine mới** → mất buffer + shortcut đã add |
+| `enable_shortcuts` trong config | n/a | field chết, không được truyền vào engine |
+
+---
+
+## 2. Khác biệt nhỏ, ít ảnh hưởng thực tế
+
+| gõ | bản tham chiếu | goxviet | đánh giá |
+|---|---|---|---|
+| `uow` / `uows` / `huow` | `uơ / uớ / huơ` | `ươ / ướ / hươ` | chỉ khác ở âm tiết mở; `quow`, `khuow`, `thuow`, `muowif`, `nguowif`, `nuowcs` đều **giống** |
+| `kisna` | `kían` | `kína` | đảo vị trí dấu; từ vô nghĩa |
+| `auns / oins / eons` | `áun / óin / éon` | `aún / oín / eón` | đảo thứ tự `TONE_FIRST_PATTERNS` (`core/src/data/vowel.rs:290-293` đặt rule "có coda → âm 2" *trước*) |
+| `mienx / tienx / hiens` | `miẽn / tiẽn / hién` | `miễn / tiễn / hiến` | goxviet tự thêm dấu mũ ie→iê; **goxviet đúng hơn** (hiến là từ thật) |
+| `ddd` | `dd` | `ddd` | revert gạch ngang d |
+| shortcut tối đa | không giới hạn | 200 (`core/src/features/shortcut.rs:170`) | |
+
+---
+
+## 3. Chỗ goxviet **tốt hơn** — không nên "port" ngược
+
+- `catch_unwind` ở mọi entry FFI (reference không có → panic xuyên `extern "C"`).
+- Bảng viết tắt auto-capitalise (`v.v.`, `tp.`, `tr.` — `core/src/data/auto_capitalise.rs:7-32`), reference không có.
+- Từ chối vần sai `och/uch/onh`, `qa/qe/qi/qo`, `ê`+`ng` — reference nhận.
+- Clamp backspace shortcut (reference tràn `u8`).
+- API v2 per-engine, double-tone correction live, tách config rõ ràng.
+
+---
+
+## 4. Thứ tự sửa đề xuất
+
+1. **B** — hấp thụ modifier dư trong `try_tone` (một nhánh, ăn ngay toàn bộ họ `u7o7`/`a8a8`).
+2. **A** — port `has_english_modifier_pattern` + `has_extra_duplicate_final_consonant`.
+3. **C** — bỏ chữ số khỏi break key.
+4. **E** — `restore_word` arm state; `clear()` reset prefix; truyền `enable_shortcuts`; `ime_set_config_v2` giữ buffer.
+5. **D** — bật `SPELLING_RULES` g/gh, ng/ngh + luật có-nguyên-âm ở gate validator.
+
+---
+
+## 5. Chưa kiểm tra / rủi ro
+
+- Chưa test VNI truyền thống; chưa chạy full test suite của hai repo.
+- Các dòng `file:line` của reference ở mục E là **đọc code**, chưa chạy end-to-end.
+- **Rủi ro:** gom sửa **D** sẽ làm nhiều buffer thành "invalid VN" hơn → hành vi auto-restore English
+  thay đổi trên diện rộng, phải chạy lại `eval_english_100k` / `eval_vietnamese_22k` trước khi merge.
