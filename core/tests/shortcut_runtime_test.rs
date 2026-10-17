@@ -136,6 +136,10 @@ fn config_applies_in_place_without_dropping_shortcuts() {
     assert_eq!(screen, "—");
 
     let count_with_shortcut = ime_shortcuts_count_v2(engine);
+    assert!(
+        count_with_shortcut > 0,
+        "guard: the shortcut count must be non-zero before the equality check"
+    );
 
     // Disable shortcuts through the config. The same engine must stop expanding.
     let config = FfiConfig_v2 {

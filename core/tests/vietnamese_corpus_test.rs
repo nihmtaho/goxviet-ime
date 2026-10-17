@@ -5,7 +5,7 @@
 //! deleted history implementation: emit each base key and its diacritic
 //! modifier, `đ`'s stroke, then the tone key at the end of the word.
 //!
-//! Measured 99.07% on 2026-10-17 with that converter and the shipped Telex
+//! Measured 99.04% on 2026-10-17 with that converter and the shipped Telex
 //! config (6427 single lowercase words).
 
 mod common;
@@ -15,7 +15,7 @@ use std::path::Path;
 
 use goxviet_core::utils::key_to_char;
 
-/// Measured 99.07% on 2026-10-17, rounded down to the nearest 0.5%.
+/// Measured 99.04% on 2026-10-17, rounded down to the nearest 0.5%.
 const FLOOR_PERCENT: f64 = 99.0;
 
 /// Corpus words that are single, purely alphabetic and lowercase. Casing is

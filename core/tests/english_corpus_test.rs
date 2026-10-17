@@ -1,7 +1,7 @@
 //! English corpus gate: with English auto-restore on, every ASCII alphabetic
 //! word from `tests/data/english_100k.txt` must stay exactly as typed.
 //!
-//! Measured 96.69% on 2026-10-17 with the shipped Telex config (97592 ASCII
+//! Measured 96.858% on 2026-10-17 with the shipped Telex config (97592 ASCII
 //! alphabetic words; accented loanwords the keystroke harness cannot type are
 //! excluded).
 
@@ -10,7 +10,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-/// Measured 96.69% on 2026-10-17, rounded down to the nearest 0.5%.
+/// Measured 96.858% on 2026-10-17, rounded down to the nearest 0.5%.
 const FLOOR_PERCENT: f64 = 96.5;
 
 fn corpus_words() -> Vec<String> {

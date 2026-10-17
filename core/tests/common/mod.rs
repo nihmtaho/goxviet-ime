@@ -2,15 +2,10 @@
 #![allow(dead_code)]
 // Not every test file uses every runner.
 #![allow(unused_imports)]
-use goxviet_core::infrastructure::engine::Engine;
 pub use goxviet_core::utils::{
     engine_with_method, telex, telex_auto_capitalize, telex_auto_restore, telex_traditional,
     type_word, vni, vni_traditional,
 };
-
-pub fn engine_vni() -> Engine {
-    engine_with_method(1)
-}
 
 /// Type a Vietnamese word as Telex key codes.
 ///
@@ -27,8 +22,10 @@ pub fn vn_word_to_telex(word: &str) -> Vec<u16> {
     let mut keys_out = Vec::with_capacity(word.len() + word.len() / 2);
     let mut tone_key = None;
     for c in word.chars() {
+        // Panic rather than skip: a silent `continue` shortens the input and
+        // the missing keys then read as an engine failure at the corpus gate.
         let Some(parsed) = parse_char(c) else {
-            continue;
+            panic!("vn_word_to_telex: no key mapping for {:?} in {:?}", c, word);
         };
         keys_out.push(parsed.key);
 

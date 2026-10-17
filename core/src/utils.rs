@@ -370,8 +370,11 @@ mod test_utils {
     /// Engine configured the way the crate actually ships it, for `method`.
     ///
     /// `Engine::new()` carries test-only defaults that deliberately differ from
-    /// the shipped `EngineConfig::default()`: `skip_w_shortcut` and
-    /// `free_tone_enabled` are `true` there and `false` when shipped.
+    /// the shipped config: `skip_w_shortcut` and `free_tone_enabled` are `true`
+    /// there and `false` in `FfiConfig_v2::default()` (and the application-layer
+    /// `EngineConfig` DTO default it mirrors) — the values the platform actually
+    /// sends. The crate has a second `EngineConfig::default()`
+    /// (`shared/types/config.rs`) which carries the test-only `true`/`true`.
     pub fn engine_with_method(method: u8) -> Engine {
         let mut e = Engine::new();
         e.set_method(method);
