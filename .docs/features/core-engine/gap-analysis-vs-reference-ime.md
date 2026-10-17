@@ -21,8 +21,13 @@
 ### A. English auto-restore: nhánh "modifier + phụ âm"
 
 Reference có `has_english_modifier_pattern` (`ref src/engine/mod.rs:7280-7375`) — luật *phím dấu + phụ âm ⇒ tiếng Anh*.
-goxviet đã port luật này (`core/src/infrastructure/engine/restore/english.rs:258`, quyết định ở
-`restore/boundary.rs:535`) cùng `has_extra_duplicate_final_consonant` (`restore/english.rs:283`).
+goxviet đã port luật này (`core/src/infrastructure/engine/restore/english.rs:268`, quyết định ở
+`restore/boundary.rs:537`).
+Nhánh phụ âm cuối lặp nay là một **keep** riêng, `duplicate_final_consonant_keep`
+(`restore/english.rs:322`, gọi ở `restore/boundary.rs:364` và `restore/mod.rs:202`), quyết định bởi hai nửa:
+raw là một từ tiếng Anh thì nhường (restore), và phạm vi một nguyên âm — `duplicate_keep_applies`,
+`restore/english.rs:329` (`vowels <= 1 && !raw_input_is_english_word()`, `:345`).
+`has_extra_duplicate_final_consonant` (`restore/english.rs:293`) chỉ là nửa "hình dạng buffer".
 
 | gõ | bản tham chiếu | goxviet (hậu vá) |
 |---|---|---|
@@ -32,9 +37,12 @@ goxviet đã port luật này (`core/src/infrastructure/engine/restore/english.r
 | `theses ` | `theses` | `thế` — **còn lệch** |
 | `lissa ` | `lisa` | `lissa` — **còn lệch** |
 
-`chucwsc` khớp được nhờ nhánh modifier + phụ âm, không phải `has_extra_duplicate_final_consonant`.
-`theses`/`lissa` vẫn rơi vào ổ Vietnamese hợp lệ nên chưa restore; cả hai chưa được ghim bằng test.
-`wow / javascript / keyboard` thì **giống nhau**, không phải gap.
+`chucwsc` khớp được nhờ **keep phụ âm cuối lặp** (`duplicate_final_consonant_keep`), không phải nhánh
+modifier + phụ âm: `has_english_modifier_pattern` trả **false** cho `chucwsc` vì `s` và `j` được miễn
+vô điều kiện (`restore/english.rs:276`), nên nó không thể là nguyên nhân.
+`theses` rơi vào ổ Vietnamese hợp lệ (`thế`) nên chưa restore; `lissa` thì ngược lại — đầu ra bằng đúng
+chuỗi gõ (`lissa`, không phải `lisa` như bản tham chiếu) nên không phải keep-hợp-lệ-VN. Cả hai chưa được
+ghim bằng test. `wow / javascript / keyboard` thì **giống nhau**, không phải gap.
 
 - Pinned by: core/tests/english_modifier_pattern_test.rs::modifier_plus_consonant_restores_english
 - Pinned by: core/tests/english_modifier_pattern_test.rs::modifier_plus_consonant_keeps_vietnamese
@@ -52,12 +60,14 @@ nên phần lớn họ `u7o7` không còn rơi xuống nhánh số-thành-break.
 | `u7o7c` | `ươc` | `ươc` — đã khớp |
 | `u7o72` | `ườ` | `ườ` — đã khớp |
 | `thu7o7ng` | `thương` | `thương` — đã khớp |
-| `o7o` | `ơo` | `o7o` — **còn lệch** |
-| `a8a8` | `ăă` | `a8a8` — **còn lệch** |
-| `d99` | `d9` | `đ9` — **còn lệch** |
+| `o7o` | `ơo` | `o7o` — **còn lệch** (chưa ghim) |
+| `a8a8` | `ăă` | `a8a8` — **còn lệch** (chưa ghim) |
+| `d99` | `d9` | `đ9` — **còn lệch** (chưa ghim) |
 
-Hai dòng còn lệch là chỗ nucleus *chưa* đủ dấu nên guard hấp thụ không áp; `d99` lệch vì breve/horn
-dùng chung một giá trị nội bộ (xem mục 5, residual 3).
+Ba dòng còn lệch đều **chưa được ghim bằng test**. `o7o`/`a8a8` lệch vì nucleus *chưa* đủ dấu nên guard
+hấp thụ không áp. `d99` lệch vì `9` là phím stroke `đ` (`core/src/input/vni.rs:19,45-47`) và không có
+nhánh hấp thụ khi không còn `d` để áp — **không** liên quan residual 3 (residual 3 giải thích `u78`/`o78`,
+tức breve/horn dùng chung `tone::HORN`).
 
 - Pinned by: core/tests/redundant_modifier_test.rs::redundant_horn_after_complete_compound_is_absorbed
 - Pinned by: core/tests/redundant_modifier_test.rs::redundant_modifier_after_consonant_only_buffer_still_emits_digit
@@ -87,11 +97,11 @@ nên hầu hết dòng đã đóng. Ngoại lệ duy nhất còn lại là `oo` 
 | `ng nh ch ngh gh b c` | invalid | invalid — đã khớp | luật 2 (phải có nguyên âm) |
 | `io ya yu` | invalid | invalid — đã khớp | luật 3 (cụm nguyên âm ngoại lai) |
 | `oo` | invalid | **valid** — còn lệch | ngoại lệ `[O,O]` cố ý: buffer sống của `ô`, xem mục 5 |
-| `krong kra` | **valid** | valid — đã khớp | luật 4 nhận `(K,R)` |
+| `krong kra` | **valid** | valid — đã khớp (chỉ `krong` được ghim; `kra` chưa ghim) | luật 4 nhận `(K,R)` |
 | `ngueu` | **valid** | valid — đã khớp | luật 5 nhận `uêu` |
 
 Hệ quả gián tiếp đã xảy ra và được đo bằng corpus gate ở mục 5: buffer bị coi là "invalid VN" nhiều hơn
-⇒ cổng auto-restore tiếng Anh mạnh hơn (96.69% → 96.78%).
+⇒ cổng auto-restore tiếng Anh mạnh hơn (96.69% → 96.86%; số cuối là của engine hoàn thiện).
 
 - Pinned by: core/tests/spelling_gate_test.rs::spelling_rules_are_enforced
 - Pinned by: core/tests/spelling_gate_test.rs::a_syllable_needs_a_vowel
@@ -135,7 +145,7 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
 | gõ | bản tham chiếu | goxviet | đánh giá |
 |---|---|---|---|
 | `uow` / `uows` / `huow` | `uơ / uớ / huơ` | `ươ / ướ / hươ` | chỉ khác ở âm tiết mở; `quow`, `khuow`, `thuow`, `muowif`, `nguowif`, `nuowcs` đều **giống** |
-| `kisna` | `kían` | `kisna` | **đã đổi hình sau vá:** luật modifier + phụ âm (mục 1A) coi `s` là tín hiệu tiếng Anh nên chuỗi được restore nguyên trạng; trước vá goxviet trả `kína` |
+| `kisna` | `kían` | `kisna` | **đã đổi hình sau vá:** `has_definite_english_pattern` (`restore/english.rs:211`, ngưỡng 98 ở `:252`) gán chuỗi gõ `kisna` **98%** (cụm onset L2) nên restore raw ngay giữa từ — đo được: output không dấu cách đã là `kisna`. Nhánh modifier + phụ âm không thể là nguyên nhân vì `s`/`j` được miễn (`english.rs:276`); trước vá goxviet trả `kína` |
 | `auns / oins / eons` | `áun / óin / éon` | `aún / oín / eón` | đảo thứ tự `TONE_FIRST_PATTERNS` (`core/src/data/vowel.rs:290-293` đặt rule "có coda → âm 2" *trước*) |
 | `mienx / tienx / hiens` | `miẽn / tiẽn / hién` | `miễn / tiễn / hiến` | goxviet tự thêm dấu mũ ie→iê; **goxviet đúng hơn** (hiến là từ thật) |
 | `ddd` | `dd` | `ddd` | revert gạch ngang d; baseline suite bỏ dòng `ddd`→`dd` vì engine trả `ddd` |
@@ -156,7 +166,7 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
 ## 4. Thứ tự sửa (đã thực hiện)
 
 1. **B** — hấp thụ modifier dư trong `try_tone` — **xong**; `u7o7`/`u7o7c`/`u7o72`/`thu7o7ng` khớp, `o7o`/`a8a8` còn lệch (xem 1B).
-2. **A** — port `has_english_modifier_pattern` + `has_extra_duplicate_final_consonant` — **xong**; `text`/`next`/`chucwsc` khớp, `theses`/`lissa` còn lệch (xem 1A).
+2. **A** — port `has_english_modifier_pattern` + keep phụ âm cuối lặp (`duplicate_final_consonant_keep`) — **xong**; `text`/`next`/`chucwsc` khớp, `theses`/`lissa` còn lệch (xem 1A).
 3. **C** — bỏ chữ số khỏi break key — **xong** (xem 1C).
 4. **E** — `restore_word` arm state; `clear()` reset prefix; truyền `enable_shortcuts`; `ime_set_config_v2` giữ buffer — **xong**; hai dòng IME on/off bị gỡ khỏi phạm vi (D1/D2).
 5. **D** — bật `SPELLING_RULES` g/gh, ng/ngh + luật có-nguyên-âm ở gate validator — **xong**; ngoại lệ `oo` cố ý (xem 1D, mục 5).
@@ -175,13 +185,20 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
     khỏi test thay vì nới assertion.
 - **Sửa harness (Task 3, sau review):** `mod test_utils` trong `core/src/utils.rs` dựng engine bằng
   `Engine::new()`, mà hàm này mang default chỉ-dùng-cho-test khác với bản ship: `skip_w_shortcut` và
-  `free_tone_enabled` là `true` ở đó nhưng `false` trong `EngineConfig::default()` (thứ mà
+  `free_tone_enabled` là `true` ở đó nhưng `false` trong default của DTO ship
+  (`core/src/application/dto/engine_config.rs:112-113`, thứ mà
   `ime_create_engine_v2(NULL)` đưa cho platform). Các runner nay đi qua
   `engine_with_method(method)` để dùng đúng config ship. Vì vậy hiện tượng `dduwowcj` trả nguyên chuỗi
   (đã ghi ở bản trước của mục này) là **ảo giác do config harness**, không phải gap của engine: với config
   ship thì `dduwowcj` → `được`, `uwow` → `ươ`, `uwowng` → `ương`. Dòng `dduwowcj`→`được` đã được đưa lại
   vào `TELEX_WORDS`. Bảng VNI `u7o7` ở mục 1B là gap thật khi mới đo (đo bằng config khớp) và đã được vá
   ở Task 4 — xem giá trị hậu vá ở mục 1B.
+- **Bẫy: hai `EngineConfig::default()` mâu thuẫn (A10).** Crate có **hai** impl cùng tên default với giá
+  trị ngược nhau: `core/src/shared/types/config.rs:149-151` trả `skip_w_shortcut=true`/`free_tone_enabled=true`,
+  còn bản DTO ship ở tầng application (`core/src/application/dto/engine_config.rs:112-113`) trả
+  `false`/`false`. Harness test bù đúng hai trường đó sau `Engine::new()` (`core/src/utils.rs`,
+  `engine_with_method`) nên **hiện đang đúng**, nhưng hai default cùng tên mà ngược giá trị là bẫy cho
+  người đọc kế tiếp.
 - **Hấp thụ modifier dư — hệ quả của việc breve/horn dùng chung một giá trị (Task 4):**
   `ToneType::value()` map `Breve` về cùng `tone::HORN` (`core/src/input/mod.rs:37`), nên nhánh hấp thụ
   modifier dư trong `try_tone` coi breve và horn là **một dấu**. Hệ quả: modifier dư *khác loại* trên
@@ -200,7 +217,9 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
     Floor ghim **96.5%**.
   - Hai floor này là mốc trước/sau cho thay đổi spelling gate (Task 9).
 - **Corpus gate sau Task 9 (spelling gate, đo 2026-10-17):** `vietnamese_69k_pure.txt` **6365/6427 =
-  99.04%** (floor 99.0%), `english_100k.txt` **94446/97592 = 96.78%** (floor 96.5%). Hai từ VI hỏng
+  99.04%** (floor 99.0%) — số của engine hoàn thiện. `english_100k.txt`: Task 9 đo **94446/97592 =
+  96.78%**, rồi Task 12 (bỏ whitelist chữ cuối) đưa lên **94526/97592 = 96.86%** (floor 96.5%) — đây
+  mới là số của engine hoàn thiện. Hai từ VI hỏng
   thêm so với baseline là **hỏng có chủ ý**, không sửa tiếp:
   - `kiôt` (engine trả `kioot`): **luật 3 — cụm nguyên âm ngoại lai**. Nucleus của từ đúng là `io`
     (`[k,i,o,t]`) mà gate bắt buộc `io` phải invalid → xung đột không thể giải quyết trong validator.
@@ -212,6 +231,10 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
   chuỗi gốc `[g,e]` với cách viết sai `ge`. **Luật 1 — arm `(G, _, 1)`** từ chối `[G,E]`, mà `validate`
   không nhận thông tin dấu nên không phân biệt được `ge` với `gê`. Brief bắt buộc `valid("ge") == false`
   → `gê` bị từ chối cùng. Cùng dạng xung đột không thể giải quyết trong validator như `kiôt`.
+- **Ba ca hỏng đã biết từ Task 7 (giữ nguyên, không sửa):** `saachs` (engine trả `saachs`, không phải
+  `sách`): chữ `a` gõ đôi bị đọc thành dấu mũ (`aa`→`â`), buffer thành dạng không hợp lệ nên bị restore
+  về raw. `off` → `of` và `loss` → `los`: phím dấu gõ đôi (`ff`, `ss`) kích hoạt revert và làm mất một
+  chữ. Cả ba hỏng **trước và sau** Task 9, không phải hồi quy của lần này.
 - **Từ tiếng Anh mất restore (11 từ, đo được):** 8 từ `kr*` dưới **luật 4** — `kraus`, `krause`,
   `kremer`, `kreps`, `kress`, `kris`, `kronor`, `kronos`; `sueur` dưới **luật 5** (`ueu`);
   `iooo` và `housewife` **chưa xác minh nguyên nhân riêng** — chỉ ghi nhận là hỏng, không gán luật.
@@ -230,7 +253,8 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
   `if !isEnabled` ở `Core/RustEngineV2.swift:99`, nên không cần `ime_enabled` trong Rust.
   **Hệ quả:** trên đường IME thật (FFI → engine hạ tầng), `EngineConfig::enabled` **không có tác dụng trong
   Rust theo quyết định này**, không phải bỏ sót — `enabled: true` hard-code ở
-  `core/src/presentation/ffi/conversions.rs:95`, còn việc bật/tắt do Swift quyết định.
+  `core/src/presentation/ffi/conversions.rs:134` (đường v2; `conversions.rs:95` là `to_engine_config` v1
+  không còn dùng trên platform), còn việc bật/tắt do Swift quyết định.
   (Tầng application `ProcessorService::process` vẫn tự check `config.is_enabled()` nhưng không nằm trên
   đường IME của platform.) Kéo theo, hàng "Shortcut khi IME tắt" của mục 1E không còn nghĩa ở tầng core.
 - **D3 — engine giữ mặc định của mình.** `instant_restore_enabled` bật sẵn, `word_history_enabled` tắt sẵn
@@ -264,6 +288,11 @@ platform macOS xử lý ở Swift, `EngineConfig::enabled` không có tác dụn
    `in1fer `). Sau khi chữ số thành nội dung buffer, bộ hiệu chỉnh double/triple-tone chỉ chạy trên raw
    ASCII alphabetic, nên chuỗi có `1` không còn được sửa `ff` → `f`. Đây là cái giá của guard lớp 3:
    raw vẫn được giữ nguyên (không mất chữ), chỉ mất một lần tự sửa lỗi gõ.
+6. **Chi phí của việc bỏ whitelist chữ cuối (Task 12):** keep phụ âm cuối lặp nay không còn hạn chế theo
+   ký tự coda, nên bốn "từ" không phải tiếng Anh trong corpus, có raw một nguyên âm, bị keep thay vì
+   restore: `burtt` → `bủtt`, `distt` → `dítt`, `engrg` → `ẻngg`, `epsp` → `épp`. Trước Task 12 bốn từ này
+   restore đúng; đây là cái giá được chấp nhận để hành vi không phụ thuộc vào ký tự bị lặp (xem
+   `duplicate_final_consonant_keep`, `restore/english.rs:317-321`).
 
 ### Phát hiện đã defer (biết là còn nợ, cố ý chưa sửa)
 
