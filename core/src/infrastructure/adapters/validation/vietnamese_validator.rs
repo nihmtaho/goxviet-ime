@@ -425,7 +425,15 @@ impl VietnameseSyllableValidator {
                 | (keys::N, keys::G)
                 | (keys::P, keys::H)
                 | (keys::K, keys::H)
-                | (keys::K, keys::R) // kr (ethnic minority place names: Krông Búk)
+                // kr (ethnic minority place names: Krông Búk). The rule admits
+                // every `kr` + valid-rhyme buffer, not only those names: [K,R,I]
+                // passes the initial check, this exception and the single-vowel
+                // nucleus without a coda to check, so `kris` validates as `krí`.
+                // Cost: on the English corpus 8 `kr*` words stop restoring
+                // (kraus, krause, kremer, kreps, kress, kris, kronor, kronos),
+                // and `kroon` loses its `oo` to the Telex ô transform. Narrowing
+                // this would reject the mandated `krong`/`kra`.
+                | (keys::K, keys::R)
                 | (keys::G, keys::I)
                 | (keys::Q, keys::U)
                 | (keys::Y, keys::T) // buýt, huýt, xuýt
@@ -696,7 +704,8 @@ impl VietnameseSyllableValidator {
 
     /// Valid vowel-nucleus pair: a real diphthong (`VALID_DIPHTHONGS`) or raw
     /// `oo` (Telex's second `o` renders as `ô`, so `oo` is a live buffer
-    /// mid-typing: ôi, cô, xoong — not a foreign cluster).
+    /// mid-typing for `ôi`, `cô` — not a foreign cluster). `xoong` is the
+    /// counter-example: its literal `oo` is what Telex turns into `ô`.
     #[inline]
     fn is_valid_nucleus_pair(v1: u16, v2: u16) -> bool {
         use crate::data::constants::VALID_DIPHTHONGS;

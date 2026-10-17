@@ -16,7 +16,9 @@ fn valid(w: &str) -> bool {
 
 #[test]
 fn spelling_rules_are_enforced() {
-    for w in ["ge", "gha", "gho", "ngha", "nge", "ngi"] {
+    for w in [
+        "ge", "ce", "ci", "ka", "ko", "gha", "gho", "ngha", "nge", "ngi",
+    ] {
         assert!(!valid(w), "{w}");
     }
     for w in ["ghe", "ga", "nga", "nghe", "nghi"] {
@@ -29,7 +31,7 @@ fn a_syllable_needs_a_vowel() {
     for w in ["ng", "nh", "ch", "ngh", "gh", "b", "c"] {
         assert!(!valid(w), "{w}");
     }
-    for w in ["ba", "nha", "cha", "nghe"] {
+    for w in ["ba", "nha", "cha", "nghe", "a"] {
         assert!(valid(w), "{w}");
     }
 }
@@ -61,11 +63,13 @@ fn permitted_consonant_vowel_pairs_stay_valid() {
 /// Real Vietnamese vowel clusters that must survive the foreign-cluster rule,
 /// including clusters built from the same letters the rejection list names.
 /// `khuya`=uya, `khuyu`=uyu, `nguyen`=uyê, `ngoeo`=oeo, `ngoai`=oai,
-/// `muoi`=uôi, `nguoi`=ươi, `nhieu`=iêu, `yeu`=yêu.
+/// `muoi`=uôi, `nguoi`=ươi, `nhieu`=iêu, `yeu`=yêu, `ruou`/`buou`=ươu (the
+/// `(O,U)` internal pair of a triphthong, not a standalone `ou` nucleus).
 #[test]
 fn real_vowel_clusters_stay_valid() {
     for w in [
-        "khuya", "khuyu", "nguyen", "ngoeo", "ngoai", "muoi", "nguoi", "nhieu", "yeu",
+        "khuya", "khuyu", "nguyen", "ngoeo", "ngoai", "muoi", "nguoi", "nhieu", "yeu", "ruou",
+        "buou",
     ] {
         assert!(valid(w), "{w}");
     }

@@ -160,7 +160,17 @@ phải bù bằng ngưỡng phonotactic.
   - `kroon` (engine trả `krôn`): **luật 4 — initial `kr`**. Nhận `kr` hợp lệ (cho tên địa danh như
     Krông Búk) làm `[k,r]` thành hợp lệ, nên biến đổi Telex `oo`→`ô` mới được áp và `kroon` mất cụm
     `oo`. Đây là cái giá của `kr`; muốn có cả hai phải sửa ở tầng transform/restore, không phải gate.
+- **Xung đột đã biết thêm (không nằm trong corpus): `gê`** — biến thể khẩu ngữ của `ghê`, dùng chung
+  chuỗi gốc `[g,e]` với cách viết sai `ge`. **Luật 1 — arm `(G, _, 1)`** từ chối `[G,E]`, mà `validate`
+  không nhận thông tin dấu nên không phân biệt được `ge` với `gê`. Brief bắt buộc `valid("ge") == false`
+  → `gê` bị từ chối cùng. Cùng dạng xung đột không thể giải quyết trong validator như `kiôt`.
+- **Từ tiếng Anh mất restore (11 từ, đo được):** 8 từ `kr*` dưới **luật 4** — `kraus`, `krause`,
+  `kremer`, `kreps`, `kress`, `kris`, `kronor`, `kronos`; `sueur` dưới **luật 5** (`ueu`);
+  `iooo` và `housewife` **chưa xác minh nguyên nhân riêng** — chỉ ghi nhận là hỏng, không gán luật.
+  Đổi lại 97 từ trước đây hỏng nay restore, tức 94360 → 94446; đây là bản ghi cái giá, không phải
+  hồi quy ròng.
 - **Ngoại lệ `[O,O]` (Task 9):** brief xếp `oo` vào cụm ngoại lai cần từ chối, nhưng `[O,O]` là buffer
-  sống giữa lúc gõ cho `ô` (tiền tố của `ôi`, `cô`, `xoong`) — chặn nó sẽ đổi hành vi giữa từ. Giữ
-  `[O,O]` hợp lệ. Hệ quả: trong dòng `io ya yu oo` ở mục 1D, goxviet nay từ chối `io/ya/yu` nhưng vẫn
-  nhận `oo`.
+  sống giữa lúc gõ cho `ô` (tiền tố của `ôi`, `cô`) — chặn nó sẽ đổi hành vi giữa từ. `xoong` là **phản
+  ví dụ**, không phải ví dụ: Telex biến `oo` của nó thành `ô`, nên từ có `oo` literal chính là nhóm hỏng
+  ở baseline. Giữ `[O,O]` hợp lệ. Hệ quả: trong dòng `io ya yu oo` ở mục 1D, goxviet nay từ chối
+  `io/ya/yu` nhưng vẫn nhận `oo`.
