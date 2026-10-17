@@ -309,6 +309,21 @@ impl EngineState {
         }
 
         if target_positions.is_empty() {
+            // Redundant modifier: the nucleus is already fully modified, so there is
+            // nothing left to horn/tone. Absorb the keystroke instead of letting the
+            // digit through as a literal ("u7o7" → "ươ", not "ươ7").
+            // The vowel requirement is load-bearing: without it the "all vowels
+            // already carry the mark" check below is vacuously true and a mark key
+            // typed after a consonant-only buffer ("b7") would be swallowed.
+            let has_vowel = self.buf.iter().any(|c| keys::is_vowel(c.key));
+            let all_vowels_marked = self
+                .buf
+                .iter()
+                .filter(|c| keys::is_vowel(c.key))
+                .all(|c| c.tone == tone_val);
+            if has_vowel && all_vowels_marked {
+                return Some(Result::send(0, &[]));
+            }
             // ...
             return None;
         }
