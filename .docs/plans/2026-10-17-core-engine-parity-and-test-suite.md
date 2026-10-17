@@ -699,10 +699,14 @@ git commit -m "fix(core): keep engine state across config and restore-word paths
 **Files:**
 - Modify: `.docs/features/core-engine/gap-analysis-vs-reference-ime.md`
 
-- [ ] **Step 1: Full suite**
+- [ ] **Step 1: Full suite, doctests included**
 
 Run: `cargo test --no-fail-fast`
 Expected: no `FAILED`.
+
+`cargo test` also runs the crate's doctests, and 13 of them do not compile today — all pre-existing, all in files this plan never touches: `application/dto/processing_context.rs` (7), `application/services/config_service.rs` (2), `domain/entities/syllable.rs` (1), `domain/entities/tone.rs` (1), `infrastructure/adapters/state/memory_buffer_adapter.rs` (1), `infrastructure/adapters/state/simple_history_adapter.rs` (1). They are stale doc examples referencing removed or renamed APIs (`KeyEvent::char`, a moved `ToneStrategy` path, a `ToneType::Huyền` variant, `SimpleHistoryAdapter::history_size`, `MemoryBufferAdapter::is_empty`).
+
+A suite that cannot compile is not a green suite, so fix them in their own commit. **Repair each example to the current API wherever the intent is clear** — that is the point of a doc example. Use `ignore` only where the example cannot be written without inventing behaviour, and say why in the doc comment. If an example turns out to document an API that no longer exists under any name, that is itself a finding: record it in the spec document's section 5 rather than quietly deleting the example.
 
 - [ ] **Step 2: Lint and format**
 
@@ -714,7 +718,7 @@ Expected: no new warnings.
 ```bash
 REF=$(printf 'gon%s' 'hanh')
 git ls-files -z | xargs -0 grep -ilF "$REF"
-git log --oneline -25 | grep -iF "$REF"
+git log --oneline -40 | grep -iF "$REF"
 ```
 
 Expected: both empty.
@@ -736,6 +740,8 @@ Finally, run the token check again (Step 3) after these edits — they touch pro
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A
+git add core/tests .docs/features/core-engine/gap-analysis-vs-reference-ime.md
 git commit -m "test(core): pin all gap groups to regression tests"
 ```
+
+Name the paths explicitly rather than `git add -A`: this checkout carries two untracked directories that are not part of this work (`.claude/rules/` and `platforms/macos/goxviet/goxviet.xcodeproj/xcshareddata/`), and `-A` would sweep them into the commit.
