@@ -13,6 +13,16 @@ const WORDS: &[(&str, &str)] = &[
     ("tinhr ", "tỉnh "),
 ];
 
+/// The same signal on the live path: the word must be clean on the keystroke that
+/// completes the pattern, not only once SPACE arrives (without this the display
+/// showed `tẽt`/`nẽt` until the boundary).
+const LIVE_WORDS: &[(&str, &str)] = &[
+    ("text", "text"),
+    ("next", "next"),
+    ("sextant", "sextant"),
+    ("context", "context"),
+];
+
 /// Dictionary-backed heavy absorption: `theses` absorbs three modifier keys and
 /// renders the valid syllable `thế`, so the valid-Vietnamese guard used to keep it.
 /// Its raw keystrokes are a known English word, which restores instead.
@@ -41,6 +51,11 @@ const GUARDS: &[(&str, &str)] = &[
 #[test]
 fn modifier_plus_consonant_restores_english() {
     common::telex_auto_restore(WORDS);
+}
+
+#[test]
+fn modifier_plus_consonant_restores_english_live() {
+    common::telex_auto_restore(LIVE_WORDS);
 }
 
 #[test]

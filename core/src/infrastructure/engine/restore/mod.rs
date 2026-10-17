@@ -275,6 +275,21 @@ impl EngineState {
             return Some(result);
         }
 
+        // Modifier+consonant English signal, live. A Telex tone key fused with the vowel
+        // before it and a consonant right after ("text" → "tẽt", "next") is a shape no
+        // Vietnamese coda allows — see `has_english_modifier_pattern` for its `s`/`j` and
+        // sonorant-coda exemptions, which keep `tieest`/`bafn`/`barn` Vietnamese. The
+        // boundary ladder already consults this; running it here makes the display clean
+        // on the keystroke that completes the pattern instead of staying wrong until SPACE.
+        if self.has_english_modifier_pattern() {
+            self.is_english_word = true;
+            let mut result = self.instant_restore_english();
+            result.backspace = result.backspace.saturating_sub(offset);
+            self.sync_buffer_with_raw_input();
+            self.last_transform = None;
+            return Some(result);
+        }
+
         // Guard: if buffer is a valid Vietnamese syllable structure WITH its diacritical marks,
         // defer the English decision to the word-boundary check. This prevents mid-word false
         // restore when the raw input matches an English word but the RENDERED output is valid
