@@ -304,37 +304,29 @@ impl EngineState {
     /// Keep-signal for the duplicated-final-consonant shape.
     ///
     /// The keep yields when the raw keystrokes are an English word; otherwise it
-    /// keeps. This is the only evidence that separates `chucwsc` → `chứcc` from
-    /// `sextet` → `sễtt` (both end in the same consonant twice), and it is
-    /// independent of the order the user typed the modifiers:
-    /// `banfn`/`bafnn` and `chucwsc`/`chuwscc` are the same words in both orders.
+    /// keeps. The duplicated buffer shape cannot separate `chucwsc` → `chứcc`
+    /// from `sextet` → `sễtt`, so the decision comes from outside the buffer, and
+    /// it is independent of the order the user typed the modifiers
+    /// (`banfn`/`bafnn`, `chucwsc`/`chuwscc`).
     ///
     /// The keep is scoped to a single-vowel-key raw run: the one-nucleus shape
     /// this signal was introduced for (a Vietnamese syllable plus absorbed Telex
     /// modifiers). Multi-vowel runs are words (`banana`, `rococo`, `catatonic`
-    /// duplicate a consonant mid-word), so they yield to the restore ladder. The
-    /// duplicated coda is likewise scoped to the pinned `cc`/`nn` shapes; other
-    /// doubled codas restore as before.
+    /// duplicate a consonant mid-word), so they yield to the restore ladder.
+    ///
+    /// Cost: four English corpus non-words are single-vowel runs whose doubled
+    /// coda keeps (`burtt` → `bủtt`, `distt` → `dítt`, `engrg` → `ẻngg`,
+    /// `epsp` → `épp`), taking the rate to 96.858%. That is accepted rather than
+    /// adding a per-letter exception: a coda whitelist would make behaviour
+    /// depend on which consonant was duplicated.
     pub(in crate::infrastructure::engine) fn duplicate_final_consonant_keep(&self) -> bool {
         self.has_extra_duplicate_final_consonant() && self.duplicate_keep_applies()
     }
 
     /// True when the duplicate keep applies to the current raw run: a single-vowel
-    /// nucleus whose duplicated coda is one of the literal shapes the keep
-    /// contract pins (`cc` in `chucwsc`, `nn` in `banfn`/`tinfn`), and not an
-    /// English word. Shared with the coda-extension site, which decides before
-    /// the duplicate is pushed to the buffer.
-    ///
-    /// Other doubled codas restore as before: they were never part of the keep
-    /// contract, and the English corpus contains single-vowel words (`burtt`,
-    /// `distt`) whose doubled `tt` must stay raw.
+    /// nucleus that is not an English word. Shared with the coda-extension site,
+    /// which decides before the duplicate is pushed to the buffer.
     pub(in crate::infrastructure::engine) fn duplicate_keep_applies(&self) -> bool {
-        let Some(last) = self.buf.last() else {
-            return false;
-        };
-        if !matches!(last.key, keys::C | keys::N) {
-            return false;
-        }
         let vowels = self
             .raw_input
             .iter()
