@@ -142,3 +142,12 @@ phải bù bằng ngưỡng phonotactic.
   trong `core/tests/redundant_modifier_test.rs`: VNI `u78`, `o78`, `u7o78`, `d99`, `b7`, `b8`, `u6`;
   Telex `aww`, `uwoww`, `dduwowc`, `dduwowcw`. Nếu sau này có kỳ vọng thật mâu thuẫn thì đảo ngược
   bằng cách thu hẹp guard về `ToneType::Horn` (một dòng).
+- **Corpus gate (Task 8, đo 2026-10-17, config Telex ship):** dùng converter `vn_word_to_telex`
+  trong `core/tests/common/mod.rs` (mỗi ký tự → phím gốc + modifier + `đ`, dấu thanh dồn cuối từ):
+  - `vietnamese_69k_pure.txt`: **6367/6427 = 99.07%** (chỉ từ đơn, thuần chữ, chữ thường). 60 lỗi:
+    41 lệch đặt dấu `oa/oe/uy`, 8 từ có `oo` literal bị Telex hiểu thành `ô`, 11 token ghép/phiên âm
+    không phải một âm tiết (engine trả raw). Floor ghim **99.0%**.
+  - `english_100k.txt`: **94360/97592 = 96.69%** với auto-restore bật, gõ thêm dấu cách cuối từ
+    (chỉ từ ASCII alphabetic; từ vay mượn có dấu không gõ được qua harness đã loại).
+    Floor ghim **96.5%**.
+  - Hai floor này là mốc trước/sau cho thay đổi spelling gate (Task 9).
