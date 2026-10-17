@@ -122,16 +122,19 @@ impl EngineState {
 
         // VNI MODE: '9' can stroke any 'd' in buffer (delayed stroke)
         // Find first un-stroked 'd' anywhere in buffer. When none is left but the last
-        // transform was this same stroke key, fall back to the stroked 'd': the revert
-        // below then undoes the stroke and emits the digit ("d99" → "d9"). "d9" itself
-        // still strokes because its plain 'd' is found here first.
+        // transform was this same stroke key, fall back to the most recent stroked 'd'
+        // — the stroke just applied: the revert below then undoes it and emits the digit
+        // ("d99" → "d9"). "d9" itself still strokes because its plain 'd' is found here
+        // first. `rposition`, not `position`: with two strokes already in the buffer
+        // ("đuđ" from "d9ud9") the repeated '9' must undo the last one ("đuđ9"), not the
+        // first ("duđ9").
         let pos = self
             .buf
             .iter()
             .position(|c| c.key == keys::D && !c.stroke)
             .or_else(|| {
                 matches!(self.last_transform, Some(Transform::Stroke(k)) if k == key)
-                    .then(|| self.buf.iter().position(|c| c.key == keys::D && c.stroke))
+                    .then(|| self.buf.iter().rposition(|c| c.key == keys::D && c.stroke))
                     .flatten()
             })?;
 

@@ -34,20 +34,36 @@ const VNI_SHARED_BREVE_HORN: &[(&str, &str)] = &[
     ("u78", "ư"),
     ("o78", "ơ"),
     ("u7o78", "ươ"),
-    ("d99", "d9"), // repeated stroke: undo the `9` stroke and emit the digit
     ("b7", "b7"),
     ("b8", "b8"),
     ("u6", "u6"),
 ];
 
-/// 1B — a VNI modifier digit over a single-nucleus run must not be raw-restored by
-/// the vowel-cluster check. `a8`→`ă` then a literal `a` continues the run instead of
-/// reverting to `a8a`, so a second `8` gives `ăă`; likewise `o7`→`ơ` then `o` → `ơo`.
-const VNI_SINGLE_NUCLEUS_RUN: &[(&str, &str)] = &[("a8a8", "ăă"), ("o7o", "ơo")];
+/// Repeated stroke (`9`): with no plain `d` left to stroke, undo the most recent
+/// stroke and emit the digit. Kept separate from the breve/horn table above —
+/// this is the `9` stroke, not the shared `tone::HORN` value.
+const VNI_REDUNDANT_STROKE: &[(&str, &str)] = &[
+    ("d9", "đ"),
+    ("d99", "d9"),
+    // Two strokes in the buffer: the repeated `9` must undo the LAST one ("đud9"),
+    // not the first ("duđ9").
+    ("d9ud99", "đud9"),
+];
 
 #[test]
-fn vni_modifier_over_single_nucleus_run_is_not_raw_restored() {
-    common::vni(VNI_SINGLE_NUCLEUS_RUN);
+fn vni_redundant_stroke_undoes_the_last_stroke() {
+    common::vni(VNI_REDUNDANT_STROKE);
+}
+
+/// 1B — a VNI modifier digit over a same-base horn/breve continuation must not be
+/// raw-restored by the vowel-cluster check. `a8`→`ă` then a literal `a` continues the
+/// run instead of reverting to `a8a`, so a second `8` gives `ăă`; likewise `o7`→`ơ`
+/// then `o` → `ơo`. (Not limited to one nucleus: `u7o7o`→`ươo` also takes it.)
+const VNI_SAME_BASE_CONTINUATION: &[(&str, &str)] = &[("a8a8", "ăă"), ("o7o", "ơo")];
+
+#[test]
+fn vni_same_base_modifier_continuation_is_not_raw_restored() {
+    common::vni(VNI_SAME_BASE_CONTINUATION);
 }
 
 #[test]
