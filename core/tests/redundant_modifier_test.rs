@@ -34,7 +34,7 @@ const VNI_SHARED_BREVE_HORN: &[(&str, &str)] = &[
     ("u78", "ư"),
     ("o78", "ơ"),
     ("u7o78", "ươ"),
-    ("d99", "đ9"),
+    ("d99", "d9"), // repeated stroke: undo the `9` stroke and emit the digit
     ("b7", "b7"),
     ("b8", "b8"),
     ("u6", "u6"),
