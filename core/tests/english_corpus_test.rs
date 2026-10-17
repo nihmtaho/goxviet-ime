@@ -67,6 +67,10 @@ fn english_corpus_is_left_alone() {
         println!("  '{}' -> '{}'", word, output);
     }
 
+    // The floor is calibrated for the trailing-space form only: the
+    // auto-restore decision fires at the word boundary, and without the space
+    // the rate is 95.77%. Dropping the space fails this gate with no engine
+    // regression, so read a 95.77% result as a harness edit, not a break.
     assert!(
         rate >= FLOOR_PERCENT,
         "English corpus rate {:.2}% below pinned floor {:.2}% \

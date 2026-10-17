@@ -41,7 +41,17 @@ fn corpus_words() -> Vec<String> {
 fn keystrokes(word: &str) -> String {
     common::vn_word_to_telex(word)
         .iter()
-        .filter_map(|&key| key_to_char(key, false))
+        .map(|&key| {
+            // Every emitted key maps today; panic rather than shorten the
+            // input, so a future converter change fails here instead of
+            // looking like an engine regression.
+            key_to_char(key, false).unwrap_or_else(|| {
+                panic!(
+                    "converter emitted key {} with no character mapping for '{}'",
+                    key, word
+                )
+            })
+        })
         .collect()
 }
 
