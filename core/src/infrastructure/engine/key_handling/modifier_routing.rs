@@ -333,7 +333,13 @@ impl EngineState {
                                 self.buf.iter().map(|c| c.tone).collect();
                             let buf_is_viet = crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&buf_keys_tonecheck, &buf_tones_tonecheck).is_valid;
 
-                            if !buf_is_viet {
+                            // A valid-Vietnamese buffer normally defers the English decision to the
+                            // boundary check. Heavy absorption on a dictionary word is the exception:
+                            // "theses" renders the valid syllable "thế" by the fifth key, so without
+                            // this the restore never runs and the user keeps "thế".
+                            let heavy_english = self.raw_input.len() >= self.buf.len() + 2
+                                && self.raw_input_is_english_word();
+                            if !buf_is_viet || heavy_english {
                                 // Post-transform confidence check: restore if high English confidence
                                 if let Some(restore_result) =
                                     self.check_and_restore_english(0, false)

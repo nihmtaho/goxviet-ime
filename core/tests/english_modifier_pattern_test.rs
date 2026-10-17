@@ -13,6 +13,11 @@ const WORDS: &[(&str, &str)] = &[
     ("tinhr ", "tỉnh "),
 ];
 
+/// Dictionary-backed heavy absorption: `theses` absorbs three modifier keys and
+/// renders the valid syllable `thế`, so the valid-Vietnamese guard used to keep it.
+/// Its raw keystrokes are a known English word, which restores instead.
+const HEAVY_ABSORPTION: &[(&str, &str)] = &[("theses", "theses"), ("theses ", "theses ")];
+
 /// Vietnamese inputs whose shape the new rule could plausibly catch. Every row is a
 /// real Vietnamese syllable typed with the tone key BEFORE its coda, exactly as
 /// `tieest`/`bafn`/`barn` are shaped. Every row passes BOTH before and after the change,
@@ -36,6 +41,11 @@ const GUARDS: &[(&str, &str)] = &[
 #[test]
 fn modifier_plus_consonant_restores_english() {
     common::telex_auto_restore(WORDS);
+}
+
+#[test]
+fn dictionary_backed_heavy_absorption_restores_english() {
+    common::telex_auto_restore(HEAVY_ABSORPTION);
 }
 
 #[test]

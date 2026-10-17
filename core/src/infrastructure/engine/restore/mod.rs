@@ -260,6 +260,21 @@ impl EngineState {
             }
         }
 
+        // Dictionary-backed heavy absorption: 2+ absorbed modifier keys AND the raw
+        // keystrokes a known English word. The rendered buffer may still be a valid
+        // Vietnamese syllable ("thế" from "theses"), which is why the guard below would
+        // defer to the boundary — but a dictionary word with absorbed modifiers is
+        // stronger evidence than the structure check. Scoped to the dictionary so real
+        // Vietnamese input (whose raw is never an English word) is untouched.
+        if raw_len >= buf_len + 2 && self.raw_input_is_english_word() {
+            self.is_english_word = true;
+            let mut result = self.instant_restore_english();
+            result.backspace = result.backspace.saturating_sub(offset);
+            self.sync_buffer_with_raw_input();
+            self.last_transform = None;
+            return Some(result);
+        }
+
         // Guard: if buffer is a valid Vietnamese syllable structure WITH its diacritical marks,
         // defer the English decision to the word-boundary check. This prevents mid-word false
         // restore when the raw input matches an English word but the RENDERED output is valid
