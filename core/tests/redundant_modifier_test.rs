@@ -57,3 +57,25 @@ const TELEX_SHARED_BREVE_HORN: &[(&str, &str)] = &[
 fn telex_shared_breve_horn_modifier_is_absorbed() {
     common::telex(TELEX_SHARED_BREVE_HORN);
 }
+
+/// Class-1 regression: in Telex the mark keys are LETTERS (`a`/`e`/`o`
+/// circumflex, `s f r x j` tones), so a fully-marked nucleus must not absorb
+/// them into nothing. Guards the interaction where the swallowed key was real
+/// English word content (`choose` lost its `e`, `banana` its final `a`).
+const TELEX_LETTER_KEYS_ARE_CONTENT: &[(&str, &str)] = &[
+    ("choose", "choose"),
+    ("choose ", "choose "),
+    ("cheese ", "cheese "),
+    ("goose ", "goose "),
+    ("loose ", "loose "),
+    ("referee ", "referee "),
+    ("therefore ", "therefore "),
+    ("banana ", "banana "),
+    ("rococo ", "rococo "),
+    ("catatonic ", "catatonic "),
+];
+
+#[test]
+fn telex_letter_modifier_keys_are_not_absorbed() {
+    common::telex_auto_restore(TELEX_LETTER_KEYS_ARE_CONTENT);
+}

@@ -315,13 +315,20 @@ impl EngineState {
             // The vowel requirement is load-bearing: without it the "all vowels
             // already carry the mark" check below is vacuously true and a mark key
             // typed after a consonant-only buffer ("b7") would be swallowed.
+            //
+            // The key requirement is load-bearing too: a Telex mark key is a LETTER
+            // (`a`/`e`/`o` circumflex, `s f r x j` tones), so absorbing it eats real
+            // word content ("choose" → "chố", "banana" → "bânna"). Only keys that
+            // cannot be content are absorbed: VNI digits (not letters), and Telex `w`
+            // (not a Vietnamese letter; source of the `aww`/`uwoww` pins).
+            let key_can_be_content = keys::is_letter(key) && key != keys::W;
             let has_vowel = self.buf.iter().any(|c| keys::is_vowel(c.key));
             let all_vowels_marked = self
                 .buf
                 .iter()
                 .filter(|c| keys::is_vowel(c.key))
                 .all(|c| c.tone == tone_val);
-            if has_vowel && all_vowels_marked {
+            if has_vowel && all_vowels_marked && !key_can_be_content {
                 return Some(Result::send(0, &[]));
             }
             // ...
