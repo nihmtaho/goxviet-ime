@@ -20,6 +20,11 @@ use crate::utils;
 pub(in crate::infrastructure::engine) fn try_correct_triple_consonant(
     word: &str,
 ) -> Option<String> {
+    // Digits and symbols are ordinary word content, not an English typo: a raw
+    // keystroke run like "across1" must not be rewritten at all.
+    if !word.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
     // Telex tone-marker consonants: s=sắc, f=huyền, r=hỏi, x=ngã, j=nặng
     const TRIPLE_PATTERNS: &[(&str, &str)] = &[
         ("sss", "ss"),
@@ -55,6 +60,11 @@ pub(in crate::infrastructure::engine) fn try_correct_triple_consonant(
 /// - "caffe" → contains "ff", "caffe" not in dict, "cafe" phonotactic ≥80 → Some("cafe")
 /// - "offer" → contains "ff", "offer" IS in dict → None (handled by triple correction)
 pub(in crate::infrastructure::engine) fn try_correct_double_tone(word: &str) -> Option<String> {
+    // Digits and symbols are ordinary word content, not an English typo: a raw
+    // keystroke run like "effort1" must not be rewritten at all.
+    if !word.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
     const DOUBLE_PATTERNS: &[(&str, &str)] = &[
         ("ff", "f"),
         ("ss", "s"),

@@ -30,6 +30,24 @@ fn vni_digits_still_apply_marks() {
     common::vni(VNI_DIGITS);
 }
 
+/// Class-3 regression: after digits became buffer content, the word-level Telex
+/// correctors (triple/double tone) see the digit in the raw string. They must
+/// not rewrite a digit-bearing word as a doubled-tone typo — that dropped a
+/// letter (`across1` → `acros1`, `effort1` → `efort1`).
+const DIGIT_WORD_CORRECTOR_GUARD: &[(&str, &str)] = &[
+    ("across1", "across1"),
+    ("across1 ", "across1 "),
+    ("effort1", "effort1"),
+    ("effort1 ", "effort1 "),
+    ("terrible1", "terrible1"),
+    ("terrible1 ", "terrible1 "),
+];
+
+#[test]
+fn digit_words_are_not_rewritten_by_tone_correctors() {
+    common::telex_auto_restore(DIGIT_WORD_CORRECTOR_GUARD);
+}
+
 // Needs a real engine handle to register the shortcut, so it is a per-case function
 // rather than a table row.
 #[test]
