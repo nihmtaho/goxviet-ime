@@ -13,6 +13,7 @@
 ## Global Constraints
 
 - **Never write the reference implementation's project name** — any spelling of it (see `.rules` → Branding) — in any file, identifier, test name, comment, or commit message. Refer to it as "the reference" / "bản tham chiếu". The literal token is spelled out **nowhere in this repository**; the check in Task 0 and Task 11 reconstructs it from pieces so this document stays clean.
+- **Do not read, quote, or copy from the external reference checkout under `.uvasx/`.** Its directory name contains the token above, so any path or snippet carried out of it risks the previous rule; and every fix in this plan is derivable from the failing test plus this specification. The failing test is the authority — an external implementation is not a source to transcribe.
 - Test files live in `core/tests/`. Shared harness lives in `core/src/utils.rs` under `mod test_utils`, re-exported at `core/src/utils.rs:497`.
 - Tests are table-driven: `const X: &[(&str, &str)]`, then one runner call. A per-case function is allowed only when the case needs engine state (`Engine` handle, shortcut table, FFI pointer).
 - Follow `.rules`: no heap allocation in the hot path, no panics across FFI, `cargo fmt` + `cargo clippy` clean.
@@ -260,7 +261,7 @@ git commit -m "test(core): rebuild table-driven baseline suite"
 
 **Interfaces:**
 - Consumes: `Result::send(backspace: u8, chars: &[char])`.
-- Produces: `try_tone` returns `Some(Result::send(0, &[]))` instead of `None` when every candidate target vowel already carries the requested mark. The reference's equivalent guard is `engine/mod.rs:2626-2633` in the reference checkout — read it for the precondition, re-implement, do not paste.
+- Produces: `try_tone` returns `Some(Result::send(0, &[]))` instead of `None` when every candidate target vowel already carries the requested mark. Derive the precondition from the failing test and the surrounding code — do **not** consult any external implementation for it (see the Global Constraints rule on the reference checkout).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -378,7 +379,7 @@ git commit -m "fix(core): keep digit keys in the buffer"
 
 **Interfaces:**
 - Consumes: `EngineState` buffer + raw-input accessors.
-- Produces: `fn has_english_modifier_pattern(&self, is_word_complete: bool) -> bool`. Reference: `has_english_modifier_pattern`, `engine/mod.rs:6916` — re-implement in our structure, do not paste.
+- Produces: `fn has_english_modifier_pattern(&self, is_word_complete: bool) -> bool`. Derive the predicate from the failing test and the spec document's section 1A; do not consult any external implementation for it.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -428,7 +429,7 @@ git commit -m "fix(core): restore english on modifier-plus-consonant pattern"
 - Create: `core/tests/duplicate_final_consonant_test.rs`
 
 **Interfaces:**
-- Produces: `fn has_extra_duplicate_final_consonant(&self) -> bool` — a **keep** signal (suppress restore), not a trigger. Reference: `engine/mod.rs:6102`.
+- Produces: `fn has_extra_duplicate_final_consonant(&self) -> bool` — a **keep** signal (suppress restore), not a trigger. Derive the condition from the failing test and the spec document; do not consult any external implementation for it.
 
 - [ ] **Step 1: Write the failing test**
 
