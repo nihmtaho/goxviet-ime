@@ -447,6 +447,14 @@ impl EngineState {
             } else if self.is_english_by_phonotactic() || self.has_definite_english_pattern() {
                 self.is_english_word = true;
             }
+        } else if keys::is_number(key) {
+            // Digits are ordinary word content, not word terminators: buffering them lets a
+            // numeric shortcut trigger match on the boundary (e.g. "f1") and makes Backspace
+            // cost exactly one character. `Buffer::to_full_string` already renders them via
+            // its `utils::key_to_char` fallback, and `raw_input` already receives them at
+            // on_key_ext.rs:632, so no other plumbing is needed.
+            self.buf.push(Char::new(key, caps));
+            return Result::none();
         } else {
             // Non-letter character (number, symbol, etc.)
             // Reset English word flag to prevent it from sticking to the next word

@@ -261,7 +261,7 @@ impl EngineState {
         let is_modifier =
             m.stroke(key) || m.remove(key) || m.tone(key).is_some() || m.mark(key).is_some();
 
-        if !is_modifier && (keys::is_break(key) || keys::is_number(key)) {
+        if !is_modifier && keys::is_break(key) && !keys::is_number(key) {
             // Auto-capitalise: detect sentence-ending punctuation before committing.
             if self.auto_capitalise_enabled {
                 if key == keys::DOT && !shift {

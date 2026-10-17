@@ -11,10 +11,11 @@ impl EngineState {
     /// break char counts as one separator in the backspace-restore window
     /// (`spaces_after_commit = 1`), so `word.` + Backspace + tone modifier can
     /// still edit the word. With an empty buffer, any key with VISIBLE output
-    /// extends the window (reference's `break_key_to_char` map for punctuation, plus
-    /// plain digits which reference treats as backspace-undoable buffer content,
-    /// :76-106 + :4080-4087); navigation keys (TAB/RETURN/arrows)
-    /// clear the history.
+    /// extends the window (reference's `break_key_to_char` map for punctuation);
+    /// navigation keys (TAB/RETURN/arrows) clear the history.
+    /// Plain digits never reach here: they are buffered as ordinary word
+    /// content (see `handle_normal_letter`), so they cost one backspace each
+    /// as buffer characters rather than as counted separators.
     pub(in crate::infrastructure::engine) fn commit_and_break_sequence(
         &mut self,
         key: u16,
@@ -39,10 +40,11 @@ impl EngineState {
             // — visible output keeps the word one more backspace away.
             // reference's map here is `break_key_to_char` (punctuation incl. shifted
             // symbols); plain digits are NOT break keys in reference —
-            // they are pushed into the buffer as ordinary content
-            // and cost exactly one backspace each before the window is reached.
-            // GoxViet never buffers digits (they route through this break path),
-            // so counting each visible digit is the exact 1:1 equivalent:
+            // they are buffered as ordinary content and cost exactly one backspace
+            // each before the window is reached. GoxViet mirrors that: digits are
+            // buffered in `handle_normal_letter` and never arrive at this branch,
+            // so it handles punctuation only. A digit still costs exactly one
+            // backspace before the window is reached, just as a buffer character:
             // "word." + "123" + Bs×4 restores "word" in both engines, and a
             // digit never clears the history/window.
             self.spaces_after_commit = self.spaces_after_commit.saturating_add(1);
