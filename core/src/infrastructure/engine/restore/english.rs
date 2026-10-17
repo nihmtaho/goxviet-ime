@@ -291,6 +291,50 @@ impl EngineState {
         last.key == prev.key && keys::is_consonant(last.key)
     }
 
+    /// Keep-signal for the duplicated-final-consonant shape, decided by raw
+    /// provenance.
+    ///
+    /// `chucwsc` → `chứcc` (raw separates the pair with modifier keys) and
+    /// `sextet` → `sễtt` / `payroll` → `paỷoll` (raw either absorbs a vowel
+    /// between the pair or has it adjacent) share the same buffer shape, so the
+    /// buffer alone cannot separate them.
+    pub(in crate::infrastructure::engine) fn duplicate_final_consonant_keep(&self) -> bool {
+        self.has_extra_duplicate_final_consonant()
+            && self
+                .buf
+                .last()
+                .is_some_and(|c| self.duplicate_pair_is_literal_append(c.key))
+    }
+
+    /// True when the duplicated final consonant's earlier occurrence is a literal
+    /// append rather than the English word's own letter.
+    ///
+    /// Keep only when raw separates the pair with at least one non-vowel modifier
+    /// key (`chucwsc` "ws", `banfn` "f"). An adjacent pair (`payroll`/`tubewell`
+    /// "ll") is simply the English word's double letter, and a vowel between the
+    /// pair (`sextet` "e", `banana` "a") is an absorbed vowel modifier; both
+    /// restore.
+    ///
+    /// The last raw key is the just-typed duplicate (letters are pushed to
+    /// `raw_input` before the transform runs), so scanning backwards from it
+    /// finds the pair without any buffer→raw index mapping.
+    pub(in crate::infrastructure::engine) fn duplicate_pair_is_literal_append(
+        &self,
+        key: u16,
+    ) -> bool {
+        let raw = self.raw_input.as_slice_ref();
+        let Some(new_idx) = raw.len().checked_sub(1) else {
+            return true;
+        };
+        let Some(prev) = raw[..new_idx].iter().rposition(|(k, _, _)| *k == key) else {
+            return true;
+        };
+        prev + 1 < new_idx
+            && !raw[prev + 1..new_idx]
+                .iter()
+                .any(|(k, _, _)| keys::is_vowel(*k))
+    }
+
     /// Instant restore to raw ASCII (no trailing space)
     pub(in crate::infrastructure::engine) fn instant_restore_english(&self) -> Result {
         state_restore::instant_restore_english(&self.buf, &self.raw_input)

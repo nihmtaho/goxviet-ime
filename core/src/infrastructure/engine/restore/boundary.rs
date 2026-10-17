@@ -359,7 +359,8 @@ impl EngineState {
         // The buffer ends in the same consonant twice ("chứcc" from `chucwsc`) — a
         // shape no Vietnamese syllable has, but the literal is intentional, so the
         // invalid-Vietnamese fallbacks below must not rewrite it to the raw keys.
-        if self.has_extra_duplicate_final_consonant() {
+        // Suppressed when the raw keystrokes are themselves an English word.
+        if self.duplicate_final_consonant_keep() {
             return None;
         }
 

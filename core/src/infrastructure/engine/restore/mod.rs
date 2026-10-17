@@ -197,7 +197,9 @@ impl EngineState {
         // valid Vietnamese syllable, so the invalid-Vietnamese branch below would
         // "restore" it back to the raw keystrokes and eat the last letter. The
         // literal is intentional — keep the buffer we already rendered.
-        if self.has_extra_duplicate_final_consonant() {
+        // Suppressed when the raw keystrokes are themselves an English word
+        // (`sextet`, `banana`), whose duplicate came from a mid-word absorption.
+        if self.duplicate_final_consonant_keep() {
             return None;
         }
 

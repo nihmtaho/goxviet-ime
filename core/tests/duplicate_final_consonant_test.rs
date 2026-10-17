@@ -41,3 +41,26 @@ fn duplicate_final_consonant_reach_is_broad() {
 fn duplicate_final_consonant_keeps_vietnamese() {
     common::telex_auto_restore(GUARDS);
 }
+
+/// Class-2 regression: the keep signal must not veto the live English restore.
+/// These buffers end in the same consonant twice, exactly like `chứcc`, but raw
+/// provenance separates them — the double letter is either adjacent (`payroll`)
+/// or a vowel modifier was absorbed between the pair (`sextet`). Do not broaden
+/// the keep rule back to the bare buffer shape.
+const ENGLISH_RESTORE_WINS: &[(&str, &str)] = &[
+    ("sextet", "sextet"),
+    ("sextet ", "sextet "),
+    ("retest ", "retest "),
+    ("detest ", "detest "),
+    ("payroll", "payroll"),
+    ("payroll ", "payroll "),
+    ("tubewell ", "tubewell "),
+    ("banana ", "banana "),
+    ("rococo ", "rococo "),
+    ("catatonic ", "catatonic "),
+];
+
+#[test]
+fn duplicate_final_consonant_does_not_veto_english_restore() {
+    common::telex_auto_restore(ENGLISH_RESTORE_WINS);
+}
