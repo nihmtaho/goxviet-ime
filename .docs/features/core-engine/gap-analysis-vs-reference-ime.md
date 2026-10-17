@@ -151,3 +151,16 @@ phải bù bằng ngưỡng phonotactic.
     (chỉ từ ASCII alphabetic; từ vay mượn có dấu không gõ được qua harness đã loại).
     Floor ghim **96.5%**.
   - Hai floor này là mốc trước/sau cho thay đổi spelling gate (Task 9).
+- **Corpus gate sau Task 9 (spelling gate, đo 2026-10-17):** `vietnamese_69k_pure.txt` **6365/6427 =
+  99.04%** (floor 99.0%), `english_100k.txt` **94446/97592 = 96.78%** (floor 96.5%). Hai từ VI hỏng
+  thêm so với baseline là **hỏng có chủ ý**, không sửa tiếp:
+  - `kiôt` (engine trả `kioot`): **luật 3 — cụm nguyên âm ngoại lai**. Nucleus của từ đúng là `io`
+    (`[k,i,o,t]`) mà gate bắt buộc `io` phải invalid → xung đột không thể giải quyết trong validator.
+    Giữ luật, chấp nhận từ vay này hỏng.
+  - `kroon` (engine trả `krôn`): **luật 4 — initial `kr`**. Nhận `kr` hợp lệ (cho tên địa danh như
+    Krông Búk) làm `[k,r]` thành hợp lệ, nên biến đổi Telex `oo`→`ô` mới được áp và `kroon` mất cụm
+    `oo`. Đây là cái giá của `kr`; muốn có cả hai phải sửa ở tầng transform/restore, không phải gate.
+- **Ngoại lệ `[O,O]` (Task 9):** brief xếp `oo` vào cụm ngoại lai cần từ chối, nhưng `[O,O]` là buffer
+  sống giữa lúc gõ cho `ô` (tiền tố của `ôi`, `cô`, `xoong`) — chặn nó sẽ đổi hành vi giữa từ. Giữ
+  `[O,O]` hợp lệ. Hệ quả: trong dòng `io ya yu oo` ở mục 1D, goxviet nay từ chối `io/ya/yu` nhưng vẫn
+  nhận `oo`.
