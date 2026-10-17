@@ -386,6 +386,63 @@ mod test_utils {
         }
     }
 
+    /// Run Telex test cases with English auto-restore enabled
+    pub fn telex_auto_restore(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = Engine::new();
+            e.set_english_auto_restore(true);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex AutoRestore] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run Telex test cases with auto-capitalise enabled
+    pub fn telex_auto_capitalize(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = Engine::new();
+            e.set_auto_capitalise(true);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex AutoCapitalize] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run Telex test cases with traditional tone placement (modern off)
+    pub fn telex_traditional(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = Engine::new();
+            e.set_modern_tone(false);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex Traditional] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run VNI test cases with traditional tone placement (modern off)
+    pub fn vni_traditional(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = Engine::new();
+            e.set_method(1);
+            e.set_modern_tone(false);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[VNI Traditional] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
     /// Simulate typing with extended parameters (supports raw mode prefix)
     /// Input format: use special prefixes to trigger shift+key:
     /// - "@" triggers Shift+2
@@ -495,3 +552,14 @@ mod test_utils {
 
 // Re-export test utilities for use in other test modules
 pub use test_utils::*;
+
+#[cfg(test)]
+mod tests {
+    use super::test_utils;
+
+    #[test]
+    fn runner_variants_select_config() {
+        test_utils::telex(&[("hoas", "hoá")]);
+        test_utils::telex_traditional(&[("hoas", "hóa")]);
+    }
+}
