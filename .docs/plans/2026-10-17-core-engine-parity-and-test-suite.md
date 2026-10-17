@@ -729,6 +729,10 @@ Use `-z`/`-0`: `git ls-files` word-splits on the tracked PNG under `platforms/ma
 
 For each of sections 1A–1E in the spec document, append one line: `- Pinned by: core/tests/<file>.rs::<test_name>`. Add the D1/D2 scope decisions to section 5.
 
+Then **bring section 1's own tables up to date**: they were written before the fixes landed and still show the pre-fix `goxviet` column (e.g. section 1B still lists `ươ7`, `ươ7c`, `ươ72`, `thươ7ng` as current outputs). Replace those cells with the post-fix values measured from the finished engine, or mark the row closed. A specification that contradicts the code it describes is worse than no specification. Sections 2 and 3 need the same pass: any row now fixed moves out; anything still differing stays and is annotated.
+
+Finally, run the token check again (Step 3) after these edits — they touch prose that mentions the reference.
+
 - [ ] **Step 5: Commit**
 
 ```bash
