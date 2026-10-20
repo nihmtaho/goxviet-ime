@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+### Parity gaps closed (gap analysis 2026-10-17)
+
+The engine now matches the reference implementation on every item of the gap analysis except the rows listed under *Deviations* below. Report: `.docs/features/core-engine/gap-analysis-vs-reference-ime.md`.
+
+**English auto-restore (gap A)**
+
+- New "tone key followed by a consonant" signal. `text`, `next`, `context`, `sextant` restore to English at the word boundary **and** live, so the display no longer shows `tẽt`/`nẽt` while typing. The signal is deliberately narrow — `s` and `j` are always exempt, and `f`/`r`/`x` are exempt before a sonorant — which is what keeps `vieejt`→`việt`, `tieest`→`tiết`, `tieesng`→`tiếng`, `bafn`→`bàn`, `barn`→`bản` Vietnamese.
+- New "duplicated final consonant" **keep** signal. `chucwsc` → `chứcc`: the extra consonant is a literal the user typed, so the buffer is kept instead of being rewritten back to the raw keystrokes. The decision is made from English-dictionary evidence, not from key order, so `banfn`/`bafnn` and `chucwsc`/`chuwscc` give the same result however the user orders the tone key.
+- That keep signal no longer vetoes a real English word's restore: `sextet`, `retest`, `detest`, `payroll`, `tubewell`, `quietest` restore again.
+- Heavy absorption now outranks the valid-Vietnamese guard when three or more modifier keys were absorbed and the raw keystrokes are a known English word: `theses` → `theses` (was `thế`).
+- The redundant-modifier absorb branch no longer eats Telex **letter** keys — it was swallowing any tone/mark letter typed into a buffer whose vowels already carried that mark. Fixed: `choose`, `cheese`, `goose`, `loose`, `referee`, `therefore`, `banana`, `rococo`, `catatonic`.
+- Four corpus abbreviations (`burtt`, `distt`, `engrg`, `epsp`) added to the runtime English dictionary, so an acronym or surname typed in a Vietnamese IME comes back as typed instead of `épp`.
+
+**VNI redundant modifiers (gap B)**
+
+- A modifier with no target left is absorbed instead of leaking as a digit: `u7o7`→`ươ`, `u7o7c`→`ươc`, `u7o72`→`ườ`, `thu7o7ng`→`thương`.
+- A VNI modifier typed over a single-nucleus run no longer triggers the raw-sync, which used to overwrite the buffer with literal keys: `a8a8`→`ăă` (was `a8a8`), `o7o`→`ơo` (was `o7o`). The exemption is scoped to VNI; the same shape in Telex regressed 21 English words when it was unscoped.
+- A redundant VNI stroke is now undone and the digit emitted: `d99`→`d9` (was `đ9`). `d9` still gives `đ`.
+
+**Digits as word content (gap C)**
+
+- Digits are ordinary buffer content, not word terminators. Numeric shortcut triggers work (`f1 ` → `formula one `), `abc1` stays one word, and Backspace over a digit costs exactly one character.
+- Digit-bearing words no longer lose a letter to the word-level tone correctors: `across1`, `effort1`, `terrible1`.
+
+**Spelling gate (gap D)**
+
+- `c/k`, `g/gh`, `ng/ngh` are now enforced before their required vowels (previously only `c/k` was checked); a syllable must contain a vowel; foreign vowel clusters `io`/`ya`/`yu` are rejected; the minority `kr` initial and the `uêu` triphthong are accepted (`krong`, `ngueu`).
+- `[O,O]` stays valid on purpose: it is a live mid-typing buffer for `ô` (`ôi`, `cô`), so rejecting it would change behaviour mid-word.
+
+**Runtime state (gap E)**
+
+- `restore_word` now arms the restored buffer, so the next consonant starts a new composition instead of appending to the restored word.
+- `clear()` resets the shortcut prefix (`clear_all` was the only path that did).
+- `enable_shortcuts` from the config now reaches the engine; the field existed but was dropped.
+- `ime_set_config_v2` applies the config **in place** instead of rebuilding the engine, so the typing buffer and every shortcut added through the FFI survive a config update.
+- Symbol-only shortcut triggers are immediate; digit-only triggers keep the word-boundary path, so the terminating space is no longer swallowed.
+
+**Test suite**
+
+- The whole `core/tests/**` integration suite was deleted (17 files plus a `failures/` directory) and rebuilt as 12 table-driven files, including the first FFI-level integration tests and two corpus gates — 6427 Vietnamese and 97592 English words — that fail below pinned floors. Current: Vietnamese 99.04% (floor 99.0), English 96.93% (floor 96.5). `core/tests/data/` was never touched.
+- 13 stale doctests that no longer compiled were repaired, so `cargo test` is green including doctests.
+
 ### Ported from the reference implementation (Phase 1)
 
 - **Vietnamese dictionary extensions**: added `đoòng` (single word) and `sơn đoòng` (compound) to TuDien.dic/TuDienTuGhep.dic; verified `ddooongf → đoòng`, `soon ddooongf → sơn đoòng`, `lwu → lưu`, `moef → moè`, `nurses` auto-restore. Vectors in `core/tests/port_dict_data_test.rs` (5 DONE).
@@ -47,6 +89,9 @@
 
 ### Deviations
 
+- **Gap-analysis rows deliberately not matched (2026-10-17)**: `lissa` stays `lissa` — it is an entry in this engine's own English dictionary, so the engine restores the literal keystrokes the user typed; matching the reference's `lisa` would mean dropping a typed letter. `u78`/`o78` stay `ư`/`ơ` — the reference absorbs a modifier that has no target left, so absorbing is the matching behaviour and emitting `ư8` would be the deviation. `kiôt` and `kroon` are given up to the tightened spelling gate (the `io` nucleus rule and the accepted `kr` initial respectively), and `gê` shares its raw key sequence with the invalid spelling `ge`. All are measured and recorded in the gap-analysis report's section 5.
+- **The raw-revert-before-transform family still differs**: `a88` → `a8`, `a11` → `a1`, `u77` → `u7`, where the reference absorbs the repeated modifier. Recorded as a known limit, not fixed with the 2026-10-17 gap pass.
+- **Mid-word English decisions are deferred to the word boundary by design**: the valid-Vietnamese guard exists so that `boots` stays `bốt` rather than being restored to English mid-word. The consequence is that a slice of English words show their Vietnamese-transformed form while being typed and correct themselves at the boundary. Measured on every seventh English corpus word (13949 words): 490 differ in the bare form, of which only 84 are true mid-word flicker — the remaining 406 are words the engine does not restore at all. The shapes where the *boundary itself* was wrong (`text`, `next`, `theses`) were fixed in this pass; the deferral itself is intended and is not a defect.
 - **Phase 2 Task 10 keep-English boundary guard deferred**: kept the unconditional boundary check because no cheap guard was proven outcome-identical. The exception set includes raw words such as `so`, `hi`, `to`, and `pa` that can reach the check without a Telex transform; today the branch emits an explicit replacement result even when the displayed spelling is already correct. A `had_any_transform`/modifier-only guard would suppress that result and change engine behavior. The existing golden corpus passes 1/1 and `port_revert_keep_english_test` passes 30/30 with the unconditional block.
 - **`off` short-word boundary behavior**: After typing `off` and pressing SPACE, GoxViet's displayed buffer is `of`. The ported ladder (i) "keep DISPLAYED, not raw" therefore keeps `of `, matching reference. This deliberately changes the previous GoxViet US1-US5 expectation that `off ` would restore to `off `; see `core/tests/test_different_debug.rs` and `core/tests/port_revert_keep_english_test.rs` for regression coverage. ESC restore still returns the exact raw keystrokes (`off\x1b` → `off`).
 - **`english_auto_restore` ≡ `instant_restore_enabled` (no new FFI field)**: reference exposes the English auto-restore toggle as the engine field `english_auto_restore` / `ime_english_auto_restore` (core/src/lib.rs:259). GoxViet expresses the identical behavior through the existing v2 FFI field `instant_restore_enabled` (`FfiConfig_v2`, `to_engine_config_v2`) — deliberately NOT a new FFI field, the config ABI stays frozen.
