@@ -155,22 +155,33 @@ impl EngineState {
                         restore = true;
                     } else if raw_in_english_dict {
                         let buffer_str = self.buf.to_full_string();
+                        let already_english = crate::data::is_english_word(&buffer_str)
+                            || crate::data::keep_english::is_keep_english(&buffer_str);
                         let keep =
                             crate::data::viet_syllables::is_valid_vietnamese_syllable(&buffer_str)
-                                || crate::data::is_english_word(&buffer_str)
-                                || crate::data::keep_english::is_keep_english(&buffer_str);
+                                || already_english;
                         // A raw run with a doubled key (`oo`, `ee`, `ss`, ...) is a
                         // deliberate Telex spelling even when the render is not a
                         // dictionary word ("poor" → "pổ"). Keep the older rule there:
-                        // only an invalid structure yields to the English word. For other
-                        // runs a well-formed but non-word render (`bôk` for "book") still
-                        // loses to the dictionary word.
+                        // only an invalid structure yields to the English word.
                         let has_doubled_key = self
                             .raw_input
                             .as_slice_ref()
                             .windows(2)
                             .any(|pair| pair[0].0 == pair[1].0);
-                        if !keep && (!has_doubled_key || self.is_buffer_invalid_vietnamese()) {
+                        // `w` acting as a vowel (B1) makes English `w` words render as
+                        // Vietnamese (`wars` → `ứa`). The raw dictionary word is the
+                        // evidence, so it wins — scoped to `w` so `test`→`tét` keeps.
+                        let raw_has_w = self
+                            .raw_input
+                            .as_slice_ref()
+                            .iter()
+                            .any(|entry| entry.0 == keys::W);
+                        if !already_english
+                            && (raw_has_w
+                                || (!keep
+                                    && (!has_doubled_key || self.is_buffer_invalid_vietnamese())))
+                        {
                             restore = true;
                         }
                     }
@@ -292,62 +303,77 @@ impl EngineState {
                         buf_has_diacritic_marks && last_raw_is_tone_mod;
 
                     if !explicit_tone_guard_would_fire {
-                        // Split: keep the buf prefix as-displayed (preserves earlier
-                        // transforms like doubled vowels / circumflex / auto-restore
-                        // restoration), rebuild ONLY the alternating tail with revert logic.
-                        // Phase-2 perf: both Vec + slice allocations on boundary path.
-                        let n = self.raw_input.len();
-                        let tail_len = if self.last_alternating_pattern_is_vmvmv() {
-                            5
+                        // A buffer already equal to the raw keystrokes needs no correction:
+                        // rebuilding the alternating tail would drop the repeated letters
+                        // (`wanderer` → `wander`). A raw run with a doubled key is the
+                        // intended exception (`ooherere` → `oohere`). Fall through and let
+                        // the normal commit path emit the buffer as typed.
+                        let raw_rendered = self.get_raw_input_string_preserve_case();
+                        let has_doubled_key = self
+                            .raw_input
+                            .as_slice_ref()
+                            .windows(2)
+                            .any(|pair| pair[0].0 == pair[1].0);
+                        if self.buf.to_full_string() == raw_rendered && !has_doubled_key {
+                            // no correction needed
                         } else {
-                            4
-                        };
-                        let tail_start = n.saturating_sub(tail_len);
-                        // Edge: assumes 1:1 mapping between prefix raw keys and prefix
-                        // buf entries. Holds when the prefix is plain literals (h, th)
-                        // or when earlier doubled vowels (`oo`→`ô`) and auto-restore
-                        // both leave the buf in sync with raw count. Breaks for words
-                        // like `beeherere` where the prefix has an absorbed tone modifier
-                        // — `bee` consumes 3 raw keys into 2 buf chars (`b`, `ê`), so
-                        // `prefix_buf_count = tail_start = 4` would over-trim the prefix.
-                        // Brief's tests don't exercise this; if a regression surfaces,
-                        // fix by walking raw + buf in parallel until the tail boundary.
-                        let prefix_buf_count = tail_start;
-                        let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
-                        let tail_keys: &[(u16, bool, bool)] = &raw[tail_start..];
-                        let tail_chars = self.reconstruct_alternating_tail(tail_keys);
+                            // Split: keep the buf prefix as-displayed (preserves earlier
+                            // transforms like doubled vowels / circumflex / auto-restore
+                            // restoration), rebuild ONLY the alternating tail with revert logic.
+                            // Phase-2 perf: both Vec + slice allocations on boundary path.
+                            let n = self.raw_input.len();
+                            let tail_len = if self.last_alternating_pattern_is_vmvmv() {
+                                5
+                            } else {
+                                4
+                            };
+                            let tail_start = n.saturating_sub(tail_len);
+                            // Edge: assumes 1:1 mapping between prefix raw keys and prefix
+                            // buf entries. Holds when the prefix is plain literals (h, th)
+                            // or when earlier doubled vowels (`oo`→`ô`) and auto-restore
+                            // both leave the buf in sync with raw count. Breaks for words
+                            // like `beeherere` where the prefix has an absorbed tone modifier
+                            // — `bee` consumes 3 raw keys into 2 buf chars (`b`, `ê`), so
+                            // `prefix_buf_count = tail_start = 4` would over-trim the prefix.
+                            // Brief's tests don't exercise this; if a regression surfaces,
+                            // fix by walking raw + buf in parallel until the tail boundary.
+                            let prefix_buf_count = tail_start;
+                            let raw: Vec<(u16, bool, bool)> = self.raw_input.as_slice();
+                            let tail_keys: &[(u16, bool, bool)] = &raw[tail_start..];
+                            let tail_chars = self.reconstruct_alternating_tail(tail_keys);
 
-                        // Emit = prefix buf (as-displayed, with diacritics) + tail
-                        // (rebuilt, shift-aware) + space.
-                        let mut emit: Vec<char> =
-                            Vec::with_capacity(prefix_buf_count + tail_chars.len() + 1);
-                        for i in 0..prefix_buf_count {
-                            if let Some(c) = self.buf.get(i) {
-                                use crate::data::chars;
-                                // Mirror `Buffer::to_full_string`: try Vietnamese char first
-                                // (handles đ/Đ + vowels with diacritics/marks), fall back to
-                                // basic `key_to_char` for plain consonants (T, H, B, ...).
-                                let ch = chars::to_char(c.key, c.caps, c.tone, c.mark)
-                                    .or_else(|| utils::key_to_char(c.key, c.caps));
-                                if let Some(ch) = ch {
+                            // Emit = prefix buf (as-displayed, with diacritics) + tail
+                            // (rebuilt, shift-aware) + space.
+                            let mut emit: Vec<char> =
+                                Vec::with_capacity(prefix_buf_count + tail_chars.len() + 1);
+                            for i in 0..prefix_buf_count {
+                                if let Some(c) = self.buf.get(i) {
+                                    use crate::data::chars;
+                                    // Mirror `Buffer::to_full_string`: try Vietnamese char first
+                                    // (handles đ/Đ + vowels with diacritics/marks), fall back to
+                                    // basic `key_to_char` for plain consonants (T, H, B, ...).
+                                    let ch = chars::to_char(c.key, c.caps, c.tone, c.mark)
+                                        .or_else(|| utils::key_to_char(c.key, c.caps));
+                                    if let Some(ch) = ch {
+                                        emit.push(ch);
+                                    }
+                                }
+                            }
+                            for (key, caps, shift, _tone, _mark) in &tail_chars {
+                                if let Some(ch) = utils::key_to_char_ext(*key, *caps, *shift) {
                                     emit.push(ch);
                                 }
                             }
-                        }
-                        for (key, caps, shift, _tone, _mark) in &tail_chars {
-                            if let Some(ch) = utils::key_to_char_ext(*key, *caps, *shift) {
-                                emit.push(ch);
+                            if let Some(cc) = commit_char {
+                                emit.push(cc);
                             }
+                            let backspace = self.buf.len().min(u8::MAX as usize) as u8;
+                            let result = Result::send(backspace, &emit);
+                            self.is_english_word = true;
+                            self.sync_buffer_with_raw_input();
+                            self.last_transform = None;
+                            return Some(result);
                         }
-                        if let Some(cc) = commit_char {
-                            emit.push(cc);
-                        }
-                        let backspace = self.buf.len().min(u8::MAX as usize) as u8;
-                        let result = Result::send(backspace, &emit);
-                        self.is_english_word = true;
-                        self.sync_buffer_with_raw_input();
-                        self.last_transform = None;
-                        return Some(result);
                     }
                     // Fall through: defer to downstream keep/restoration runs.
                 }
@@ -381,7 +407,8 @@ impl EngineState {
         // verdict may only fire on raw keystrokes that are themselves an English
         // word. `chafso`/`cunxg`/`banwfg` are Vietnamese typing with a tone or `w`
         // key rewritten mid-word; `wars`/`wow` are English words whose raw form is
-        // the evidence.
+        // the evidence. A structurally valid render carrying a Vietnamese-only
+        // vowel mark is included for non-dictionary words like `đắk`/`ể`.
         if !self.raw_input_is_english_word() {
             let output = self.buf.to_full_string();
             if crate::data::viet_syllables::is_valid_vietnamese_syllable(&output) {
@@ -608,7 +635,10 @@ impl EngineState {
                     .iter()
                     .any(|c| c.tone == tone::HORN && c.mark == mark::NONE)
                     && !self.buf.iter().any(|c| c.mark != mark::NONE);
-                if has_unaccented_horn && !self.is_buffer_invalid_vietnamese() {
+                if has_unaccented_horn
+                    && !self.is_buffer_invalid_vietnamese()
+                    && !self.raw_input_is_english_word()
+                {
                     return None;
                 }
 
