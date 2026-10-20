@@ -1,6 +1,7 @@
 use super::super::{vietnamese, Result, Transform};
 use crate::data::{
     chars::{mark, tone},
+    keys,
     vowel::Phonology,
 };
 use crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator;
@@ -172,6 +173,31 @@ impl EngineState {
         let has_final = self.has_final_consonant(last_vowel_pos);
         let has_qu = self.has_qu_initial();
         let has_gi = self.has_gi_initial();
+
+        // A stop coda (p/t/c/ch/k) may only carry sắc or nặng. Returning None lets
+        // the key fall through and print literally, which is the expected raw form.
+        if !matches!(mark_val, mark::SAC | mark::NANG) {
+            let coda_is_stop = match self.buf.len() - last_vowel_pos - 1 {
+                1 => self
+                    .buf
+                    .get(last_vowel_pos + 1)
+                    .is_some_and(|c| matches!(c.key, keys::P | keys::T | keys::C | keys::K)),
+                2 => {
+                    self.buf
+                        .get(last_vowel_pos + 1)
+                        .is_some_and(|c| c.key == keys::C)
+                        && self
+                            .buf
+                            .get(last_vowel_pos + 2)
+                            .is_some_and(|c| c.key == keys::H)
+                }
+                _ => false,
+            };
+            if coda_is_stop {
+                return None;
+            }
+        }
+
         // Limit tone movement to valid range
         let pos =
             Phonology::find_tone_position(&vowels, has_final, self.modern_tone, has_qu, has_gi);
