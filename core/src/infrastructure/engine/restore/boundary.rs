@@ -140,7 +140,6 @@ impl EngineState {
             // (i) Whitelist lookup: word contains a Telex double pattern (oo/ee/aa/dd/ss/ff/...).
             if crate::data::telex_doubles::contains_case_insensitive(&raw_str) {
                 let has_stroke = self.buf.iter().any(|c| c.stroke);
-                let buffer_invalid_vn = self.is_buffer_invalid_vietnamese();
                 let raw_in_english_dict = crate::data::is_english_word(&raw_str);
                 let w_at_end = self
                     .raw_input
@@ -154,11 +153,24 @@ impl EngineState {
                 if !(has_stroke && (!raw_in_english_dict || is_standalone_stroke)) {
                     if w_at_end && raw_in_english_dict {
                         restore = true;
-                    } else if buffer_invalid_vn && raw_in_english_dict {
+                    } else if raw_in_english_dict {
                         let buffer_str = self.buf.to_full_string();
-                        let keep = crate::data::is_english_word(&buffer_str)
-                            || crate::data::keep_english::is_keep_english(&buffer_str);
-                        if !keep {
+                        let keep =
+                            crate::data::viet_syllables::is_valid_vietnamese_syllable(&buffer_str)
+                                || crate::data::is_english_word(&buffer_str)
+                                || crate::data::keep_english::is_keep_english(&buffer_str);
+                        // A raw run with a doubled key (`oo`, `ee`, `ss`, ...) is a
+                        // deliberate Telex spelling even when the render is not a
+                        // dictionary word ("poor" → "pổ"). Keep the older rule there:
+                        // only an invalid structure yields to the English word. For other
+                        // runs a well-formed but non-word render (`bôk` for "book") still
+                        // loses to the dictionary word.
+                        let has_doubled_key = self
+                            .raw_input
+                            .as_slice_ref()
+                            .windows(2)
+                            .any(|pair| pair[0].0 == pair[1].0);
+                        if !keep && (!has_doubled_key || self.is_buffer_invalid_vietnamese()) {
                             restore = true;
                         }
                     }

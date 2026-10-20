@@ -92,7 +92,7 @@ impl EngineState {
             }
         }
 
-        // LAYER 0 MODIFIER GUARD: Words starting with F, J, W, or Z are definitively English.
+        // LAYER 0 MODIFIER GUARD: Words starting with F, J, or Z are definitively English.
         // None of these are valid Vietnamese initial consonants, so the entire word is English.
         // Modifier keys (w=horn, f=huyền, j=nặng, s=sắc, etc.) bypass the English detection
         // block above because that block requires `!_is_modifier`. Without this guard,
@@ -108,7 +108,7 @@ impl EngineState {
             && !self.has_vietnamese_transforms()
         {
             let first_key = self.raw_input.iter().next().map(|(k, _, _)| k).unwrap_or(0);
-            if matches!(first_key, keys::F | keys::J | keys::W | keys::Z) {
+            if matches!(first_key, keys::F | keys::J | keys::Z) {
                 return Some(self.handle_normal_letter(key, caps, shift));
             }
         }

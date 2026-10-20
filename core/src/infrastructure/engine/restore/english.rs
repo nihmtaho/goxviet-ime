@@ -275,7 +275,9 @@ impl EngineState {
             match tone {
                 keys::S | keys::J => false,
                 keys::F | keys::R | keys::X => {
-                    crate::data::keys::is_consonant(next) && !matches!(next, keys::M | keys::N)
+                    // `w` is a Telex vowel (`ư`), never the coda this shape is looking for.
+                    crate::data::keys::is_consonant(next)
+                        && !matches!(next, keys::M | keys::N | keys::W)
                 }
                 _ => false,
             }

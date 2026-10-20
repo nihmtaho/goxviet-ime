@@ -58,6 +58,16 @@ impl EngineState {
             }
         }
 
+        // After a standalone `w`→`ư` shortcut, a second `w` reverts it. Otherwise the
+        // horn target is the `ư` itself and try_tone swallows the key; let
+        // try_w_as_vowel's WAsVowel revert branch handle it.
+        if self.method == 0
+            && key == keys::W
+            && matches!(self.last_transform, Some(Transform::WAsVowel))
+        {
+            return None;
+        }
+
         // Check revert first (same key pressed twice)
         // CRITICAL: Check revert BEFORE English detection to assume explicit user intent
         if let Some(Transform::Tone(last_key, _)) = self.last_transform {

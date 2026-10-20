@@ -84,12 +84,13 @@ impl EngineState {
             && keys::is_letter(key)
             && !_is_modifier
         {
-            // LAYER 0: Words starting with F, J, W, Z are ALWAYS English
-            // W is never a Vietnamese initial consonant (only used as Telex modifier)
+            // LAYER 0: Words starting with F, J, Z are ALWAYS English
+            // W is not in this set: in Telex it is the vowel ư, and try_w_as_vowel
+            // already rejects the cases where it cannot apply.
             // Exception: when foreign_consonants_enabled, z/j/f/w are valid Vietnamese initials
             if self.raw_input.len() == 1 && !self.foreign_consonants_enabled {
                 let first_key = self.raw_input.iter().next().map(|(k, _, _)| k).unwrap_or(0);
-                if matches!(first_key, keys::F | keys::J | keys::W | keys::Z) {
+                if matches!(first_key, keys::F | keys::J | keys::Z) {
                     self.is_english_word = true;
                     return PreTransformOutcome::Complete(
                         self.handle_normal_letter(key, caps, shift),
