@@ -18,10 +18,10 @@ use crate::utils;
 impl EngineState {
     /// Clear buffer and raw input history
     pub fn clear(&mut self) {
-        if self.auto_capitalise_used {
-            self.at_sentence_boundary = true;
-            self.auto_capitalise_used = false;
-        }
+        // Committing the word ends the "this word began at a sentence boundary"
+        // window; only a Backspace that deletes it entirely re-arms the boundary
+        // (see the DELETE path in `on_key_ext`).
+        self.auto_capitalise_used = false;
         self.buf.clear();
         self.raw_input.clear();
         self.raw_mode = false;

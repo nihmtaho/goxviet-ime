@@ -15,7 +15,7 @@ impl EngineState {
     /// * `caps` - true if Caps Lock is active (for uppercase letters)
     /// * `ctrl` - true if Cmd/Ctrl/Alt is pressed (bypasses IME)
     /// * `shift` - true if Shift key is pressed (for symbols like @, #, $)
-    pub fn on_key_ext(&mut self, key: u16, caps: bool, ctrl: bool, shift: bool) -> Result {
+    pub fn on_key_ext(&mut self, key: u16, mut caps: bool, ctrl: bool, shift: bool) -> Result {
         if !self.enabled {
             // When disabled, immediate shortcuts still fire via shortcut_prefix accumulation.
             // Only Vietnamese transforms are skipped.
@@ -81,44 +81,34 @@ impl EngineState {
             return Result::none();
         }
 
-        // Keep this state only until the immediately following Backspace; later edits
-        // no longer refer to the auto-capitalized character itself.
-        if self.auto_capitalise_used && key != keys::DELETE {
-            self.auto_capitalise_used = false;
-        }
-
-        // Auto-capitalise: if at sentence boundary and a letter key is pressed,
-        // emit the uppercase character immediately and clear the flag.
-        // We return early here so only the first letter is capitalised.
-        if self.auto_capitalise_enabled
-            && self.at_sentence_boundary
-            && keys::is_letter(key)
-            && !caps
-            && !shift
-            && !ctrl
-        {
-            self.at_sentence_boundary = false;
-            self.auto_capitalise_used = true;
-            // Clear the word-restore counter: the sentence boundary starts a new
-            // editing context. Without this, the next Backspace would enter the
-            // word-restore path (via spaces_after_commit) and pop the word committed
-            // before the sentence-ending punct — instead of deleting the capitalised
-            // letter. (US4 × US5 interaction bug)
-            self.spaces_after_commit = 0;
-            if let Some(upper_ch) = crate::utils::key_to_char(key, true) {
-                return Result::send(0, &[upper_ch]);
+        // Auto-capitalise: the first letter after a sentence boundary is typed as
+        // if Shift were held, so it still runs through the normal transform
+        // pipeline (`dd` → `đ`, not `D` + `d`). The boundary is consumed by EVERY
+        // letter — including one the user typed in caps or with Shift — so a
+        // capital the user typed themselves is never capitalised a second time.
+        let mut capitalise_next = false;
+        if self.auto_capitalise_enabled && self.at_sentence_boundary {
+            if keys::is_letter(key) {
+                self.at_sentence_boundary = false;
+                if !caps && !shift {
+                    self.auto_capitalise_used = true;
+                    // Clear the word-restore counter: the sentence boundary starts a
+                    // new editing context. Without this, the next Backspace would
+                    // enter the word-restore path (via spaces_after_commit) and pop
+                    // the word committed before the sentence-ending punct — instead
+                    // of deleting the capitalised letter. (US4 × US5 interaction bug)
+                    self.spaces_after_commit = 0;
+                    caps = true;
+                    capitalise_next = true;
+                }
+            } else if key != keys::SPACE && !super::is_neutral_key(key, shift) {
+                // Clear the boundary flag ONLY for word-breaking keys (comma,
+                // semicolon, etc.). NEUTRAL keys (quotes/parens/brackets/arrows/
+                // TAB/ESC) preserve `at_sentence_boundary` so the next letter is
+                // still auto-capitalised. Word-breaking sequences like `ok. , v`
+                // still reset because `,` is non-neutral.
+                self.at_sentence_boundary = false;
             }
-        } else if self.auto_capitalise_enabled
-            && self.at_sentence_boundary
-            && key != keys::SPACE
-            && !keys::is_letter(key)
-            && !super::is_neutral_key(key, shift)
-        {
-            // Clear the boundary flag ONLY for word-breaking keys (comma, semicolon,
-            // etc.). NEUTRAL keys (quotes/parens/brackets/arrows/TAB/ESC) preserve
-            // `at_sentence_boundary` so the next letter is still auto-capitalised.
-            // Word-breaking sequences like `ok. , v` still reset because `,` is non-neutral.
-            self.at_sentence_boundary = false;
         }
 
         // TEMP DISABLED: Raw mode prefix detection
@@ -449,6 +439,12 @@ impl EngineState {
                 self.raw_input.clear();
                 self.last_transform = None;
                 self.has_non_letter_prefix = false;
+                // The whole word that started at a sentence boundary is gone, so
+                // the cursor is back at that boundary: the next letter capitalises.
+                if self.auto_capitalise_used {
+                    self.at_sentence_boundary = true;
+                    self.auto_capitalise_used = false;
+                }
             }
 
             // KEY FIX: Return none() instead of calculating backspace
@@ -648,7 +644,17 @@ impl EngineState {
         // `self.buf.len()` is the word length currently on screen.
         let displayed = self.buf.len();
         let result = self.process(key, caps, shift);
-        self.try_live_double_tone_correction(result, displayed)
+        let result = self.try_live_double_tone_correction(result, displayed);
+        // A plain letter is passed through to the platform, which would echo the
+        // key as typed (lowercase). Emit the capitalised character ourselves; the
+        // buffer already holds it with `caps = true`, so later transforms render
+        // the whole word with the capital intact.
+        if capitalise_next && result.action != Action::Send as u8 {
+            if let Some(upper_ch) = crate::utils::key_to_char(key, true) {
+                return Result::send(0, &[upper_ch]);
+            }
+        }
+        result
     }
 }
 
