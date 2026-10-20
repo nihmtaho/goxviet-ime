@@ -316,6 +316,14 @@ impl EngineState {
             return None;
         }
 
+        // A buffer that begins with a stroked `đ` is an explicit Vietnamese
+        // transform (`dd` is not an English onset), so a coda extension that would
+        // otherwise be invalid must keep the stroke (`đc`, `đt`, `đead`) rather than
+        // restore the raw keystrokes. Only a raw English word may restore.
+        if self.stroked_initial_keep() {
+            return None;
+        }
+
         // Build proposed 2-char coda: existing final consonant + new key
         let last_char = crate::utils::key_to_char(last.key, false)?;
         let new_char = crate::utils::key_to_char(new_key, false)?;
@@ -378,6 +386,12 @@ impl EngineState {
         // Only fires when last char is a vowel (no existing coda)
         let last = self.buf.last()?;
         if !keys::is_vowel(last.key) {
+            return None;
+        }
+
+        // A stroked `đ` initial is deliberate Vietnamese (`ddead` → `đead`); only a
+        // raw English word may restore it.
+        if self.stroked_initial_keep() {
             return None;
         }
 

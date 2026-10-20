@@ -444,7 +444,9 @@ impl EngineState {
                 if !is_still_english {
                     self.is_english_word = false;
                 }
-            } else if self.is_english_by_phonotactic() || self.has_definite_english_pattern() {
+            } else if !self.stroked_initial_keep()
+                && (self.is_english_by_phonotactic() || self.has_definite_english_pattern())
+            {
                 self.is_english_word = true;
             }
         } else if keys::is_number(key) {

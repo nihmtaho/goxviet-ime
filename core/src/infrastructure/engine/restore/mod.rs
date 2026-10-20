@@ -203,6 +203,13 @@ impl EngineState {
             return None;
         }
 
+        // A stroked `đ` is an explicit Vietnamese transform (`dd` is not an English
+        // onset), so an incomplete `đ`-initial buffer (`đea` from `ddead`) is a word
+        // in progress, not English. Only a raw English word (`address`) restores.
+        if self.stroked_initial_keep() {
+            return None;
+        }
+
         // Heavy-absorption bypass: when raw_input has 2+ more entries than buf,
         // it means 2+ Telex/VNI modifier keys were absorbed (e.g. "safari" absorbs
         // f=huyền, aa=â, r=hỏi → 3 absorbed keys, raw=6 > buf=3).

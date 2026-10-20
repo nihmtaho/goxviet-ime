@@ -337,6 +337,25 @@ impl EngineState {
         vowels <= 1 && !self.raw_input_is_english_word()
     }
 
+    /// True when the raw keystrokes begin with the Telex stroke `dd`, the buffer
+    /// carries the resulting stroked `đ`, and the raw keystrokes are not an
+    /// English word.
+    ///
+    /// `dd` is not an English onset: the stroke is an explicit Vietnamese intent,
+    /// so an incomplete `đ`-initial buffer (`đea` from `ddead`, `đc` from `ddc`) is
+    /// a word in progress, not English. Scoped to the raw `dd` prefix, not the
+    /// stroked buffer alone: a later `d` can stroke the initial of an ordinary
+    /// English word (`davids` renders `đavis`), and that must still restore.
+    /// Shared by the restore ladder and the coda-validity gates.
+    pub(in crate::infrastructure::engine) fn stroked_initial_keep(&self) -> bool {
+        let mut raw = self.raw_input.iter();
+        let is_dd_prefix = matches!(raw.next(), Some((keys::D, _, _)))
+            && matches!(raw.next(), Some((keys::D, _, _)));
+        is_dd_prefix
+            && self.buf.get(0).is_some_and(|c| c.stroke)
+            && !self.raw_input_is_english_word()
+    }
+
     /// True when the raw keystrokes are a known English word.
     ///
     /// This is the engine's existing dictionary (`data::is_english_word`), reached
