@@ -377,6 +377,27 @@ impl EngineState {
             return None;
         }
 
+        // A rendered Vietnamese word is a veto, not a tie-breaker: the English
+        // verdict may only fire on raw keystrokes that are themselves an English
+        // word. `chafso`/`cunxg`/`banwfg` are Vietnamese typing with a tone or `w`
+        // key rewritten mid-word; `wars`/`wow` are English words whose raw form is
+        // the evidence.
+        if !self.raw_input_is_english_word() {
+            let output = self.buf.to_full_string();
+            if crate::data::viet_syllables::is_valid_vietnamese_syllable(&output) {
+                return None;
+            }
+        }
+
+        // A buffer the user explicitly stroked (`dd`) is Vietnamese in progress, and a
+        // lone marked vowel is the interjection form (`ere` → `ể`); neither is English
+        // unless the raw keystrokes are an English word.
+        if self.stroked_initial_keep()
+            || (self.buf.len() == 1 && self.buf.iter().any(|c| c.tone != tone::NONE))
+        {
+            return None;
+        }
+
         // ENDS-WITH-DOUBLE-MODIFIER + VALID VN keep:
         // When a revert left a clean buffer that is structurally valid Vietnamese, keep it.
         let has_marks_or_tones = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
@@ -468,6 +489,16 @@ impl EngineState {
             }
         }
 
+        // MEDIAL-W VIETNAMESE SKIP (ported from :5333-5382):
+        // `w` after a vowel with consonants after it is a horn/breve attempt on a
+        // structurally valid Vietnamese syllable ("banwfg" → "bằng", "canwfg" →
+        // "cằng"), NOT an English letter — skip the restore runs below. Must sit
+        // above every restore branch: the modifier+consonant signal treats the `r`/`f`
+        // after `w` as an English tone key and would otherwise win first.
+        if self.is_medial_w_vietnamese_skip() {
+            return None;
+        }
+
         // English dictionary check: runs before transforms guard.
         // Handles both normal transforms and double-key reverts (raw > buf).
         if has_pending_restore || self.has_vietnamese_transforms() {
@@ -528,16 +559,6 @@ impl EngineState {
                 self.last_transform = None;
                 return Some(result);
             }
-        }
-
-        // MEDIAL-W VIETNAMESE SKIP (ported from :5333-5382):
-        // `w` after a vowel with consonants after it is a horn/breve attempt on a
-        // structurally valid Vietnamese syllable ("banwfg" → "bằng", "canwfg" →
-        // "cằng"), NOT an English letter — skip the phonotactic raw-restore runs
-        // below. Ladder position mirrors reference: after the dictionary keep/restore
-        // checks, before the invalid-output fallback restore.
-        if self.is_medial_w_vietnamese_skip() {
-            return None;
         }
 
         // MODIFIER + CONSONANT — the English signal phonotactic cannot see.

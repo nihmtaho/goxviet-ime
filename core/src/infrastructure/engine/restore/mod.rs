@@ -210,6 +210,14 @@ impl EngineState {
             return None;
         }
 
+        // Medial `w` after a vowel is a Telex horn/breve attempt (`banwrg` →
+        // `bẳng`), not the English letter the modifier+consonant signal reads it as.
+        // Must sit above every restore branch; the boundary ladder consults it the
+        // same way.
+        if self.is_medial_w_vietnamese_skip() {
+            return None;
+        }
+
         // Heavy-absorption bypass: when raw_input has 2+ more entries than buf,
         // it means 2+ Telex/VNI modifier keys were absorbed (e.g. "safari" absorbs
         // f=huyền, aa=â, r=hỏi → 3 absorbed keys, raw=6 > buf=3).
@@ -283,6 +291,18 @@ impl EngineState {
             self.sync_buffer_with_raw_input();
             self.last_transform = None;
             return Some(result);
+        }
+
+        // A rendered Vietnamese word is a veto, not a tie-breaker: the English
+        // verdict may only fire on raw keystrokes that are themselves an English
+        // word. `chafso`/`cunxg`/`banwfg` are Vietnamese typing with modifiers
+        // rewritten mid-word; `wars`/`wow` are English words whose raw form is the
+        // evidence (`is_medial_w_vietnamese_skip` used to run after this ladder).
+        if !self.raw_input_is_english_word() {
+            let output = self.buf.to_full_string();
+            if crate::data::viet_syllables::is_valid_vietnamese_syllable(&output) {
+                return None;
+            }
         }
 
         // Modifier+consonant English signal, live. A Telex tone key fused with the vowel
