@@ -208,11 +208,17 @@ impl EngineState {
         // Passing mark_val (e.g. HUYEN=2) into simulated_tones causes it to be
         // misinterpreted as HORN (2), causing false validation failures (e.g. a+Huyen -> a+Horn=Breve).
 
-        // We only check if the EXISTING buffer structure is valid before applying accent.
+        // Only check if the EXISTING buffer structure is valid before applying accent.
+        // A VNI tone digit is applied as soon as a vowel exists: the syllable may still
+        // be incomplete ("Ka" + 5 → "Kạ", then 'n' completes "Kạn"), and the boundary
+        // restore decides whether the finished syllable is a valid word.
+        let is_vni_tone_digit = keys::is_number(key);
         let buffer_keys: Vec<u16> = self.buf.iter().map(|ch| ch.key).collect();
         let current_tones: Vec<u8> = self.buf.iter().map(|ch| ch.tone).collect();
 
-        if !vietnamese::validation::is_valid_tone_placement(&buffer_keys, &current_tones) {
+        if !is_vni_tone_digit
+            && !vietnamese::validation::is_valid_tone_placement(&buffer_keys, &current_tones)
+        {
             return None;
         }
 
@@ -243,7 +249,7 @@ impl EngineState {
             crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate(
                 &simulated_keys,
             );
-        if !validation_result.is_valid {
+        if !is_vni_tone_digit && !validation_result.is_valid {
             // Validation failed - revert the mark and trigger instant restore
             if let Some(c) = self.buf.get_mut(pos) {
                 c.mark = mark::NONE;

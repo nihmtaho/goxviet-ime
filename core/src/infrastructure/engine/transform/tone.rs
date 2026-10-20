@@ -495,7 +495,7 @@ impl EngineState {
             crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate(
                 &simulated_keys,
             );
-        if !is_horn_or_breve && !validation_result.is_valid {
+        if !is_horn_or_breve && !keys::is_number(key) && !validation_result.is_valid {
             // Validation failed - revert the tone and trigger instant restore
             for &pos in &target_positions {
                 if let Some(c) = self.buf.get_mut(pos) {
