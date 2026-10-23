@@ -21,6 +21,7 @@ impl EngineState {
             self.buf.clear();
             self.word_history.clear();
             self.spaces_after_commit = 0;
+            self.reset_auto_capitalise(false);
         }
     }
 

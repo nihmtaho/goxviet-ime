@@ -20,8 +20,8 @@ impl EngineState {
     pub fn clear(&mut self) {
         // Committing the word ends the "this word began at a sentence boundary"
         // window; only a Backspace that deletes it entirely re-arms the boundary
-        // (see the DELETE path in `on_key_ext`).
-        self.auto_capitalise_used = false;
+        // (see `reset_auto_capitalise`).
+        self.reset_auto_capitalise(false);
         self.buf.clear();
         self.raw_input.clear();
         self.raw_mode = false;
@@ -51,6 +51,20 @@ impl EngineState {
         // explicitly by the auto-capitalise handlers and by clear_all().
         // Note: Do NOT reset skip_w_shortcut here - it's a user config, not state
         // Note: Do NOT reset spaces_after_commit here - managed by on_key_ext
+    }
+
+    /// Auto-capitalise bookkeeping for every path that leaves no word in the
+    /// buffer. `rearm` restores the sentence boundary, so the next letter is
+    /// capitalised again after a delete that puts the cursor back at the start of
+    /// the sentence; pass `false` when the key itself starts a new word.
+    #[inline]
+    pub(in crate::infrastructure::engine) fn reset_auto_capitalise(&mut self, rearm: bool) {
+        if self.auto_capitalise_used {
+            if rearm {
+                self.at_sentence_boundary = true;
+            }
+            self.auto_capitalise_used = false;
+        }
     }
 
     /// Clear everything including word history

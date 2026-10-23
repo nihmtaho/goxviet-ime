@@ -116,6 +116,9 @@ impl EngineState {
         self.cached_syllable_boundary = None;
         self.is_english_word = false;
         self.has_non_letter_prefix = false;
+        // The deleted word is gone without a commit: if it was the auto-capitalised
+        // word that opened the sentence, the cursor is back at that boundary.
+        self.reset_auto_capitalise(true);
 
         // Return backspace count to delete displayed characters
         Result::send(char_count, &[])

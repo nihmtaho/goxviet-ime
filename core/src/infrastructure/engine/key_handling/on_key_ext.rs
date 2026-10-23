@@ -220,6 +220,9 @@ impl EngineState {
                 self.buf.clear();
                 self.raw_input.clear();
                 self.spaces_after_commit = 0;
+                // The released syllable's capitalisation is history; the ơ/ư
+                // pushed below already starts a new word.
+                self.reset_auto_capitalise(false);
             }
             // Push the shortcut character into the buffer so tone marks work later.
             // [ → ơ (O + horn), ] → ư (U + horn)
@@ -377,10 +380,9 @@ impl EngineState {
             // If buffer is already empty, user is deleting content from previous word
             // that we don't track. Mark this to prevent false shortcut matches.
             if self.buf.is_empty() {
-                if self.auto_capitalise_used {
-                    self.at_sentence_boundary = true;
-                    self.auto_capitalise_used = false;
-                }
+                // Deleting into the previous word: the sentence boundary (if any)
+                // is not this path's to re-arm.
+                self.reset_auto_capitalise(true);
                 self.has_non_letter_prefix = true;
                 return Result::none();
             }
@@ -441,10 +443,7 @@ impl EngineState {
                 self.has_non_letter_prefix = false;
                 // The whole word that started at a sentence boundary is gone, so
                 // the cursor is back at that boundary: the next letter capitalises.
-                if self.auto_capitalise_used {
-                    self.at_sentence_boundary = true;
-                    self.auto_capitalise_used = false;
-                }
+                self.reset_auto_capitalise(true);
             }
 
             // KEY FIX: Return none() instead of calculating backspace
