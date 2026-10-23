@@ -28,6 +28,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private enum ObserverKey {
         static let updateState = "AppDelegate.updateStateObserver"
+        static let updateManagerState = "AppDelegate.updateManagerStateObserver"
         static let toggleVietnamese = "AppDelegate.toggleObserver"
         static let shortcutChanged = "AppDelegate.shortcutObserver"
         static let appActivation = "AppDelegate.activationObserver"
@@ -520,7 +521,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Clear any existing observers first to prevent duplicates
         cleanupObservers()
         
-        // Listen for state changes
+        // Listen for IME state changes
         let stateToken = notificationCenter.addObserver(
             forName: .imeStateChanged,
             object: nil,
@@ -532,6 +533,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         ResourceManager.shared.register(observer: stateToken, identifier: ObserverKey.updateState, center: notificationCenter)
+
+        // Listen for update lifecycle changes (menu item title/enabled state)
+        let updateManagerToken = notificationCenter.addObserver(
+            forName: .updateStateChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateMenuStates()
+            }
+        }
+        ResourceManager.shared.register(observer: updateManagerToken, identifier: ObserverKey.updateManagerState, center: notificationCenter)
         
         // Listen for toggle requests
         let toggleToken = notificationCenter.addObserver(
@@ -641,6 +654,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func cleanupObservers() {
         let identifiers = [
             ObserverKey.updateState,
+            ObserverKey.updateManagerState,
             ObserverKey.toggleVietnamese,
             ObserverKey.shortcutChanged,
             ObserverKey.appActivation,

@@ -372,6 +372,7 @@ extension Notification.Name {
     static let inputMethodChanged = Notification.Name("inputMethodChanged")
     static let toneStyleChanged = Notification.Name("toneStyleChanged")
     static let smartModeChanged = Notification.Name("smartModeChanged")
+    // Produced by UpdateManager only; IME on/off uses imeStateChanged.
     static let updateStateChanged = Notification.Name("updateStateChanged")
     static let imeStateChanged = Notification.Name("imeStateChanged")
     static let shortcutChanged = Notification.Name("shortcutChanged")
