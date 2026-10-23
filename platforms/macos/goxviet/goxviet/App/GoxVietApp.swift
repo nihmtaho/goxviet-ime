@@ -12,7 +12,7 @@ struct GoxVietApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     var body: some Scene {
-        // Setting scene - app is menu bar only, Settings handled via WindowManager
+        // Settings scene - app is menu bar only; opened via SettingsActionBridge
         Settings {
             SettingsRootView()
         }
