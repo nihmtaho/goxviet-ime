@@ -37,13 +37,29 @@ final class UpdateFlowTests: XCTestCase {
         }
     }
 
-    func testSecondInstallCallWhileInstallingIsNoOp() {
-        let (manager, _, _) = makeSuite()
-        manager.simulateState(.installing)
-        manager.installPendingUpdate()
-        guard case .installing = manager.state else {
-            return XCTFail("state must stay .installing on a second install call")
+    func testInstallLeavesReadyToInstallSynchronously() {
+        let (manager, defaults, dmgURL) = makeSuite()
+        let info = UpdateInfo(
+            version: "999.0.0",
+            downloadURL: dmgURL,
+            releaseNotes: "",
+            publishedAt: nil
+        )
+        manager.persistPendingUpdate(info, at: dmgURL)
+
+        let restored = UpdateManager(defaults: defaults)
+        restored.start()
+        guard case .readyToInstall = restored.state else {
+            return XCTFail("precondition: persisted update should be ready")
         }
+
+        // The installer cannot mount a missing file; the point is that the state
+        // leaves .readyToInstall synchronously, before installDMG runs.
+        try? FileManager.default.removeItem(at: dmgURL)
+
+        restored.installPendingUpdate()
+
+        XCTAssertNotEqual(restored.state, .readyToInstall)
     }
 
     func testBackgroundCheckDoesNotClobberReadyToInstall() {

@@ -250,6 +250,7 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
         downloadTask?.cancel()
         downloadTask = nil
         pendingUpdate = nil
+        removePendingInstallerFile()
         pendingInstallerURL = nil
         clearPersistedPendingUpdate()
         
@@ -306,6 +307,11 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
         defaults.removeObject(forKey: SettingsKey.pendingUpdateNotes)
     }
 
+    private func removePendingInstallerFile() {
+        guard let url = pendingInstallerURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     private var currentAppVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
@@ -333,14 +339,12 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
             let attached = self.runShell("hdiutil attach '\(dmgURL.path)' -nobrowse -quiet -mountpoint '\(mountPoint.path)'")
             guard attached.ok else {
                 self.finishError("Cannot mount installer")
-                DispatchQueue.main.async { NSWorkspace.shared.open(dmgURL) }
                 return
             }
 
             guard let appBundle = self.findAppBundle(in: mountPoint) else {
                 self.finishError("Installer missing app bundle")
                 _ = self.runShell("hdiutil detach '\(mountPoint.path)' -force -quiet")
-                DispatchQueue.main.async { NSWorkspace.shared.open(dmgURL) }
                 return
             }
 
@@ -355,7 +359,10 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
             _ = self.runShell("hdiutil detach '\(mountPoint.path)' -force -quiet")
 
             // The update is staged and the relaunch is underway; no pending update remains.
-            DispatchQueue.main.async { self.clearPersistedPendingUpdate() }
+            DispatchQueue.main.async {
+                self.removePendingInstallerFile()
+                self.clearPersistedPendingUpdate()
+            }
             self.relaunchWithNewApp(tempApp: tempApp)
         }
     }
@@ -370,6 +377,7 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
 
     nonisolated private func finishError(_ msg: String) {
         DispatchQueue.main.async {
+            self.removePendingInstallerFile()
             self.clearPersistedPendingUpdate()
             self.state = .error(msg)
         }
@@ -523,11 +531,13 @@ private extension UpdateManager {
 extension UpdateManager: @preconcurrency URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
-        let tempDir = FileManager.default.temporaryDirectory
+        let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("GoxViet", isDirectory: true)
         let version = downloadingVersion ?? "latest"
-        let dmgPath = tempDir.appendingPathComponent("GoxViet-\(version)-unsigned.dmg")
+        let dmgPath = cacheDir.appendingPathComponent("GoxViet-\(version)-unsigned.dmg")
 
         do {
+            try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: dmgPath.path) {
                 try FileManager.default.removeItem(at: dmgPath)
             }
