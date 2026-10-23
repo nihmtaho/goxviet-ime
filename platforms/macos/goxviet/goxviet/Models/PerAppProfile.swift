@@ -23,6 +23,17 @@ struct PerAppProfile: Codable, Equatable {
     }
 }
 
+/// Rows shown in the Per-App tab: remembered modes plus profile-only apps.
+/// A profile can exist without a known-apps entry (the old Advanced section
+/// created those), so the list must be the union of both sources.
+func perAppRowStates(modes: [String: Bool], profiles: [PerAppProfile]) -> [String: Bool] {
+    profiles.reduce(into: modes) { rows, profile in
+        if rows[profile.bundleId] == nil {
+            rows[profile.bundleId] = profile.enabled ?? false
+        }
+    }
+}
+
 /// Merge the two legacy stores into one profile per bundle id.
 /// Enable state comes from `perAppModes`; injection overrides from the old profile store.
 func migratePerAppStores(

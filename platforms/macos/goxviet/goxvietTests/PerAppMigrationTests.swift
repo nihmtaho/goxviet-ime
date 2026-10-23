@@ -49,6 +49,28 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertTrue(store.allProfiles.isEmpty)
     }
 
+    func testProfileOnlyAppStillAppearsAsRow() {
+        let profile = PerAppProfile(bundleId: "com.test.profileOnly", delayPreset: .high, injectionMethod: .slow)
+        let rows = perAppRowStates(modes: ["com.test.mode": true], profiles: [profile])
+
+        XCTAssertEqual(rows["com.test.profileOnly"], false)
+        XCTAssertEqual(rows["com.test.mode"], true)
+        XCTAssertEqual(Set(rows.keys), Set(["com.test.profileOnly", "com.test.mode"]))
+    }
+
+    func testDelaySliderZeroIsAutomatic() {
+        XCTAssertEqual(DelayPreset.sliderValue(for: nil), 0)
+        XCTAssertNil(DelayPreset.fromSliderValue(0))
+        XCTAssertEqual(DelayPreset.fromSliderValue(1), DelayPreset.none)
+    }
+
+    func testDelaySliderRoundTripsEveryPreset() {
+        for preset in DelayPreset.allCases {
+            XCTAssertEqual(DelayPreset.fromSliderValue(DelayPreset.sliderValue(for: preset)), preset)
+        }
+        XCTAssertEqual(DelayPreset.sliderValue(for: .veryHigh), 5)
+    }
+
     // MARK: - Capacity and change notification
 
     /// More than 100 remembered modes keeps the newest ones and drops the

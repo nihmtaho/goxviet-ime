@@ -51,6 +51,18 @@ enum DelayPreset: Int, CaseIterable, Codable {
         }) ?? .none
     }
 
+    /// Slider stop 0 is automatic (no preset); stops 1...5 map to presets 0...4.
+    static func sliderValue(for preset: DelayPreset?) -> Double {
+        guard let preset else { return 0 }
+        return Double(preset.rawValue + 1)
+    }
+
+    static func fromSliderValue(_ value: Double) -> DelayPreset? {
+        let stop = Int(value.rounded())
+        guard stop > 0 else { return nil }
+        return DelayPreset(rawValue: stop - 1)
+    }
+
     var color: Color {
         switch self {
         case .none:     return .blue

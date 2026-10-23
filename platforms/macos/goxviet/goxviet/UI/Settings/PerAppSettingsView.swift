@@ -34,7 +34,10 @@ struct PerAppSettingsView: View {
     }
     
     var filteredAndSortedApps: [(String, Bool)] {
-        var apps = Array(perAppModes)
+        var apps = Array(perAppRowStates(
+            modes: perAppModes,
+            profiles: PerAppProfileStore.shared.allProfiles
+        ))
         
         // Filter by search
         if !searchText.isEmpty {
@@ -184,12 +187,14 @@ struct PerAppSettingsView: View {
                     .sheet(isPresented: $showAppPicker) {
                         AppPickerSheet(isPresented: $showAppPicker) { bundleId, _ in
                             let store = PerAppProfileStore.shared
-                            if !store.allProfiles.contains(where: { $0.bundleId == bundleId }) {
+                            if store.allProfiles.contains(where: { $0.bundleId == bundleId }) {
+                                // Already configured: keep its remembered state and overrides.
+                            } else {
                                 store.setProfile(
                                     PerAppProfile(bundleId: bundleId, enabled: true, delayPreset: nil, injectionMethod: .auto)
                                 )
+                                store.setEnabled(true, for: bundleId)
                             }
-                            PerAppModeManagerEnhanced.shared.setPerAppMode(bundleId: bundleId, enabled: true)
                             reloadAction()
                         }
                     }
@@ -254,8 +259,9 @@ struct PerAppSettingsView: View {
     }
     
     private func toggleApp(_ bundleId: String) {
-        perAppModes[bundleId]?.toggle()
-        PerAppModeManagerEnhanced.shared.setPerAppMode(bundleId: bundleId, enabled: perAppModes[bundleId]!)
+        let next = !PerAppProfileStore.shared.enabledState(for: bundleId)
+        perAppModes[bundleId] = next
+        PerAppModeManagerEnhanced.shared.setPerAppMode(bundleId: bundleId, enabled: next)
         reloadAction()
     }
     
@@ -316,10 +322,10 @@ struct AppRow: View {
 
     private var delayBinding: Binding<Double> {
         Binding(
-            get: { Double((profile.delayPreset ?? .none).rawValue) },
+            get: { DelayPreset.sliderValue(for: profile.delayPreset) },
             set: { value in
                 var updated = profile
-                updated.delayPreset = DelayPreset(rawValue: Int(value.rounded()))
+                updated.delayPreset = DelayPreset.fromSliderValue(value)
                 update(updated)
             }
         )
@@ -417,7 +423,7 @@ struct AppRow: View {
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                     .frame(width: 60, alignment: .leading)
-                Slider(value: delayBinding, in: 0...4, step: 1)
+                Slider(value: delayBinding, in: 0...5, step: 1)
                 Text(profile.delayPreset?.displayName ?? "Tự động")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(profile.delayPreset?.color ?? .secondary)
