@@ -1,0 +1,121 @@
+//
+//  PerAppMigrationTests.swift
+//  GoxVietTests
+//
+//  One-time merge of the two legacy per-app stores into PerAppProfileStore.
+//
+
+import XCTest
+@testable import goxviet
+
+@MainActor
+final class PerAppMigrationTests: XCTestCase {
+    func testUnionOfBothStores() {
+        var legacy = PerAppInjectionProfile(bundleId: "a")
+        legacy.delayPreset = .high
+        let result = migratePerAppStores(modes: ["a": true, "b": false],
+                                         legacy: ["a": legacy])
+        XCTAssertEqual(result["a"]?.enabled, true)
+        XCTAssertEqual(result["a"]?.delayPreset, .high)
+        XCTAssertEqual(result["b"]?.enabled, false)
+        XCTAssertNil(result["b"]?.delayPreset)
+    }
+
+    func testUnknownAppResolvesToEnglish() {
+        let store = PerAppProfileStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        XCTAssertFalse(store.enabledState(for: "com.example.unknown"))
+        XCTAssertNil(store.profile(for: "com.example.unknown").enabled)
+    }
+
+    func testRoundTripPersists() {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let store = PerAppProfileStore(defaults: defaults)
+        store.setEnabled(true, for: "com.example.a")
+        let reloaded = PerAppProfileStore(defaults: defaults)
+        XCTAssertTrue(reloaded.enabledState(for: "com.example.a"))
+    }
+
+    // MARK: - Migration safety
+
+    private func makeDefaults() -> (UserDefaults, String) {
+        let name = "migration-\(UUID().uuidString)"
+        return (UserDefaults(suiteName: name)!, name)
+    }
+
+    /// Both legacy keys are merged into the new key and then removed, but only
+    /// after the new payload can be read back.
+    func testMigratesBothStoresAndRemovesLegacyKeys() throws {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        defaults.set(["com.a": true, "com.b": false], forKey: SettingsKey.perAppModes)
+        let legacy = #"{"com.a":{"bundleId":"com.a","delayPreset":3,"injectionMethod":1,"isEnabled":true}}"#
+        defaults.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
+
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertEqual(store.profile(for: "com.a").delayPreset, .high)
+        XCTAssertEqual(store.profile(for: "com.a").injectionMethod, .slow)
+        XCTAssertEqual(store.profile(for: "com.b").enabled, false)
+
+        XCTAssertNotNil(defaults.data(forKey: SettingsKey.perAppProfiles))
+        XCTAssertNil(defaults.object(forKey: SettingsKey.perAppModes))
+        XCTAssertNil(defaults.object(forKey: "perAppInjectionProfiles"))
+    }
+
+    /// A second launch must read the new key and leave it untouched.
+    func testSecondLaunchDoesNotRerunMigration() throws {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        defaults.set(["com.a": true], forKey: SettingsKey.perAppModes)
+        let first = PerAppProfileStore(defaults: defaults)
+        let firstData = try XCTUnwrap(defaults.data(forKey: SettingsKey.perAppProfiles))
+        XCTAssertEqual(first.profile(for: "com.a").enabled, true)
+
+        // Any legacy write after migration must be ignored.
+        defaults.set(["com.a": false], forKey: SettingsKey.perAppModes)
+        let second = PerAppProfileStore(defaults: defaults)
+        XCTAssertEqual(second.profile(for: "com.a").enabled, true)
+        XCTAssertEqual(try XCTUnwrap(defaults.data(forKey: SettingsKey.perAppProfiles)), firstData)
+    }
+
+    /// Upgrading straight from the old delay-preset version still turns a stored
+    /// `.none` (0 = both "not chosen" and "fastest") into an unset preset.
+    func testLegacyZeroDelayMigratesToNil() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let legacy = #"{"com.a":{"bundleId":"com.a","delayPreset":0,"injectionMethod":-1,"isEnabled":true}}"#
+        defaults.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
+
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertNil(store.profile(for: "com.a").delayPreset)
+        XCTAssertTrue(defaults.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
+    }
+
+    /// Once that one-time migration has run, an explicit `.none` choice survives.
+    func testExplicitNoneSurvivesWhenMigrationAlreadyRan() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        defaults.set(true, forKey: "com.goxviet.ime.perAppProfilesMigrated")
+        let legacy = #"{"com.a":{"bundleId":"com.a","delayPreset":0,"injectionMethod":-1,"isEnabled":true}}"#
+        defaults.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
+
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertEqual(store.profile(for: "com.a").delayPreset, DelayPreset.none)
+    }
+
+    /// An undecodable legacy payload is left in place rather than deleted.
+    func testCorruptLegacyPayloadIsKept() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let corrupt = Data("not json".utf8)
+        defaults.set(corrupt, forKey: "perAppInjectionProfiles")
+
+        _ = PerAppProfileStore(defaults: defaults)
+        XCTAssertEqual(defaults.data(forKey: "perAppInjectionProfiles"), corrupt)
+        XCTAssertNil(defaults.data(forKey: SettingsKey.perAppProfiles))
+    }
+}

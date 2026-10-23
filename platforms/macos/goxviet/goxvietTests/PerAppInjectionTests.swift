@@ -2,7 +2,7 @@
 //  PerAppInjectionTests.swift
 //  GoxVietTests
 //
-//  Unit tests for PerAppInjectionManager and related model types
+//  Unit tests for PerAppProfileStore and related model types
 //
 
 import XCTest
@@ -11,16 +11,17 @@ import XCTest
 @MainActor
 final class PerAppInjectionTests: XCTestCase {
 
-    var manager: PerAppInjectionManager!
+    var manager: PerAppProfileStore!
 
     override func setUp() {
         super.setUp()
         UserDefaults.standard.removeObject(forKey: "perAppInjectionProfiles")
+        UserDefaults.standard.removeObject(forKey: "com.goxviet.ime.perAppProfiles")
         UserDefaults.standard.removeObject(forKey: "com.goxviet.ime.perAppProfilesMigrated")
-        if PerAppInjectionManager.shared == nil {
-            PerAppInjectionManager.shared = PerAppInjectionManager()
+        if PerAppProfileStore.shared == nil {
+            PerAppProfileStore.shared = PerAppProfileStore()
         }
-        manager = PerAppInjectionManager.shared
+        manager = PerAppProfileStore.shared
         // Clear any persisted profiles for a clean slate
         for profile in manager.allProfiles {
             manager.removeProfile(for: profile.bundleId)
@@ -31,11 +32,12 @@ final class PerAppInjectionTests: XCTestCase {
         let profile = manager.profile(for: "com.example.test.auto")
         XCTAssertEqual(profile.injectionMethod, .auto)
         XCTAssertNil(profile.delayPreset)
-        XCTAssertTrue(profile.isEnabled)
+        XCTAssertNil(profile.enabled, "App lạ chưa ghi nhớ → English")
+        XCTAssertFalse(manager.enabledState(for: "com.example.test.auto"))
     }
 
     func testSetAndGetProfile() {
-        var p = PerAppInjectionProfile(bundleId: "com.test.app")
+        var p = PerAppProfile(bundleId: "com.test.app")
         p.injectionMethod = .slow
         p.delayPreset = .medium
         manager.setProfile(p)
@@ -58,18 +60,18 @@ final class PerAppInjectionTests: XCTestCase {
     }
 
     func testRemoveProfile() {
-        manager.setProfile(PerAppInjectionProfile(bundleId: "com.remove.me"))
+        manager.setProfile(PerAppProfile(bundleId: "com.remove.me"))
         manager.removeProfile(for: "com.remove.me")
         let all = manager.allProfiles
         XCTAssertFalse(all.contains(where: { $0.bundleId == "com.remove.me" }))
     }
 
-    // MARK: - Built-in strategy registry (spec §6.2)
+    // MARK: - Built-in strategy registry
 
     static let foxitBundleId = "com.foxit-software.Foxit.PDF.Reader"
 
-    /// spec §6.2: Foxit PDF Reader must map to the existing .charByChar strategy
-    /// (reference release v1.0.133) without any user-configured profile.
+    /// Foxit PDF Reader must map to the existing .charByChar strategy
+    /// without any user-configured profile.
     func testFoxitPDFReaderMapsToCharByChar() {
         let profile = manager.profile(for: Self.foxitBundleId)
         XCTAssertEqual(profile.injectionMethod, .charByChar)
@@ -77,7 +79,7 @@ final class PerAppInjectionTests: XCTestCase {
 
     /// An explicit user profile must win over the built-in registry entry.
     func testExplicitProfileOverridesFoxitRegistryEntry() {
-        var p = PerAppInjectionProfile(bundleId: Self.foxitBundleId)
+        var p = PerAppProfile(bundleId: Self.foxitBundleId)
         p.injectionMethod = .fast
         manager.setProfile(p)
         XCTAssertEqual(manager.profile(for: Self.foxitBundleId).injectionMethod, .fast)
@@ -86,11 +88,22 @@ final class PerAppInjectionTests: XCTestCase {
     /// Reset must restore the effective default — the builtin entry for
     /// registry apps, .auto otherwise — not a blank profile.
     func testResetRestoresBuiltinForFoxit() {
-        var p = PerAppInjectionProfile(bundleId: Self.foxitBundleId)
+        var p = PerAppProfile(bundleId: Self.foxitBundleId)
         p.injectionMethod = .fast
         manager.setProfile(p)
         manager.reset(bundleId: Self.foxitBundleId)
         XCTAssertEqual(manager.profile(for: Self.foxitBundleId).injectionMethod, .charByChar)
+    }
+
+    /// Reset keeps the remembered enable state and clears the delay override.
+    func testResetKeepsEnabledClearsDelay() {
+        var p = PerAppProfile(bundleId: "com.reset.me", enabled: true, delayPreset: .high, injectionMethod: .slow)
+        manager.setProfile(p)
+        manager.reset(bundleId: "com.reset.me")
+        p = manager.profile(for: "com.reset.me")
+        XCTAssertEqual(p.enabled, true)
+        XCTAssertNil(p.delayPreset)
+        XCTAssertEqual(p.injectionMethod, .auto)
     }
 
     /// Apps without a registry entry keep the default .auto behavior.
@@ -98,7 +111,7 @@ final class PerAppInjectionTests: XCTestCase {
         XCTAssertEqual(manager.profile(for: "com.example.no.registry").injectionMethod, .auto)
     }
 
-    // MARK: - Legacy delay preset migration (spec S1.2)
+    // MARK: - Legacy delay preset migration
 
     func testLegacyZeroDelayMigratesToAuto() throws {
         let name = "migrate-\(UUID().uuidString)"
@@ -107,13 +120,13 @@ final class PerAppInjectionTests: XCTestCase {
         let legacy = #"{"com.example.app":{"bundleId":"com.example.app","delayPreset":0,"injectionMethod":-1,"isEnabled":true}}"#
         suite.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
 
-        let manager = PerAppInjectionManager(defaults: suite)
+        let manager = PerAppProfileStore(defaults: suite)
         XCTAssertNil(manager.profile(for: "com.example.app").delayPreset)
         XCTAssertTrue(suite.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
 
-        // Migration must be persisted through the injected defaults.
-        let stored = try XCTUnwrap(suite.data(forKey: "perAppInjectionProfiles"))
-        let decoded = try JSONDecoder().decode([String: PerAppInjectionProfile].self, from: stored)
+        // Migration is persisted under the new key.
+        let stored = try XCTUnwrap(suite.data(forKey: SettingsKey.perAppProfiles))
+        let decoded = try JSONDecoder().decode([String: PerAppProfile].self, from: stored)
         XCTAssertNil(decoded["com.example.app"]?.delayPreset)
     }
 
@@ -127,7 +140,7 @@ final class PerAppInjectionTests: XCTestCase {
         suite.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
         suite.set(true, forKey: "com.goxviet.ime.perAppProfilesMigrated")
 
-        let manager = PerAppInjectionManager(defaults: suite)
+        let manager = PerAppProfileStore(defaults: suite)
         XCTAssertEqual(manager.profile(for: "com.example.app").delayPreset, DelayPreset.none)
     }
 
@@ -138,7 +151,7 @@ final class PerAppInjectionTests: XCTestCase {
         let suite = UserDefaults(suiteName: name)!
         defer { suite.removePersistentDomain(forName: name) }
 
-        _ = PerAppInjectionManager(defaults: suite)
+        _ = PerAppProfileStore(defaults: suite)
         XCTAssertTrue(suite.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
     }
 
@@ -150,14 +163,14 @@ final class PerAppInjectionTests: XCTestCase {
         defer { suite.removePersistentDomain(forName: name) }
         suite.set(Data("not json".utf8), forKey: "perAppInjectionProfiles")
 
-        _ = PerAppInjectionManager(defaults: suite)
+        _ = PerAppProfileStore(defaults: suite)
         XCTAssertTrue(suite.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
 
-        var profile = PerAppInjectionProfile(bundleId: "com.example.app")
+        var profile = PerAppProfile(bundleId: "com.example.app")
         profile.delayPreset = DelayPreset.none
-        PerAppInjectionManager(defaults: suite).setProfile(profile)
+        PerAppProfileStore(defaults: suite).setProfile(profile)
 
-        let reloaded = PerAppInjectionManager(defaults: suite)
+        let reloaded = PerAppProfileStore(defaults: suite)
         XCTAssertEqual(reloaded.profile(for: "com.example.app").delayPreset, DelayPreset.none)
     }
 
@@ -168,7 +181,7 @@ final class PerAppInjectionTests: XCTestCase {
         let legacy = #"{"com.example.app":{"bundleId":"com.example.app","delayPreset":3,"injectionMethod":-1,"isEnabled":true}}"#
         suite.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
 
-        let manager = PerAppInjectionManager(defaults: suite)
+        let manager = PerAppProfileStore(defaults: suite)
         XCTAssertEqual(manager.profile(for: "com.example.app").delayPreset, .high)
     }
 }

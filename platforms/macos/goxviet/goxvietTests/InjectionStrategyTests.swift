@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class InjectionStrategyTests: XCTestCase {
     func testAutoUsesDetectedMethodAndDelays() {
-        var profile = PerAppInjectionProfile(bundleId: "a")
+        var profile = PerAppProfile(bundleId: "a")
         profile.injectionMethod = .auto
         profile.delayPreset = nil
         let detected: (InjectionMethod, (UInt32, UInt32, UInt32)) = (.fast, (100, 500, 100))
@@ -23,7 +23,7 @@ final class InjectionStrategyTests: XCTestCase {
     }
 
     func testExplicitMethodWinsOverDetection() {
-        var profile = PerAppInjectionProfile(bundleId: "a")
+        var profile = PerAppProfile(bundleId: "a")
         profile.injectionMethod = .charByChar
         profile.delayPreset = nil
         let detected: (InjectionMethod, (UInt32, UInt32, UInt32)) = (.fast, (0, 0, 0))
@@ -33,7 +33,7 @@ final class InjectionStrategyTests: XCTestCase {
     }
 
     func testProfileDelayWinsWhenSet() {
-        var profile = PerAppInjectionProfile(bundleId: "a")
+        var profile = PerAppProfile(bundleId: "a")
         profile.injectionMethod = .slow
         profile.delayPreset = .high
         let result = resolveStrategy(profile: profile, detected: (.fast, (0, 0, 0)))

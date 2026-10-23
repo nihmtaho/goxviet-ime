@@ -2,12 +2,12 @@ import SwiftUI
 
 // MARK: - Per-App Injection Profile
 
+/// Legacy payload shape, kept only so the one-time migration can decode it.
 struct PerAppInjectionProfile: Codable, Equatable {
     var bundleId: String
     /// nil = use the delays from detection.
     var delayPreset: DelayPreset?
     var injectionMethod: InjectionOverride = .auto
-    var isEnabled: Bool = true
 
     init(bundleId: String) {
         self.bundleId = bundleId

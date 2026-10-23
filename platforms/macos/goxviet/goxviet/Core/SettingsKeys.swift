@@ -31,6 +31,7 @@ enum SettingsKey {
 
     // MARK: - Per-App Mode
     static let perAppModes            = "com.goxviet.ime.perAppModes"
+    static let perAppProfiles         = "com.goxviet.ime.perAppProfiles"
     static let knownApps              = "com.goxviet.ime.knownApps"
 
     // MARK: - Keyboard Shortcuts

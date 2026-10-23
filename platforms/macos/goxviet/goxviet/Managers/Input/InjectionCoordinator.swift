@@ -4,7 +4,7 @@
 //
 //  Per-app text-injection dispatch extracted from InputManager
 //  (Phase 3, Task 5, Step 3). Wraps the kept TextInjector /
-//  PerAppInjectionManager — no strategy logic was rewritten.
+//  PerAppProfileStore — no strategy logic was rewritten.
 //  The tap-location flag is read live from InputManager via provider.
 //
 
@@ -27,7 +27,7 @@ func injectionMethod(for override: InjectionOverride, detected: InjectionMethod)
 /// Resolve the method and delays to use: method from the profile (unless `.auto`),
 /// delays from the profile preset when set, otherwise from detection.
 func resolveStrategy(
-    profile: PerAppInjectionProfile,
+    profile: PerAppProfile,
     detected: (InjectionMethod, (UInt32, UInt32, UInt32))
 ) -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     let method = injectionMethod(for: profile.injectionMethod, detected: detected.0)
@@ -43,7 +43,7 @@ final class InjectionCoordinator {
     /// Dispatch text injection to the appropriate strategy based on per-app profile.
     func inject(_ text: String, backspaces: Int, proxy: CGEventTapProxy) {
         let bundleId = PerAppModeManagerEnhanced.shared.currentBundleId ?? ""
-        let profile = PerAppInjectionManager.shared.profile(for: bundleId)
+        let profile = PerAppProfileStore.shared.profile(for: bundleId)
         let (method, delays) = resolveStrategy(profile: profile, detected: detectMethod())
 
         switch method {

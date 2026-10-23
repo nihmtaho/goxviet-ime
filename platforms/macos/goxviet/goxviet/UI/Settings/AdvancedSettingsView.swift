@@ -18,7 +18,7 @@ struct AdvancedSettingsView: View {
     @State private var pendingEncoding: OutputEncoding?
     @State private var loggingEnabled: Bool = Log.isEnabled
     @State private var showAppPicker = false
-    @State private var injectionProfiles: [PerAppInjectionProfile] = []
+    @State private var injectionProfiles: [PerAppProfile] = []
 
     init(openLogAction: @escaping () -> Void) {
         self.openLogAction = openLogAction
@@ -348,12 +348,12 @@ struct AdvancedSettingsView: View {
                                 PerAppProfileRow(
                                     profile: profile,
                                     onChange: { updated in
-                                        PerAppInjectionManager.shared.setProfile(updated)
-                                        injectionProfiles = PerAppInjectionManager.shared.allProfiles
+                                        PerAppProfileStore.shared.setProfile(updated)
+                                        injectionProfiles = PerAppProfileStore.shared.allProfiles
                                     },
                                     onDelete: {
-                                        PerAppInjectionManager.shared.removeProfile(for: profile.bundleId)
-                                        injectionProfiles = PerAppInjectionManager.shared.allProfiles
+                                        PerAppProfileStore.shared.removeProfile(for: profile.bundleId)
+                                        injectionProfiles = PerAppProfileStore.shared.allProfiles
                                     }
                                 )
                                 Divider()
@@ -366,9 +366,9 @@ struct AdvancedSettingsView: View {
                     .padding(12)
                     .sheet(isPresented: $showAppPicker) {
                         AppPickerSheet(isPresented: $showAppPicker) { bundleId, _ in
-                            let p = PerAppInjectionProfile(bundleId: bundleId)
-                            PerAppInjectionManager.shared.setProfile(p)
-                            injectionProfiles = PerAppInjectionManager.shared.allProfiles
+                            let p = PerAppProfile(bundleId: bundleId)
+                            PerAppProfileStore.shared.setProfile(p)
+                            injectionProfiles = PerAppProfileStore.shared.allProfiles
                         }
                     }
                 } label: {
@@ -384,7 +384,7 @@ struct AdvancedSettingsView: View {
         .onAppear {
             // Sync logging state on appear
             loggingEnabled = Log.isEnabled
-            injectionProfiles = PerAppInjectionManager.shared.allProfiles
+            injectionProfiles = PerAppProfileStore.shared.allProfiles
         }
         .onReceive(NotificationCenter.default.publisher(for: .loggingStateChanged)) { notification in
             if let enabled = notification.object as? Bool {
@@ -421,8 +421,8 @@ struct AdvancedSettingsView: View {
 }
 
 private struct PerAppProfileRow: View {
-    let profile: PerAppInjectionProfile
-    let onChange: (PerAppInjectionProfile) -> Void
+    let profile: PerAppProfile
+    let onChange: (PerAppProfile) -> Void
     let onDelete: () -> Void
 
     @State private var resetHovered = false
@@ -462,8 +462,8 @@ private struct PerAppProfileRow: View {
                 }
                 Spacer()
                 Button {
-                    PerAppInjectionManager.shared.reset(bundleId: profile.bundleId)
-                    onChange(PerAppInjectionProfile(bundleId: profile.bundleId))
+                    PerAppProfileStore.shared.reset(bundleId: profile.bundleId)
+                    onChange(PerAppProfileStore.shared.profile(for: profile.bundleId))
                 } label: {
                     Image(systemName: "arrow.counterclockwise.circle.fill")
                         .font(.system(size: 14))
