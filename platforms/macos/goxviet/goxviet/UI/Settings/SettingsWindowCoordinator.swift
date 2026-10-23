@@ -81,10 +81,6 @@ struct SettingsWindowCoordinator: View {
             // Cleanup when settings window closes
             cleanupResources()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("settingsWindowDidClose"))) { _ in
-            // Additional cleanup when window closes
-            cleanupResources()
-        }
     }
     
     // MARK: - Helpers

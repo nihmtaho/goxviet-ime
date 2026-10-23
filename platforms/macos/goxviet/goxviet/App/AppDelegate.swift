@@ -459,7 +459,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // possible in the first moments after launch. The legacy responder selector is
         // the only other way to reach the SwiftUI Settings scene.
         NSLog("[GoxViet] openSettingsAction unavailable, asking Settings scene directly")
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        let handled = NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        if !handled {
+            Log.error("Could not open Settings: openSettingsAction unavailable and showSettingsWindow: was not handled")
+            NSLog("[GoxViet] Settings could not be opened")
+        }
 
         focusSettingsWindow()
     }
