@@ -23,6 +23,18 @@ enum InjectionMethod {
     case passthrough    // iPhone Mirroring: pass through all keys (remote device handles input)
 }
 
+// MARK: - Selection Injection Mode
+
+nonisolated enum SelectionMode: Equatable {
+    case backspaces(Int)
+    case selectThenType(bs: Int)
+}
+
+/// Text is replaced by typing over the selection; empty text falls back to real backspaces.
+nonisolated func selectionMode(bs: Int, text: String) -> SelectionMode {
+    text.isEmpty ? .backspaces(bs) : .selectThenType(bs: bs)
+}
+
 // MARK: - Text Injector
 
 /// Handles text injection with proper sequencing to prevent race conditions
@@ -179,44 +191,31 @@ public final class TextInjector {
         postText(text, source: src, proxy: proxy)
     }
 
-    /// Selection injection: Shift+Left to select N chars backward, then paste via Cmd+V.
+    /// Selection injection: Shift+Left to select N chars backward, then type the replacement
+    /// over the selection. Gõ text vào selection, không chạm clipboard.
     /// Avoids backspace jitter in autocomplete fields and combo boxes.
-    /// Modifies NSPasteboard.general — acceptable for this opt-in method.
     func injectViaSelection(bs: Int, text: String, delays: (UInt32, UInt32, UInt32)) {
         guard let src = CGEventSource(stateID: .privateState) else { return }
 
         let selDelay = delays.0 > 0 ? delays.0 : 1000
         let waitDelay = delays.1 > 0 ? delays.1 : 3000
 
-        // Select N characters backward using Shift+Left
-        if bs > 0 {
-            if text.isEmpty {
-                // Backspace-only: use backspace to properly delete spaces/punctuation
-                // This fixes issue where Shift+Left selects space instead of deleting it
-                for _ in 0..<bs {
-                    postKey(KeyCodes.backspace, source: src)
-                    usleep(selDelay)
-                }
-            } else {
-                // Text replacement: use Shift+Left to select (normal selection method)
-                for _ in 0..<bs {
-                    postKey(KeyCodes.leftArrow, source: src, flags: .maskShift)
-                    usleep(selDelay)
-                }
-                usleep(waitDelay)
-
-                // Place replacement text in pasteboard
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-
-                // Paste via Cmd+V
-                postKey(0x09, source: src, flags: .maskCommand)  // V key = 0x09
+        switch selectionMode(bs: bs, text: text) {
+        case .backspaces(let count):
+            // Backspace-only: use backspace to properly delete spaces/punctuation
+            // This fixes issue where Shift+Left selects space instead of deleting it
+            for _ in 0..<count {
+                postKey(KeyCodes.backspace, source: src)
+                usleep(selDelay)
             }
-        } else {
-            // No selection needed, just paste
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            postKey(0x09, source: src, flags: .maskCommand)  // V key = 0x09
+        case .selectThenType(let count):
+            for _ in 0..<count {
+                postKey(KeyCodes.leftArrow, source: src, flags: .maskShift)
+                usleep(selDelay)
+            }
+            usleep(waitDelay)
+            // Typing over the selection replaces it
+            postText(text, source: src, delay: 2000)
         }
     }
 
