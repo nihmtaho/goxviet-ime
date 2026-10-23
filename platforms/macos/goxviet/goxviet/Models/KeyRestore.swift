@@ -35,7 +35,8 @@ extension KeyboardShortcut {
 /// Reads the saved Key Restore shortcut, falling back to the default.
 func decodeKeyRestoreShortcut(defaults: UserDefaults) -> KeyboardShortcut {
     guard let data = defaults.data(forKey: SettingsKey.keyRestoreShortcut),
-          let shortcut = try? JSONDecoder().decode(KeyboardShortcut.self, from: data) else {
+          let shortcut = try? JSONDecoder().decode(KeyboardShortcut.self, from: data),
+          isRestorableKey(shortcut.keyCode) else {
         return .keyRestoreDefault
     }
     return shortcut

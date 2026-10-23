@@ -26,6 +26,25 @@ final class KeyRestoreTests: XCTestCase {
         XCTAssertFalse(isRestorableKey(49))  // Space
     }
 
+    func testAllowedKeySetIsComplete() {
+        let specialKeys: [UInt16] = [53, 48, 123, 124, 125, 126, 115, 119, 116, 121, 117, 114]
+        let functionKeys: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101,
+                                      109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+        for keyCode in specialKeys + functionKeys {
+            XCTAssertTrue(isRestorableKey(keyCode), "keyCode \(keyCode) must be restorable")
+        }
+    }
+
+    func testDecodeRejectsNonRestorableKey() {
+        let suiteName = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set(try! JSONEncoder().encode(KeyboardShortcut(keyCode: 0, modifiers: 0)),
+                     forKey: SettingsKey.keyRestoreShortcut)
+        XCTAssertEqual(decodeKeyRestoreShortcut(defaults: defaults), .keyRestoreDefault)
+    }
+
     func testMatcherRequiresExactModifiers() {
         let esc = KeyboardShortcut.keyRestoreDefault
         XCTAssertTrue(matchesKeyRestore(esc, keyCode: 53, flags: []))
@@ -37,7 +56,10 @@ final class KeyRestoreTests: XCTestCase {
     }
 
     func testMigrationKeepsEscToggle() {
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let suiteName = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
         defaults.set(true, forKey: SettingsKey.escRestoreEnabled)
         migrateKeyRestoreSettings(defaults: defaults)
         XCTAssertTrue(defaults.bool(forKey: SettingsKey.keyRestoreEnabled))
