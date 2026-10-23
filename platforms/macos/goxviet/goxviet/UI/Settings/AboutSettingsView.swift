@@ -251,6 +251,21 @@ struct AboutSettingsView: View {
                                         Text("Ready to Install")
                                             .font(.system(size: 13, weight: .semibold))
                                     }
+                                    if let info = updateManager.pendingUpdate {
+                                        Text("Version \(info.version) is downloaded")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.secondary)
+                                        if !info.releaseNotes.isEmpty {
+                                            ScrollView {
+                                                Text(info.releaseNotes)
+                                                    .font(.system(size: 11))
+                                                    .foregroundColor(.secondary)
+                                                    .textSelection(.enabled)
+                                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                            }
+                                            .frame(maxHeight: 120)
+                                        }
+                                    }
                                     
                                 case .installing:
                                     HStack(spacing: 8) {
@@ -279,7 +294,14 @@ struct AboutSettingsView: View {
                             
                             Spacer()
                             
-                            if case .available = updateManager.state {
+                            if case .readyToInstall = updateManager.state {
+                                Button {
+                                    updateManager.installPendingUpdate()
+                                } label: {
+                                    Label("Restart to Update", systemImage: "arrow.clockwise.circle.fill")
+                                }
+                                .adaptiveGlassProminentButton()
+                            } else if case .available = updateManager.state {
                                 Button {
                                     updateManager.downloadUpdate()
                                 } label: {

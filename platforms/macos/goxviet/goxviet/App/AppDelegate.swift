@@ -324,6 +324,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
+        // Software update: becomes "Restart to Update" once a download is waiting
+        let updateItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(checkForUpdatesMenuItem),
+            keyEquivalent: ""
+        )
+        updateItem.tag = 300
+        updateItem.target = self
+        menu.addItem(updateItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
         // Settings - opens macOS standard Settings window
         let settingsMenuItem = NSMenuItem(
             title: "Settings...",
@@ -364,6 +376,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if let vniItem = menu.item(withTag: 201) {
                 vniItem.state = (currentMethod == 1) ? .on : .off
+            }
+            
+            // Update item reflects the update state
+            if let updateItem = menu.item(withTag: 300) {
+                switch UpdateManager.shared.state {
+                case .readyToInstall:
+                    updateItem.title = "Restart to Update"
+                    updateItem.isEnabled = true
+                case .installing:
+                    updateItem.title = "Installing Update…"
+                    updateItem.isEnabled = false
+                default:
+                    updateItem.title = "Check for Updates…"
+                    updateItem.isEnabled = true
+                }
             }
         }
     }
@@ -498,8 +525,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             forName: .updateStateChanged,
             object: nil,
             queue: .main
-        ) { [weak self] notification in
-            guard notification.object as? Bool != nil else { return }
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.updateStatusIcon()
                 self?.updateMenuStates()
@@ -703,6 +729,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     // MARK: - Menu Actions
+    
+    @objc func checkForUpdatesMenuItem() {
+        guard !isTerminating else { return }
+        
+        if case .readyToInstall = UpdateManager.shared.state {
+            UpdateManager.shared.installPendingUpdate()
+        } else {
+            UpdateManager.shared.checkForUpdatesManually()
+        }
+    }
     
     @objc func toggleVietnamese(_ sender: Any?) {
         // Prevent actions during termination

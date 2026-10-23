@@ -39,7 +39,6 @@ enum SettingsKey {
 
     // MARK: - Update Manager
     static let lastUpdateCheck        = "com.goxviet.ime.lastUpdateCheck"
-    static let skipVersion            = "com.goxviet.ime.skipVersion"
 
     // MARK: - App Lifecycle
     static let lastKnownVersion       = "com.goxviet.ime.lastKnownVersion"
