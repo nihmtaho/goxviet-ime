@@ -586,16 +586,27 @@ class InputManager: LifecycleManaged {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
 
-        // Single restore trigger. When the key matches and the engine has
-        // something to undo, replace the composed text and swallow the key;
-        // otherwise fall through so the key behaves normally (e.g. empty ESC).
+        // Single restore trigger, gated like the rest of the keyDown path so an
+        // excluded app or the toggle chord never restores first. When the key
+        // matches and the engine has something to undo, replace the composed
+        // text and swallow the key; otherwise fall through so the key behaves
+        // normally (e.g. empty ESC). Fall-through is intentional: restoreToRaw()
+        // resets engine state even when it returns no text or backspaces.
         let restoreSettings = SettingsManager.shared
-        if keyRestoreShouldAttempt(
-            enabled: restoreSettings.keyRestoreEnabled,
-            shortcut: restoreSettings.keyRestoreShortcut,
-            keyCode: keyCode,
-            flags: flags
-        ) {
+        if settings.isEnabled,
+           !InputSourceMonitor.shared.shouldSkipVietnameseProcessing(),
+           !matchesToggleShortcut(
+               primary: currentShortcut,
+               secondary: currentSecondaryShortcut,
+               keyCode: keyCode,
+               flags: flags
+           ),
+           keyRestoreShouldAttempt(
+               enabled: restoreSettings.keyRestoreEnabled,
+               shortcut: restoreSettings.keyRestoreShortcut,
+               keyCode: keyCode,
+               flags: flags
+           ) {
             do {
                 let result = try RustBridgeV2.shared.restoreToRaw()
                 if !result.text.isEmpty || result.backspaceCount > 0 {

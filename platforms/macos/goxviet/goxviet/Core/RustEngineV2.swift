@@ -25,7 +25,6 @@ final class RustEngineV2 {
     // MARK: - State (cached from config)
     
     private var isEnabled: Bool = true
-    private var escRestoreEnabled: Bool = false
     private var freeToneEnabled: Bool = false
     private var instantRestoreEnabled: Bool = false
     private var bracketShortcutsEnabled: Bool = false
@@ -186,18 +185,6 @@ final class RustEngineV2 {
         
         isEnabled = enabled
         Log.info("Engine \(enabled ? "enabled" : "disabled")")
-    }
-    
-    /// Set ESC restore (equivalent to ime_esc_restore)
-    /// - Parameter enabled: true to enable ESC restore
-    func setEscRestore(_ enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        escRestoreEnabled = enabled
-        currentConfig.esc_restore_enabled = enabled
-        applyConfig()
-        Log.info("ESC restore \(enabled ? "enabled" : "disabled")")
     }
     
     /// Set free tone (equivalent to ime_free_tone)
@@ -533,11 +520,6 @@ func ime_enabled_v2(_ enabled: Bool) {
 /// Set tone style
 func ime_modern_v2(_ modern: Bool) {
     RustEngineV2.shared.setToneStyle(modern)
-}
-
-/// Set ESC restore
-func ime_esc_restore_v2(_ enabled: Bool) {
-    RustEngineV2.shared.setEscRestore(enabled)
 }
 
 /// Set free tone
