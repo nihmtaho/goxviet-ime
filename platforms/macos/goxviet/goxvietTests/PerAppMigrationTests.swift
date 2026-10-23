@@ -106,6 +106,22 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertEqual(store.profile(for: "com.a").delayPreset, DelayPreset.none)
     }
 
+    /// An undecodable new-key payload must never be replaced with an empty dict:
+    /// after a completed migration there are no legacy keys to fall back to.
+    func testCorruptStoredPayloadIsKept() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let corrupt = Data("not json".utf8)
+        defaults.set(corrupt, forKey: SettingsKey.perAppProfiles)
+
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertEqual(defaults.data(forKey: SettingsKey.perAppProfiles), corrupt)
+        XCTAssertNil(defaults.object(forKey: SettingsKey.perAppModes))
+        XCTAssertNil(defaults.object(forKey: "perAppInjectionProfiles"))
+        XCTAssertFalse(store.enabledState(for: "com.example.unknown"))
+    }
+
     /// An undecodable legacy payload is left in place rather than deleted.
     func testCorruptLegacyPayloadIsKept() {
         let (defaults, name) = makeDefaults()

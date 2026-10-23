@@ -3,7 +3,6 @@ import Foundation
 final class PerAppProfileStore {
     nonisolated(unsafe) static var shared: PerAppProfileStore!
 
-    private static let legacyModesKey = "com.goxviet.ime.perAppModes"
     private static let legacyProfilesKey = "perAppInjectionProfiles"
     private static let delayMigrationKey = "com.goxviet.ime.perAppProfilesMigrated"
 
@@ -88,8 +87,14 @@ final class PerAppProfileStore {
     }
 
     private func load() {
-        if let data = defaults.data(forKey: SettingsKey.perAppProfiles),
-           let decoded = try? JSONDecoder().decode([String: PerAppProfile].self, from: data) {
+        if let data = defaults.data(forKey: SettingsKey.perAppProfiles) {
+            guard let decoded = try? JSONDecoder().decode([String: PerAppProfile].self, from: data)
+            else {
+                // Never overwrite an unreadable payload: the legacy keys are already
+                // gone after a successful migration, so replacing it would lose data.
+                Log.warning("per-app: stored profiles undecodable, keeping payload untouched")
+                return
+            }
             profiles = decoded
             // The merged store exists, so the one-time legacy migrations are done.
             if !defaults.bool(forKey: Self.delayMigrationKey) {
@@ -105,7 +110,7 @@ final class PerAppProfileStore {
     /// leaves the legacy keys intact and the next launch reads the new key instead
     /// of migrating again.
     private func migrateLegacyStores() {
-        let modes = defaults.dictionary(forKey: Self.legacyModesKey) as? [String: Bool] ?? [:]
+        let modes = defaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
         var legacy: [String: PerAppInjectionProfile] = [:]
         if let data = defaults.data(forKey: Self.legacyProfilesKey) {
             guard let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
@@ -131,15 +136,17 @@ final class PerAppProfileStore {
 
         guard write(migrated) else {
             Log.warning("per-app: migration write failed, keeping legacy keys")
+            profiles = migrated
             return
         }
         guard verify(migrated) else {
             Log.warning("per-app: migration verify failed, keeping legacy keys")
+            profiles = migrated
             return
         }
 
         profiles = migrated
-        defaults.removeObject(forKey: Self.legacyModesKey)
+        defaults.removeObject(forKey: SettingsKey.perAppModes)
         defaults.removeObject(forKey: Self.legacyProfilesKey)
         defaults.set(true, forKey: Self.delayMigrationKey)
         Log.info("per-app: migrated \(migrated.count) profiles")
