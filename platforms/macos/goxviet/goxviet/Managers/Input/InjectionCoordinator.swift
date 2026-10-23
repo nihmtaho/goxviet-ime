@@ -10,6 +10,31 @@
 
 import ApplicationServices
 
+// MARK: - Strategy Resolution
+
+/// An explicit per-app method wins over detection; `.auto` keeps detection.
+func injectionMethod(for override: InjectionOverride, detected: InjectionMethod) -> InjectionMethod {
+    switch override {
+    case .auto: return detected
+    case .fast: return .fast
+    case .slow: return .slow
+    case .charByChar: return .charByChar
+    case .selection: return .selection
+    case .emptyCharPrefix: return .emptyCharPrefix
+    }
+}
+
+/// Resolve the method and delays to use: method from the profile (unless `.auto`),
+/// delays from the profile preset when set, otherwise from detection.
+func resolveStrategy(
+    profile: PerAppInjectionProfile,
+    detected: (InjectionMethod, (UInt32, UInt32, UInt32))
+) -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
+    let method = injectionMethod(for: profile.injectionMethod, detected: detected.0)
+    let delays = profile.delayPreset?.delays ?? detected.1
+    return (method, delays)
+}
+
 /// Owns the injectText → profile → strategy dispatch.
 final class InjectionCoordinator {
     /// Live reader for InputManager.useSessionTap (HID vs session tap location).
@@ -19,28 +44,32 @@ final class InjectionCoordinator {
     func inject(_ text: String, backspaces: Int, proxy: CGEventTapProxy) {
         let bundleId = PerAppModeManagerEnhanced.shared.currentBundleId ?? ""
         let profile = PerAppInjectionManager.shared.profile(for: bundleId)
+        let (method, delays) = resolveStrategy(profile: profile, detected: detectMethod())
 
-        switch profile.injectionMethod {
-        case .auto, .fast:
-            injectFast(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        case .slow:
-            injectFast(text, backspaces: backspaces, delays: DelayPreset.medium.delays, proxy: proxy)
+        switch method {
         case .charByChar:
-            injectCharByChar(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
+            injectCharByChar(text, backspaces: backspaces, delays: delays, proxy: proxy)
         case .selection:
             if backspaces == 0 {
-                injectFast(text, backspaces: 0, delays: profile.delayPreset.delays, proxy: proxy)
+                injectFast(text, backspaces: 0, method: .fast, delays: delays, proxy: proxy)
             } else {
-                TextInjector.shared.injectViaSelection(bs: backspaces, text: text, delays: profile.delayPreset.delays)
+                TextInjector.shared.injectViaSelection(bs: backspaces, text: text, delays: delays)
             }
-        case .emptyCharPrefix:
-            injectFast("\u{200B}" + text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
+        // .emptyCharPrefix goes through injectSync, which owns the U+202F prefix
+        // and its extra backspace.
+        case .emptyCharPrefix, .instant, .fast, .slow, .axDirect, .syncProxy, .passthrough:
+            injectFast(text, backspaces: backspaces, method: method, delays: delays, proxy: proxy)
         }
     }
 
     /// Fast injection: send backspaces then full text string (existing strategy).
-    private func injectFast(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
-        let (method, _) = detectMethod()
+    private func injectFast(
+        _ text: String,
+        backspaces: Int,
+        method: InjectionMethod,
+        delays: (UInt32, UInt32, UInt32),
+        proxy: CGEventTapProxy
+    ) {
         TextInjector.shared.injectSync(
             bs: backspaces,
             text: text,
@@ -54,7 +83,7 @@ final class InjectionCoordinator {
     private func injectCharByChar(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
         // First clear old text with backspaces (inject empty text to just send bs)
         if backspaces > 0 {
-            injectFast("", backspaces: backspaces, delays: delays, proxy: proxy)
+            injectFast("", backspaces: backspaces, method: .fast, delays: delays, proxy: proxy)
         }
         // Then inject each character individually
         for scalar in text.unicodeScalars {

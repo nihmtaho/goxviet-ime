@@ -4,7 +4,8 @@ import SwiftUI
 
 struct PerAppInjectionProfile: Codable, Equatable {
     var bundleId: String
-    var delayPreset: DelayPreset = .none
+    /// nil = use the delays from detection.
+    var delayPreset: DelayPreset?
     var injectionMethod: InjectionOverride = .auto
     var isEnabled: Bool = true
 

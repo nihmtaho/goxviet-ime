@@ -430,10 +430,10 @@ private struct PerAppProfileRow: View {
 
     private var delayBinding: Binding<Double> {
         Binding(
-            get: { Double(profile.delayPreset.rawValue) },
+            get: { Double((profile.delayPreset ?? .none).rawValue) },
             set: { val in
                 var p = profile
-                p.delayPreset = DelayPreset(rawValue: Int(val.rounded())) ?? .none
+                p.delayPreset = DelayPreset(rawValue: Int(val.rounded()))
                 onChange(p)
             }
         )
@@ -490,9 +490,9 @@ private struct PerAppProfileRow: View {
                         .foregroundColor(.secondary)
                         .frame(width: 40, alignment: .leading)
                     Slider(value: delayBinding, in: 0...4, step: 1)
-                    Text(profile.delayPreset.displayName)
+                    Text(profile.delayPreset?.displayName ?? "Tự động")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(profile.delayPreset.color)
+                        .foregroundColor(profile.delayPreset?.color ?? .secondary)
                         .frame(width: 48, alignment: .trailing)
                 }
                 Text("Tăng nếu bị nuốt chữ · Giảm nếu app phản hồi nhanh")

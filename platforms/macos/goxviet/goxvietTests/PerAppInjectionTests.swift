@@ -29,7 +29,7 @@ final class PerAppInjectionTests: XCTestCase {
     func testDefaultProfileIsAuto() {
         let profile = manager.profile(for: "com.example.test.auto")
         XCTAssertEqual(profile.injectionMethod, .auto)
-        XCTAssertEqual(profile.delayPreset, .none)
+        XCTAssertNil(profile.delayPreset)
         XCTAssertTrue(profile.isEnabled)
     }
 
