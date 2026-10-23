@@ -68,6 +68,76 @@ final class PerAppMigrationTests: XCTestCase {
         wait(for: [notified], timeout: 1)
     }
 
+    /// Hot path: reading the profile of an app that was never stored must stay
+    /// read-only (no LRU stamp, no row).
+    func testReadingUnknownProfileDoesNotTrackAccess() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        _ = store.profile(for: "com.test.unknown")
+        _ = store.enabledState(for: "com.test.unknown")
+
+        XCTAssertTrue(store.lastAccess.isEmpty)
+        XCTAssertTrue(store.allProfiles.isEmpty)
+    }
+
+    /// Writing the default state for an unknown app must not cost a real entry.
+    func testEnglishForUnknownAppDoesNotEvict() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        for i in 0..<100 {
+            store.setEnabled(true, for: "com.test.app\(i)")
+        }
+
+        store.setEnabled(false, for: "com.test.unknown")
+
+        XCTAssertEqual(store.allProfiles.count, 100)
+        XCTAssertTrue(store.enabledState(for: "com.test.app0"))
+    }
+
+    /// Without access history every entry ties; the tie-break must be stable.
+    func testEvictionTieBreakIsDeterministic() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let writer = PerAppProfileStore(defaults: defaults)
+        for i in 0..<100 {
+            writer.setEnabled(true, for: "com.test.app\(i)")
+        }
+
+        // Fresh instance: `lastAccess` is empty, so all 100 entries tie.
+        let reader = PerAppProfileStore(defaults: defaults)
+        reader.setEnabled(true, for: "com.test.new")
+
+        XCTAssertNil(reader.profile(for: "com.test.app0").enabled)
+        XCTAssertEqual(reader.allProfiles.filter { $0.enabled != nil }.count, 100)
+    }
+
+    /// "Clear all" must also drop legacy keys so an unfinished migration cannot
+    /// resurrect old settings.
+    func testClearAllRemovesLegacyKeys() throws {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let stored = try JSONEncoder().encode(["com.a": PerAppProfile(bundleId: "com.a", enabled: true)])
+        defaults.set(stored, forKey: SettingsKey.perAppProfiles)
+        defaults.set(["com.b": true], forKey: SettingsKey.perAppModes)
+        defaults.set(Data("{}".utf8), forKey: "perAppInjectionProfiles")
+        defaults.set(["com.a"], forKey: SettingsKey.knownApps)
+
+        let store = PerAppProfileStore(defaults: defaults)
+        store.clearAll()
+
+        XCTAssertNil(defaults.object(forKey: SettingsKey.perAppProfiles))
+        XCTAssertNil(defaults.object(forKey: SettingsKey.perAppModes))
+        XCTAssertNil(defaults.object(forKey: "perAppInjectionProfiles"))
+        XCTAssertNil(defaults.object(forKey: SettingsKey.knownApps))
+        XCTAssertFalse(store.enabledState(for: "com.a"))
+    }
+
     // MARK: - Migration safety
 
     private func makeDefaults() -> (UserDefaults, String) {

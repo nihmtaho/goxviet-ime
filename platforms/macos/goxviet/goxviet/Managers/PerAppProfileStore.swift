@@ -19,7 +19,7 @@ final class PerAppProfileStore {
     private var profiles: [String: PerAppProfile] = [:]
 
     /// In-memory LRU access times. Not persisted — rebuilt from usage at runtime.
-    private var lastAccess: [String: Date] = [:]
+    private(set) var lastAccess: [String: Date] = [:]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -28,9 +28,13 @@ final class PerAppProfileStore {
 
     // MARK: - Profile Access
 
+    /// Read-only for apps with no stored profile (the keystroke hot path must not
+    /// allocate or mutate state for every app it types in).
     func profile(for bundleId: String) -> PerAppProfile {
-        lastAccess[bundleId] = Date()
-        if let stored = profiles[bundleId] { return stored }
+        if let stored = profiles[bundleId] {
+            lastAccess[bundleId] = Date()
+            return stored
+        }
         return PerAppProfile(
             bundleId: bundleId,
             injectionMethod: Self.builtinStrategies[bundleId] ?? .auto
@@ -68,9 +72,12 @@ final class PerAppProfileStore {
     }
 
     func setEnabled(_ enabled: Bool, for bundleId: String) {
-        if profiles[bundleId]?.enabled == nil {
-            enforceModeCapacity()
-        }
+        let isNewEntry = profiles[bundleId]?.enabled == nil
+        // English is already the effective default for an app with no remembered
+        // choice, so don't create a row just to say so.
+        guard !(isNewEntry && !enabled) else { return }
+
+        if isNewEntry { enforceModeCapacity() }
         var profile = profile(for: bundleId)
         profile.enabled = enabled
         if enabled { recordKnownApp(bundleId) }
@@ -107,8 +114,10 @@ final class PerAppProfileStore {
     private func enforceModeCapacity() {
         let modeKeys = profiles.keys.filter { profiles[$0]?.enabled != nil }
         guard modeKeys.count >= Self.maxModeEntries,
-              let victim = modeKeys.min(by: {
-                  (lastAccess[$0] ?? .distantPast) < (lastAccess[$1] ?? .distantPast)
+              let victim = modeKeys.min(by: { lhs, rhs in
+                  let lhsDate = lastAccess[lhs] ?? .distantPast
+                  let rhsDate = lastAccess[rhs] ?? .distantPast
+                  return lhsDate == rhsDate ? lhs < rhs : lhsDate < rhsDate
               })
         else { return }
         // Keep any injection overrides the user configured; only the remembered
@@ -118,11 +127,14 @@ final class PerAppProfileStore {
         Log.info("Per-app LRU eviction: cleared remembered mode for \(victim)")
     }
 
-    /// Drop every remembered profile and the known-apps list.
+    /// Drop every remembered profile and the known-apps list, including legacy
+    /// keys that were never migrated away.
     func clearAll() {
         profiles.removeAll()
         lastAccess.removeAll()
         defaults.removeObject(forKey: SettingsKey.perAppProfiles)
+        defaults.removeObject(forKey: SettingsKey.perAppModes)
+        defaults.removeObject(forKey: Self.legacyProfilesKey)
         defaults.removeObject(forKey: SettingsKey.knownApps)
         notifyChange()
     }
