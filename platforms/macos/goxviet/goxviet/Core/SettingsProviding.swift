@@ -22,6 +22,7 @@ protocol SettingsProviding {
     var autoDisableForNonLatin: Bool { get }
     var shiftBackspaceEnabled: Bool { get }
     var instantRestoreEnabled: Bool { get }
+    var wordHistoryEnabled: Bool { get }
 
     // Writes (actually performed by InputManager)
     func setEnabled(_ enabled: Bool)

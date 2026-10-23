@@ -164,6 +164,15 @@ public enum KeyCodeSets {
         KeyCodes.n5, KeyCodes.n6, KeyCodes.n7, KeyCodes.n8, KeyCodes.n9
     ]
 
+    /// All letter keys
+    public static let letters: Set<CGKeyCode> = [
+        KeyCodes.a, KeyCodes.b, KeyCodes.c, KeyCodes.d, KeyCodes.e, KeyCodes.f,
+        KeyCodes.g, KeyCodes.h, KeyCodes.i, KeyCodes.j, KeyCodes.k, KeyCodes.l,
+        KeyCodes.m, KeyCodes.n, KeyCodes.o, KeyCodes.p, KeyCodes.q, KeyCodes.r,
+        KeyCodes.s, KeyCodes.t, KeyCodes.u, KeyCodes.v, KeyCodes.w, KeyCodes.x,
+        KeyCodes.y, KeyCodes.z
+    ]
+
     /// All break keys (keys that should reset/break input)
     public static let breakKeys: Set<CGKeyCode> = Set([
         KeyCodes.space, KeyCodes.tab, KeyCodes.returnKey, KeyCodes.enter, KeyCodes.esc

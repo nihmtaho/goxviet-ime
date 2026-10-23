@@ -807,9 +807,6 @@ class InputManager: LifecycleManaged {
 
     
     private func processKeyWithEngine(keyCode: UInt16, flags: CGEventFlags, proxy: CGEventTapProxy, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // A real key press ends the post-click hold-off for word restore.
-        skipWordRestoreAfterClick = false
-
         // IMPORTANT:
         // - `caps` here should represent "uppercase intent" for letters.
         // - On macOS, uppercase is typically (Shift XOR CapsLock).
@@ -836,7 +833,14 @@ class InputManager: LifecycleManaged {
         let caps = capsLock != shift
         
         let ctrl = flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate)
-        
+
+        // Only a real typing key ends the post-click word-restore hold-off. Backspace,
+        // forward-delete, arrows and shortcut chords must leave it set so the next
+        // Backspace still skips (the hold-off is not about text being present).
+        if shouldResetWordRestoreSkip(keyCode: keyCode, hasShortcutModifier: ctrl) {
+            skipWordRestoreAfterClick = false
+        }
+
         Log.key(keyCode, "Processing")
         
         // Special handling for backspace: coalesce rapid deletes to fix flicker
@@ -958,7 +962,7 @@ class InputManager: LifecycleManaged {
         // Engine has no content. If word history is on and the cursor sits right
         // after a single space/punctuation, re-parse the previous word into the
         // engine so the next backspace edits that word instead of the raw text.
-        if SettingsManager.shared.wordHistoryEnabled, !skipWordRestoreAfterClick,
+        if settings.wordHistoryEnabled, !skipWordRestoreAfterClick,
            let word = getWordToRestoreOnBackspace(),
            RustBridgeV2.shared.restoreWord(word) {
             Log.info("DELETE: restored word '\(word)' into engine")
@@ -1037,6 +1041,18 @@ extension InputManager {
 }
 
 // MARK: - Word Restore Extraction
+
+/// Whether a key press ends the post-click hold-off on word restore.
+///
+/// Only keys that type a character (letters, digits, punctuation, space) count.
+/// Deletions, arrows/navigation, function keys and shortcut chords do not.
+func shouldResetWordRestoreSkip(keyCode: UInt16, hasShortcutModifier: Bool) -> Bool {
+    guard !hasShortcutModifier else { return false }
+    let code = CGKeyCode(keyCode)
+    return code.isNumber || code.isPunctuation
+        || code == KeyCodes.space
+        || KeyCodeSets.letters.contains(code)
+}
 
 /// Extract the word whose trailing separator (space/punctuation) is about to be
 /// deleted. Pure: no accessibility calls, so it can be unit-tested.
