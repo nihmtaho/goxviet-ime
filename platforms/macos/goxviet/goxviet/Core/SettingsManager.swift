@@ -135,15 +135,35 @@ final class SettingsManager: ObservableObject {
         }
     }
 
-    // MARK: - Feature Gap US1–US5 Settings
+    // MARK: - Key Restore Settings
 
-    @Published var escRestoreEnabled: Bool = false {
+    @Published var keyRestoreEnabled: Bool = false {
         didSet {
-            guard escRestoreEnabled != oldValue else { return }
-            saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
-            postNotification(.escRestoreChanged, value: escRestoreEnabled)
+            guard keyRestoreEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.keyRestoreEnabled, value: keyRestoreEnabled)
+            postNotification(.keyRestoreChanged, value: keyRestoreEnabled)
+            // Kept until the input path stops observing the old name.
+            postNotification(.escRestoreChanged, value: keyRestoreEnabled)
         }
     }
+
+    @Published var keyRestoreShortcut: KeyboardShortcut = .keyRestoreDefault {
+        didSet {
+            guard keyRestoreShortcut != oldValue else { return }
+            if let data = try? JSONEncoder().encode(keyRestoreShortcut) {
+                saveToDefaults(SettingsKey.keyRestoreShortcut, value: data)
+            }
+            postNotification(.keyRestoreChanged, value: keyRestoreShortcut)
+        }
+    }
+
+    /// Temporary alias for call sites awaiting the Key Restore wiring.
+    var escRestoreEnabled: Bool {
+        get { keyRestoreEnabled }
+        set { keyRestoreEnabled = newValue }
+    }
+
+    // MARK: - Feature Gap US1–US5 Settings
 
     @Published var bracketShortcutsEnabled: Bool = false {
         didSet {
@@ -237,6 +257,7 @@ final class SettingsManager: ObservableObject {
     /// Must be called once from @MainActor context (AppDelegate) before any settings access.
     func initialize() {
         migrateKeysIfNeeded()
+        migrateKeyRestoreSettings(defaults: userDefaults)
         loadFromDefaults()
         setupObservers()
         Log.info("SettingsManager initialized")
@@ -394,7 +415,8 @@ final class SettingsManager: ObservableObject {
         hideFromDock = true  // Default: hide from dock (menubar-only)
         shiftBackspaceEnabled = false
         textExpansionEnabled = true
-        escRestoreEnabled = false
+        keyRestoreEnabled = false
+        keyRestoreShortcut = .keyRestoreDefault
         bracketShortcutsEnabled = false
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
@@ -732,8 +754,10 @@ final class SettingsManager: ObservableObject {
         shiftBackspaceEnabled = userDefaults.bool(forKey: SettingsKey.shiftBackspaceEnabled)
         textExpansionEnabled = userDefaults.bool(forKey: SettingsKey.textExpansionEnabled)
 
+        keyRestoreEnabled = userDefaults.bool(forKey: SettingsKey.keyRestoreEnabled)
+        keyRestoreShortcut = decodeKeyRestoreShortcut(defaults: userDefaults)
+
         // Feature Gap US1–US5 settings (all default false)
-        escRestoreEnabled = userDefaults.bool(forKey: SettingsKey.escRestoreEnabled)
         bracketShortcutsEnabled = userDefaults.bool(forKey: SettingsKey.bracketShortcutsEnabled)
         foreignConsonantsEnabled = userDefaults.bool(forKey: SettingsKey.foreignConsonantsEnabled)
         autoCapitaliseEnabled = userDefaults.bool(forKey: SettingsKey.autoCapitaliseEnabled)
@@ -791,7 +815,10 @@ final class SettingsManager: ObservableObject {
         saveToDefaults(SettingsKey.autoDisableForNonLatin, value: autoDisableForNonLatin)
         saveToDefaults(SettingsKey.hideFromDock, value: hideFromDock)
         saveToDefaults(SettingsKey.shiftBackspaceEnabled, value: shiftBackspaceEnabled)
-        saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
+        saveToDefaults(SettingsKey.keyRestoreEnabled, value: keyRestoreEnabled)
+        if let keyRestoreData = try? JSONEncoder().encode(keyRestoreShortcut) {
+            saveToDefaults(SettingsKey.keyRestoreShortcut, value: keyRestoreData)
+        }
         saveToDefaults(SettingsKey.bracketShortcutsEnabled, value: bracketShortcutsEnabled)
         saveToDefaults(SettingsKey.foreignConsonantsEnabled, value: foreignConsonantsEnabled)
         saveToDefaults(SettingsKey.autoCapitaliseEnabled, value: autoCapitaliseEnabled)

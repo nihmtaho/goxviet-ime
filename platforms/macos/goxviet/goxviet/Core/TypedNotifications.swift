@@ -381,6 +381,7 @@ extension Notification.Name {
     static let settingsChanged = Notification.Name("com.goxviet.settingsChanged")
     static let shiftBackspaceEnabledChanged = Notification.Name("com.goxviet.shiftBackspaceEnabledChanged")
     static let textExpansionEnabledChanged = Notification.Name("com.goxviet.ime.textExpansionEnabledChanged")
+    static let keyRestoreChanged = Notification.Name("com.goxviet.ime.keyRestoreChanged")
 
     
     // Accessibility
