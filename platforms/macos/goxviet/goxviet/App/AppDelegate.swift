@@ -446,24 +446,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ActivationPolicyCoordinator.shared.request(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        registerSettingsCloseObserverForSystemSettings()
+
         // Prefer SwiftUI openSettingsAction when available
         if SettingsActionBridge.shared.open() {
             NSLog("[GoxViet] openSettingsAction handled")
-            registerSettingsCloseObserverForSystemSettings()
             focusSettingsWindow()
             return
         }
 
-        NSLog("[GoxViet] openSettingsAction unavailable, fallback to WindowManager")
-        WindowManager.shared.showSettingsWindow()
-
-        // Ensure app is visible
-        ActivationPolicyCoordinator.shared.request(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // The captured action is nil until the hidden installer view appears, which is
+        // possible in the first moments after launch. The legacy responder selector is
+        // the only other way to reach the SwiftUI Settings scene.
+        NSLog("[GoxViet] openSettingsAction unavailable, asking Settings scene directly")
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
 
         focusSettingsWindow()
-
-        NSLog("[GoxViet] Settings window should now be visible (fallback)")
     }
 
     @objc func showAbout() {
@@ -477,7 +475,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Multiple attempts with increasing delays to catch Settings window
         for delay in [0.1, 0.2, 0.3] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NSApp.setActivationPolicy(.regular)
+                ActivationPolicyCoordinator.shared.request(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 
                 if let window = NSApplication.shared.windows.first(where: { window in
@@ -534,8 +532,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             
             NSLog("[GoxViet] Restoring Dock policy: hideFromDock=\(hideFromDock), policy=\(policy == .accessory ? "accessory" : "regular")")
             
-            // Force immediate application
-            NSApp.setActivationPolicy(policy)
+            ActivationPolicyCoordinator.shared.request(policy)
         }
     }
     
@@ -828,7 +825,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
 //    @objc func checkForUpdates() {
 //        // Open Settings window to About tab where update UI is now located
-//        WindowManager.shared.showSettingsWindow()
+//        openSettings()
 //        // Update check is auto-triggered when About tab appears
 //    }
     

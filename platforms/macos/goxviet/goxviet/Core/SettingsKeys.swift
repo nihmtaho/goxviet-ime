@@ -24,7 +24,6 @@ enum SettingsKey {
     // MARK: - IME Features
     static let autoDisableForNonLatin = "com.goxviet.ime.autoDisableNonLatin"
     static let hideFromDock           = "com.goxviet.ime.hideFromDock"
-    static let outputEncoding         = "com.goxviet.ime.outputEncoding"
     static let shiftBackspaceEnabled  = "com.goxviet.ime.shiftBackspaceEnabled"
     static let textExpansionEnabled   = "com.goxviet.ime.textExpansionEnabled"
     static let shortcuts              = "com.goxviet.ime.shortcuts"

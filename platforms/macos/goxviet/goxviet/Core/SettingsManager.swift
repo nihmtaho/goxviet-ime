@@ -115,16 +115,6 @@ final class SettingsManager: ObservableObject {
     
     // MARK: - Phase 2.9 Settings
     
-    @Published var outputEncoding: OutputEncoding = .unicode {
-        didSet {
-            guard outputEncoding != oldValue else { return }
-            saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
-            syncToCore()
-            postNotification(.outputEncodingChanged, value: outputEncoding)
-            Log.info("Output encoding changed to: \(outputEncoding.shortName)")
-        }
-    }
-    
     @Published var shiftBackspaceEnabled: Bool = false {
         didSet {
             guard shiftBackspaceEnabled != oldValue else { return }
@@ -402,7 +392,6 @@ final class SettingsManager: ObservableObject {
         smartModeEnabled = true
         autoDisableForNonLatin = true
         hideFromDock = true  // Default: hide from dock (menubar-only)
-        outputEncoding = .unicode
         shiftBackspaceEnabled = false
         textExpansionEnabled = true
         escRestoreEnabled = false
@@ -696,71 +685,6 @@ final class SettingsManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    // MARK: - Settings Import/Export
-    
-    /// Export settings to dictionary
-    func exportSettings() -> [String: Any] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return [
-            "inputMethod": inputMethod,
-            "modernToneStyle": modernToneStyle,
-            "restoreShortcutEnabled": restoreShortcutEnabled,
-            "freeToneEnabled": freeToneEnabled,
-            "instantRestoreEnabled": instantRestoreEnabled,
-            "smartModeEnabled": smartModeEnabled,
-            "autoDisableForNonLatin": autoDisableForNonLatin,
-            "hideFromDock": hideFromDock,
-            "outputEncoding": outputEncoding.rawValue,
-            "shiftBackspaceEnabled": shiftBackspaceEnabled,
-            "exportedAt": ISO8601DateFormatter().string(from: Date())
-        ]
-    }
-    
-    /// Import settings from dictionary
-    func importSettings(_ settings: [String: Any]) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        if let method = settings["inputMethod"] as? Int {
-            inputMethod = method
-        }
-        if let modern = settings["modernToneStyle"] as? Bool {
-            modernToneStyle = modern
-        }
-        if let enabled = settings["restoreShortcutEnabled"] as? Bool {
-            restoreShortcutEnabled = enabled
-        }
-        if let enabled = settings["freeToneEnabled"] as? Bool {
-            freeToneEnabled = enabled
-        }
-        if let enabled = settings["instantRestoreEnabled"] as? Bool {
-            instantRestoreEnabled = enabled
-        }
-        if let enabled = settings["smartModeEnabled"] as? Bool {
-            smartModeEnabled = enabled
-        }
-        if let enabled = settings["autoDisableForNonLatin"] as? Bool {
-            autoDisableForNonLatin = enabled
-        }
-        if let hide = settings["hideFromDock"] as? Bool {
-            hideFromDock = hide
-        }
-        if let encodingValue = settings["outputEncoding"] as? Int,
-           let encoding = OutputEncoding(rawValue: encodingValue) {
-            outputEncoding = encoding
-        }
-        if let enabled = settings["shiftBackspaceEnabled"] as? Bool {
-            shiftBackspaceEnabled = enabled
-        }
-        
-        saveAllToDefaults()
-        syncToCore()
-        
-        Log.info("Settings imported successfully")
-    }
-    
     // MARK: - Private Helpers
     
     private func loadFromDefaults() {
@@ -779,7 +703,6 @@ final class SettingsManager: ObservableObject {
                 SettingsKey.smartModeEnabled: true,
                 SettingsKey.autoDisableForNonLatin: true,
                 SettingsKey.hideFromDock: true,
-                SettingsKey.outputEncoding: OutputEncoding.unicode.rawValue,
                 SettingsKey.shiftBackspaceEnabled: false,
                 SettingsKey.textExpansionEnabled: true,
                 SettingsKey.hasLaunchedBefore: true
@@ -806,9 +729,6 @@ final class SettingsManager: ObservableObject {
         hideFromDock = userDefaults.bool(forKey: SettingsKey.hideFromDock)
         
         // Phase 2.9 settings
-        if let encoding = OutputEncoding(rawValue: userDefaults.integer(forKey: SettingsKey.outputEncoding)) {
-            outputEncoding = encoding
-        }
         shiftBackspaceEnabled = userDefaults.bool(forKey: SettingsKey.shiftBackspaceEnabled)
         textExpansionEnabled = userDefaults.bool(forKey: SettingsKey.textExpansionEnabled)
 
@@ -870,7 +790,6 @@ final class SettingsManager: ObservableObject {
         saveToDefaults(SettingsKey.smartModeEnabled, value: smartModeEnabled)
         saveToDefaults(SettingsKey.autoDisableForNonLatin, value: autoDisableForNonLatin)
         saveToDefaults(SettingsKey.hideFromDock, value: hideFromDock)
-        saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
         saveToDefaults(SettingsKey.shiftBackspaceEnabled, value: shiftBackspaceEnabled)
         saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
         saveToDefaults(SettingsKey.bracketShortcutsEnabled, value: bracketShortcutsEnabled)

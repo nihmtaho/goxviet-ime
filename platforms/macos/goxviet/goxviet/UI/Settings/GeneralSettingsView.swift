@@ -22,7 +22,6 @@ struct GeneralSettingsView: View {
     @Binding var wordHistoryEnabled: Bool
     
     @State private var showResetConfirmation = false
-    @State private var showImportExport = false
     
     // Shortcut settings
     @State private var currentShortcut: KeyboardShortcut = KeyboardShortcut.load()
@@ -552,16 +551,6 @@ struct GeneralSettingsView: View {
                         }
 
                         Spacer()
-
-                        Button {
-                            showImportExport = true
-                        } label: {
-                            Label("Import/Export", systemImage: "square.and.arrow.up")
-                        }
-                        .adaptiveGlassButton()
-                        .sheet(isPresented: $showImportExport) {
-                            ImportExportView()
-                        }
                     }
                     .padding(8)
                 } label: {
@@ -577,7 +566,6 @@ struct GeneralSettingsView: View {
         .onDisappear {
             // Cleanup to reduce memory footprint
             showResetConfirmation = false
-            showImportExport = false
             isRecordingShortcut = false
             isRecordingSecondaryShortcut = false
         }
@@ -618,35 +606,6 @@ struct GeneralSettingsView: View {
         )
         
         Log.info("Shortcut changed to: \(shortcut.displayString)")
-    }
-}
-
-// Import/Export Sheet View
-struct ImportExportView: View {
-    @Environment(\.presentationMode) var presentationMode
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("Import/Export Settings")
-                .font(.title2)
-
-            Text("Coming soon: Import and export your GoxViet settings")
-                .foregroundColor(.secondary)
-
-            if #available(macOS 12.0, *) {
-                Button("Close") {
-                    presentationMode.wrappedValue.dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-            } else {
-                Button("Close") {
-                    presentationMode.wrappedValue.dismiss()
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .frame(width: 400, height: 200)
-        .padding()
     }
 }
 

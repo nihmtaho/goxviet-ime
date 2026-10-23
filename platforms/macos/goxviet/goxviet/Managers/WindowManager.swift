@@ -19,9 +19,6 @@ class WindowManager: NSObject, NSWindowDelegate {
     // Use weak reference to allow automatic deallocation
     private weak var settingsWindow: NSWindow?
     
-    // Keep reference to hosting view for explicit cleanup
-    private weak var settingsHostingView: NSHostingView<SettingsRootView>?
-    
     nonisolated private override init() {
         super.init()
     }
@@ -30,54 +27,6 @@ class WindowManager: NSObject, NSWindowDelegate {
     
     
     // MARK: - Settings Window
-    
-    func showSettingsWindow() {
-        if let window = settingsWindow {
-            setActivationPolicy(.regular)
-            DispatchQueue.main.async {
-                window.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            return
-        }
-        
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        
-        window.center()
-        window.title = "Settings"
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = true // Auto-release when closed to save memory
-        window.delegate = self
-        window.identifier = NSUserInterfaceItemIdentifier("settings")
-        window.isRestorable = false
-        
-        // Create hosting view with explicit type for better memory management
-        let contentView = SettingsRootView()
-        let hostingView = NSHostingView(rootView: contentView)
-        hostingView.autoresizingMask = [.width, .height]
-        window.contentView = hostingView
-        
-        // Keep weak reference for cleanup
-        self.settingsHostingView = hostingView
-        self.settingsWindow = window
-        
-        // Request activation policy change first
-        setActivationPolicy(.regular)
-        
-        // Defer window show to allow policy change to complete
-        DispatchQueue.main.async {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        
-        Log.info("Created Settings window")
-    }
     
     /// Closes the Settings window.
     func closeSettingsWindow() {
@@ -95,13 +44,6 @@ class WindowManager: NSObject, NSWindowDelegate {
         
         // Use autoreleasepool to force immediate deallocation
         autoreleasepool {
-            // Remove hosting view from window - this releases the SwiftUI view hierarchy
-            if let hostingView = settingsHostingView {
-                // Remove from window first
-                hostingView.removeFromSuperview()
-                settingsHostingView = nil
-            }
-            
             // Force window content view cleanup
             settingsWindow?.contentView = nil
             
@@ -158,18 +100,10 @@ class WindowManager: NSObject, NSWindowDelegate {
                     return
                 }
                 
-                self.setActivationPolicy(policy)
+                ActivationPolicyCoordinator.shared.request(policy)
                 Log.info("Settings window closed. Policy set to: \(hideFromDock ? ".accessory" : ".regular")")
             }
         }
-    }
-    
-    private func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) {
-        // Only change if different to avoid redundant layout triggers
-        guard NSApp.activationPolicy() != policy else { return }
-
-        // Delegate to coordinator to apply outside current layout pass
-        ActivationPolicyCoordinator.shared.request(policy)
     }
     
     // MARK: - NSWindowDelegate

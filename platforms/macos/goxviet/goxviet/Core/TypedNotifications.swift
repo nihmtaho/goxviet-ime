@@ -379,7 +379,6 @@ extension Notification.Name {
     static let perAppModesChanged = Notification.Name("perAppModesChanged")
     static let toggleVietnamese = Notification.Name("toggleVietnamese")
     static let settingsChanged = Notification.Name("com.goxviet.settingsChanged")
-    static let outputEncodingChanged = Notification.Name("com.goxviet.outputEncodingChanged")
     static let shiftBackspaceEnabledChanged = Notification.Name("com.goxviet.shiftBackspaceEnabledChanged")
     static let textExpansionEnabledChanged = Notification.Name("com.goxviet.ime.textExpansionEnabledChanged")
 
