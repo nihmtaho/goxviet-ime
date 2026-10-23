@@ -301,6 +301,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func setupMenu() {
         NSLog("[GoxViet] setupMenu() called")
         let menu = NSMenu()
+
+        // Header: logo, name, subtitle, toggle
+        let headerItem = NSMenuItem()
+        let headerView = NSHostingView(rootView: MenuBarHeaderView())
+        headerView.frame = NSRect(x: 0, y: 0, width: 260, height: 48)
+        headerItem.view = headerView
+        menu.addItem(headerItem)
+        menu.addItem(NSMenuItem.separator())
         
         // Vietnamese Input Toggle - using menu item with checkmark
         let toggleItem = NSMenuItem(
@@ -346,6 +354,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settingsMenuItem.target = self
         NSLog("[GoxViet] Added Settings menu item")
         menu.addItem(settingsMenuItem)
+
+        // About - opens the About tab of Settings
+        let aboutItem = NSMenuItem(
+            title: "Giới thiệu",
+            action: #selector(showAbout),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        menu.addItem(aboutItem)
 
         // Quit
         menu.addItem(NSMenuItem.separator())
@@ -448,6 +465,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         focusSettingsWindow()
 
         NSLog("[GoxViet] Settings window should now be visible (fallback)")
+    }
+
+    @objc func showAbout() {
+        guard !isTerminating else { return }
+        SettingsTabSelection.shared.tab = 4
+        openSettings()
     }
 
     /// Ensure Settings window is key and visible after being opened.

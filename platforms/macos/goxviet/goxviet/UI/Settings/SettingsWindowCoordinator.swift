@@ -8,6 +8,13 @@
 //
 
 import SwiftUI
+import Combine
+
+/// Selected Settings tab, shared so the status menu can open a specific tab.
+final class SettingsTabSelection: ObservableObject {
+    static let shared = SettingsTabSelection()
+    @Published var tab: Int = 0
+}
 
 /// Lightweight coordinator for settings tabs
 /// Delegates to individual enhanced views for actual UI
@@ -18,10 +25,10 @@ struct SettingsWindowCoordinator: View {
     @State private var showClearConfirmation = false
     
     // Track selected tab for lazy loading
-    @State private var selectedTab = 0
+    @ObservedObject private var tabSelection = SettingsTabSelection.shared
     
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $tabSelection.tab) {
             // General Tab - Always load first
             GeneralSettingsTab()
                 .tabItem {
@@ -98,7 +105,7 @@ struct SettingsWindowCoordinator: View {
             // Clear all state data
             perAppModes.removeAll()
             showClearConfirmation = false
-            selectedTab = 0
+            tabSelection.tab = 0
 
             // Post memory cleanup notification
             NotificationCenter.default.post(name: NSNotification.Name("settingsWindowCleanup"), object: nil)
