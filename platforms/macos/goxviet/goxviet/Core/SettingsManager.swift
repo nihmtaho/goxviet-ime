@@ -189,9 +189,12 @@ final class SettingsManager: ObservableObject {
     
     // MARK: - Feedback & Onboarding Settings
 
-    var soundEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled) }
-        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.soundEnabled) }
+    @Published var soundEnabled: Bool = false {
+        didSet {
+            guard soundEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.soundEnabled, value: soundEnabled)
+            Log.info("Sound feedback \(soundEnabled ? "enabled" : "disabled")")
+        }
     }
 
     var remoteDesktopMode: Bool {
@@ -412,6 +415,7 @@ final class SettingsManager: ObservableObject {
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        soundEnabled = false
         
         // Save to defaults
         saveAllToDefaults()
@@ -958,6 +962,7 @@ final class SettingsManager: ObservableObject {
         foreignConsonantsEnabled = userDefaults.bool(forKey: SettingsKey.foreignConsonantsEnabled)
         autoCapitaliseEnabled = userDefaults.bool(forKey: SettingsKey.autoCapitaliseEnabled)
         wordHistoryEnabled = userDefaults.bool(forKey: SettingsKey.wordHistoryEnabled)
+        soundEnabled = userDefaults.bool(forKey: SettingsKey.soundEnabled)
 
         loadShortcutsFromDefaults()
 
@@ -1016,6 +1021,7 @@ final class SettingsManager: ObservableObject {
         saveToDefaults(SettingsKey.foreignConsonantsEnabled, value: foreignConsonantsEnabled)
         saveToDefaults(SettingsKey.autoCapitaliseEnabled, value: autoCapitaliseEnabled)
         saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
+        saveToDefaults(SettingsKey.soundEnabled, value: soundEnabled)
     }
     
     private func syncToCore() {

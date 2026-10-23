@@ -38,6 +38,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         static let accessibilityRevoked = "AppDelegate.accessibilityRevokedObserver"
         static let showOnboarding = "AppDelegate.showOnboardingObserver"
         static let secureInput = "AppDelegate.secureInputObserver"
+        static let hideFromDock = "AppDelegate.hideFromDockObserver"
     }
     
     var isEnabled: Bool {
@@ -677,6 +678,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ResourceManager.shared.register(observer: secureInputToken, identifier: ObserverKey.secureInput, center: notificationCenter)
 
+        // Listen for Dock visibility preference changes (apply policy immediately)
+        let hideFromDockToken = notificationCenter.addObserver(
+            forName: NSNotification.Name("hideFromDockChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyActivationPolicyFromPreference()
+            }
+        }
+        ResourceManager.shared.register(observer: hideFromDockToken, identifier: ObserverKey.hideFromDock, center: notificationCenter)
+
     }
     
     private func cleanupObservers() {
@@ -691,7 +704,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ObserverKey.settingsCleanup,
             ObserverKey.accessibilityRevoked,
             ObserverKey.showOnboarding,
-            ObserverKey.secureInput
+            ObserverKey.secureInput,
+            ObserverKey.hideFromDock
         ]
         identifiers.forEach { identifier in
             ResourceManager.shared.unregister(observerIdentifier: identifier, center: notificationCenter)

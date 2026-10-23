@@ -261,7 +261,7 @@ final class SettingsManagerTests: XCTestCase {
     }
     
     // MARK: - Persistence Tests
-    
+
     func testPersistence() throws {
         // Change a setting
         manager.setInputMethod(1)
@@ -277,6 +277,35 @@ final class SettingsManagerTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { saved.fulfill() }
         wait(for: [saved], timeout: 1.0)
         XCTAssertEqual(UserDefaults.standard.integer(forKey: SettingsKey.inputMethod), 1)
+    }
+
+    func testSoundAndDockSettingsPersist() throws {
+        // Baseline before subscribing (publisher emits on every assignment).
+        manager.soundEnabled = false
+        manager.setHideFromDock(false)
+
+        // soundEnabled must be published so the General tab can bind to it.
+        let published = expectation(description: "soundEnabled published")
+        manager.$soundEnabled
+            .dropFirst()
+            .sink { enabled in
+                XCTAssertTrue(enabled)
+                published.fulfill()
+            }
+            .store(in: &cancellables)
+
+        manager.soundEnabled = true
+        manager.setHideFromDock(true)
+
+        wait(for: [published], timeout: 1.0)
+
+        // Saves are debounced (0.3 s): wait out the window before reading back.
+        let saved = expectation(description: "debounced save fired")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { saved.fulfill() }
+        wait(for: [saved], timeout: 1.0)
+
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled))
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SettingsKey.hideFromDock))
     }
     
     // MARK: - Shortcut Tests

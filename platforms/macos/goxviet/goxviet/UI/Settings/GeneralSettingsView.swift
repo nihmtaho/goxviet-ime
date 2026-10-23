@@ -445,6 +445,15 @@ struct GeneralSettingsView: View {
                             systemImage: "delete.backward",
                             isOn: $wordHistoryEnabled
                         )
+
+                        Divider()
+
+                        ToggleRow(
+                            title: "Âm thanh khi bật/tắt",
+                            description: "Phát âm thanh khi bật hoặc tắt bộ gõ",
+                            systemImage: "speaker.wave.2",
+                            isOn: $settingsManager.soundEnabled
+                        )
                     }
                     .padding(8)
                 } label: {
@@ -508,6 +517,15 @@ struct GeneralSettingsView: View {
                             .background(Color.orange.opacity(0.1))
                             .cornerRadius(6)
                         }
+
+                        Divider()
+
+                        ToggleRow(
+                            title: "Ẩn khỏi Dock",
+                            description: "Chỉ hiện GoxViet trên thanh menu, không hiện trên Dock",
+                            systemImage: "menubar.rectangle",
+                            isOn: $settingsManager.hideFromDock
+                        )
                     }
                     .padding(8)
                 } label: {
