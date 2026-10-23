@@ -14,7 +14,8 @@ struct GeneralSettingsView: View {
     @Binding var instantRestoreEnabled: Bool
     @Binding var autoDisableForNonLatin: Bool
     @Binding var shiftBackspaceEnabled: Bool
-    @Binding var escRestoreEnabled: Bool
+    @Binding var keyRestoreEnabled: Bool
+    @Binding var keyRestoreShortcut: KeyboardShortcut
     @Binding var bracketShortcutsEnabled: Bool
     @Binding var foreignConsonantsEnabled: Bool
     @Binding var autoCapitaliseEnabled: Bool
@@ -26,6 +27,7 @@ struct GeneralSettingsView: View {
     @State private var currentShortcut: KeyboardShortcut = KeyboardShortcut.load()
     @State private var isRecordingShortcut = false
     @State private var isRecordingSecondaryShortcut = false
+    @State private var isRecordingKeyRestore = false
     
     @ObservedObject private var settingsManager = SettingsManager.shared
     @ObservedObject private var launchAtLogin = LaunchAtLoginManager.shared
@@ -320,12 +322,51 @@ struct GeneralSettingsView: View {
 
                         Divider()
 
-                        ToggleRow(
-                            title: "ESC Key Restore",
-                            description: "Press ESC to revert Vietnamese text to the original keystrokes",
-                            systemImage: "escape",
-                            isOn: $escRestoreEnabled
-                        )
+                        SettingRow(
+                            title: "Key Restore",
+                            description: "Press the chosen key to revert Vietnamese text to the original keystrokes",
+                            systemImage: "escape"
+                        ) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    isRecordingKeyRestore = true
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        ForEach(keyRestoreShortcut.displayParts, id: \.self) { part in
+                                            Text(part)
+                                                .font(.system(size: 11, weight: .medium))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 3)
+                                                .background(Color(NSColor.controlBackgroundColor))
+                                                .cornerRadius(4)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 4)
+                                                        .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
+                                                )
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!keyRestoreEnabled)
+                                .help("Click to change the restore key")
+
+                                Toggle("", isOn: $keyRestoreEnabled)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                            }
+                        }
+                        .sheet(isPresented: $isRecordingKeyRestore) {
+                            KeyRestoreRecorderSheet(
+                                onSave: { shortcut in
+                                    keyRestoreShortcut = shortcut
+                                    isRecordingKeyRestore = false
+                                },
+                                onCancel: {
+                                    isRecordingKeyRestore = false
+                                }
+                            )
+                        }
 
                         Divider()
 
@@ -529,6 +570,7 @@ struct GeneralSettingsView: View {
             showResetConfirmation = false
             isRecordingShortcut = false
             isRecordingSecondaryShortcut = false
+            isRecordingKeyRestore = false
         }
     }
     
@@ -540,7 +582,8 @@ struct GeneralSettingsView: View {
         autoDisableForNonLatin = true
         settingsManager.secondaryToggleShortcutEnabled = false
         settingsManager.secondaryToggleShortcut = .defaultSecondary
-        escRestoreEnabled = false
+        keyRestoreEnabled = false
+        keyRestoreShortcut = .keyRestoreDefault
         bracketShortcutsEnabled = false
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
@@ -588,7 +631,8 @@ extension Notification.Name {
         instantRestoreEnabled: .constant(true),
         autoDisableForNonLatin: .constant(true),
         shiftBackspaceEnabled: .constant(true),
-        escRestoreEnabled: .constant(false),
+        keyRestoreEnabled: .constant(false),
+        keyRestoreShortcut: .constant(.keyRestoreDefault),
         bracketShortcutsEnabled: .constant(false),
         foreignConsonantsEnabled: .constant(false),
         autoCapitaliseEnabled: .constant(false),

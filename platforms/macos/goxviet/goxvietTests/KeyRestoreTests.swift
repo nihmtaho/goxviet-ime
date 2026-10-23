@@ -67,6 +67,26 @@ final class KeyRestoreTests: XCTestCase {
                                                keyCode: 53, flags: [.maskShift]))
     }
 
+    func testRecorderRejectsCharacterKeys() {
+        XCTAssertNil(recordedKeyRestore(keyCode: 0, modifiers: []))
+        XCTAssertNil(recordedKeyRestore(keyCode: 36, modifiers: []))
+    }
+
+    func testRecorderAcceptsEscAndModifiedFunctionKey() {
+        XCTAssertEqual(recordedKeyRestore(keyCode: 53, modifiers: []), .keyRestoreDefault)
+        XCTAssertEqual(recordedKeyRestore(keyCode: 122,
+                                          modifiers: [.maskCommand]),
+                       KeyboardShortcut(keyCode: 122,
+                                        modifiers: CGEventFlags.maskCommand.rawValue))
+    }
+
+    func testRecorderKeepsOnlyAllowedModifiers() {
+        XCTAssertEqual(recordedKeyRestore(keyCode: 53,
+                                          modifiers: [.maskCommand, .maskNonCoalesced]),
+                       KeyboardShortcut(keyCode: 53,
+                                        modifiers: CGEventFlags.maskCommand.rawValue))
+    }
+
     func testMigrationKeepsEscToggle() {
         let suiteName = UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!

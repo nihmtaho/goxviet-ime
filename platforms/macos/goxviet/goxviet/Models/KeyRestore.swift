@@ -30,6 +30,14 @@ extension KeyboardShortcut {
     static let keyRestoreDefault = KeyboardShortcut(keyCode: 53, modifiers: 0)
 }
 
+/// Builds a Key Restore shortcut from a recorded event, rejecting keys that
+/// would swallow typed text.
+func recordedKeyRestore(keyCode: UInt16, modifiers: CGEventFlags) -> KeyboardShortcut? {
+    guard isRestorableKey(keyCode) else { return nil }
+    let allowed = modifiers.intersection(KeyboardShortcut.allowedFlags)
+    return KeyboardShortcut(keyCode: keyCode, modifiers: allowed.rawValue)
+}
+
 // MARK: - Persistence
 
 /// Reads the saved Key Restore shortcut, falling back to the default.
