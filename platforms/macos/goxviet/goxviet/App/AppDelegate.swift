@@ -101,11 +101,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupMenu()
         setupObservers()
         
-        // Phase 2: Initialize Smart Mode Menu Bar Item (separate from main status item)
-        // TODO: Uncomment after verifying all dependencies are added to Xcode project
-        // smartModeMenuBarItem = SmartModeMenuBarItem()
-        // Log.info("Smart Mode menu bar indicator initialized")
-        
         // Detect post-update launch: explicit flag OR version change since last run
         isPostUpdateLaunch = CommandLine.arguments.contains("--post-update")
         if !isPostUpdateLaunch {

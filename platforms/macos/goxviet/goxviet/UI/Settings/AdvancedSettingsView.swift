@@ -202,7 +202,7 @@ struct AdvancedSettingsView: View {
                         // Log file actions
                         HStack {
                             Button {
-                                openLogAction()
+                                NSWorkspace.shared.open(Log.logPath)
                             } label: {
                                 Label("Open Log File", systemImage: "doc.text.magnifyingglass")
                             }
@@ -398,7 +398,7 @@ struct AdvancedSettingsView: View {
     private func copyLogPath() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString("~/Library/Logs/GoxViet/", forType: .string)
+        pasteboard.setString(Log.logPath.path, forType: .string)
     }
     
     private func clearLogs() {
