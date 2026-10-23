@@ -727,8 +727,13 @@ class InputManager: LifecycleManaged {
         }
 
         // Trigger toggle when the primary or second shortcut is modifier-only and matches flags
-        if matchesToggleShortcut(primary: currentShortcut, secondary: currentSecondaryShortcut,
-                                 keyCode: keyCode, flags: flags),
+        let matchedToggle = matchesToggleShortcut(
+            primary: currentShortcut,
+            secondary: currentSecondaryShortcut,
+            keyCode: keyCode,
+            flags: flags
+        )
+        if matchedToggle,
            currentShortcut.isModifierOnly || (currentSecondaryShortcut?.isModifierOnly ?? false) {
             toggleEnabled()
             Log.info("Toggle shortcut (modifier-only) triggered")
@@ -739,7 +744,7 @@ class InputManager: LifecycleManaged {
         let pureControl = flags.contains(.maskControl)
             && !flags.contains(.maskCommand)
             && !flags.contains(.maskAlternate)
-        if pureControl {
+        if shouldToggleFreeDiacritic(pureControl: pureControl, matchedToggle: matchedToggle) {
             freeDiacriticMode.toggle()
             if freeDiacriticMode {
                 ime_instant_restore_v2(false)

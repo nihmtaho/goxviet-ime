@@ -12,6 +12,7 @@ struct AdvancedSettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
 
     @State private var loggingEnabled: Bool = Log.isEnabled
+    @State private var logClearToken = 0
 
     var body: some View {
         ScrollView {
@@ -121,6 +122,7 @@ struct AdvancedSettingsView: View {
                             
                             Button {
                                 Log.clear()
+                                logClearToken += 1
                             } label: {
                                 Label("Xoá log", systemImage: "trash")
                             }
@@ -161,7 +163,7 @@ struct AdvancedSettingsView: View {
 
                         if loggingEnabled {
                             Divider()
-                            LogViewerView()
+                            LogViewerView(clearToken: logClearToken)
                                 .padding(.horizontal, 12)
                                 .padding(.bottom, 12)
                         }

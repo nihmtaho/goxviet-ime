@@ -26,6 +26,11 @@ final class SettingsManagerTests: XCTestCase {
     
     override func tearDownWithError() throws {
         cancellables = nil
+
+        // These two are app-wide defaults: restore them so the branch does not leave
+        // sound on and the Dock icon visible for the real app.
+        manager.soundEnabled = false
+        manager.setHideFromDock(true)
         
         // SettingsManager posts .inputMethodChanged etc. asynchronously on the main
         // queue (postNotification dispatches), and removeObserver does not cancel an

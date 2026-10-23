@@ -216,12 +216,21 @@ struct KeyboardShortcut: Codable, Equatable {
 
 /// True when the event matches the primary toggle chord or the enabled second chord.
 /// `secondary == nil` means the second chord is off, so only the primary can match.
+/// A modifier-only secondary is ignored: it fires on a flagsChanged prefix of the
+/// primary (⌃ vs ⌃Space) and would double-toggle or arm the bare-Control gesture.
 func matchesToggleShortcut(primary: KeyboardShortcut,
                            secondary: KeyboardShortcut?,
                            keyCode: UInt16,
                            flags: CGEventFlags) -> Bool {
     if primary.matches(keyCode: keyCode, flags: flags) { return true }
-    return secondary?.matches(keyCode: keyCode, flags: flags) ?? false
+    guard let secondary, secondary.keyCode != 0xFFFF else { return false }
+    return secondary.matches(keyCode: keyCode, flags: flags)
+}
+
+/// A bare-Control tap arms free-diacritic mode unless it was already consumed
+/// as the toggle shortcut for this event.
+func shouldToggleFreeDiacritic(pureControl: Bool, matchedToggle: Bool) -> Bool {
+    pureControl && !matchedToggle
 }
 
 extension KeyboardShortcut {

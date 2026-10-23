@@ -11,6 +11,9 @@ import AppKit
 struct LogViewerView: View {
     private static let maxLines = 500
 
+    /// Bumped by the section-level "Xoá log" button so the tail refreshes at once.
+    var clearToken: Int = 0
+
     @State private var content = ""
     @State private var timer: Timer?
     @State private var copied = false
@@ -58,11 +61,18 @@ struct LogViewerView: View {
                 }
             }
         }
+        .onChange(of: clearToken) { _, _ in
+            reload()
+        }
         .onAppear {
             reload()
-            timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            // .common keeps the timer alive while menus/tracking loops run.
+            timer?.invalidate()
+            let newTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
                 reload()
             }
+            RunLoop.main.add(newTimer, forMode: .common)
+            timer = newTimer
         }
         .onDisappear {
             timer?.invalidate()

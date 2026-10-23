@@ -586,6 +586,8 @@ struct GeneralSettingsView: View {
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        settingsManager.soundEnabled = false
+        settingsManager.setHideFromDock(true)
 
         Log.info("General settings reset to defaults")
     }

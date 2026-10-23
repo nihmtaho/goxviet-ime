@@ -27,7 +27,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let notificationCenter = NotificationCenter.default
 
     private enum ObserverKey {
-        static let updateState = "AppDelegate.updateStateObserver"
+        static let imeState = "AppDelegate.imeStateObserver"
         static let updateManagerState = "AppDelegate.updateManagerStateObserver"
         static let toggleVietnamese = "AppDelegate.toggleObserver"
         static let shortcutChanged = "AppDelegate.shortcutObserver"
@@ -555,7 +555,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.updateMenuStates()
             }
         }
-        ResourceManager.shared.register(observer: stateToken, identifier: ObserverKey.updateState, center: notificationCenter)
+        ResourceManager.shared.register(observer: stateToken, identifier: ObserverKey.imeState, center: notificationCenter)
 
         // Listen for update lifecycle changes (menu item title/enabled state)
         let updateManagerToken = notificationCenter.addObserver(
@@ -688,7 +688,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     private func cleanupObservers() {
         let identifiers = [
-            ObserverKey.updateState,
+            ObserverKey.imeState,
             ObserverKey.updateManagerState,
             ObserverKey.toggleVietnamese,
             ObserverKey.shortcutChanged,
