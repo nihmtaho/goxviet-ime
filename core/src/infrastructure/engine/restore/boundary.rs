@@ -148,6 +148,16 @@ impl EngineState {
                     .map(|(k, _, _)| k == keys::W)
                     .unwrap_or(false);
                 let is_standalone_stroke = self.buf.len() == 1 && has_stroke;
+                // `w` as a vowel (B1) is why this branch exists for `w` words at
+                // all. Before that rule a raw run containing `w` could not be
+                // Vietnamese by construction, so its whitelist membership is
+                // restore evidence on its own — see the `raw_in_english_dict`
+                // miss below.
+                let raw_has_w = self
+                    .raw_input
+                    .as_slice_ref()
+                    .iter()
+                    .any(|entry| entry.0 == keys::W);
 
                 let mut restore = false;
                 if !(has_stroke && (!raw_in_english_dict || is_standalone_stroke)) {
@@ -172,11 +182,6 @@ impl EngineState {
                         // `w` acting as a vowel (B1) makes English `w` words render as
                         // Vietnamese (`wars` → `ứa`). The raw dictionary word is the
                         // evidence, so it wins — scoped to `w` so `test`→`tét` keeps.
-                        let raw_has_w = self
-                            .raw_input
-                            .as_slice_ref()
-                            .iter()
-                            .any(|entry| entry.0 == keys::W);
                         if !already_english
                             && (raw_has_w
                                 || (!keep
@@ -184,6 +189,24 @@ impl EngineState {
                         {
                             restore = true;
                         }
+                    } else if self
+                        .raw_input
+                        .as_slice_ref()
+                        .first()
+                        .is_some_and(|entry| entry.0 == keys::W)
+                    {
+                        // The raw run is a `telex_doubles` member (the enclosing
+                        // branch), **starts with** `w`, and sits outside the
+                        // 17,662-word runtime dictionary (`worms`, `woo`, `wwii`).
+                        // The render can still be a TuDien word (`ướm`, `uô`),
+                        // which the boundary veto would keep; whitelist membership
+                        // supplies the missing English evidence.
+                        //
+                        // Leading `w` is the discriminator: there it is the vowel
+                        // `ư`. A `w` *after* a vowel is the horn modifier, so
+                        // `sown` must keep rendering `sơn` — a raw run containing
+                        // `w` is not English evidence on its own.
+                        restore = true;
                     }
                 }
 
@@ -409,18 +432,19 @@ impl EngineState {
         // key rewritten mid-word; `wars`/`wow` are English words whose raw form is
         // the evidence. A structurally valid render carrying a Vietnamese-only
         // vowel mark is included for non-dictionary words like `đắk`/`ể`.
-        if !self.raw_input_is_english_word() {
-            let output = self.buf.to_full_string();
-            if crate::data::viet_syllables::is_valid_vietnamese_syllable(&output) {
-                return None;
-            }
+        if !self.raw_input_is_english_word() && self.buffer_is_viet_syllable() {
+            return None;
         }
 
         // A buffer the user explicitly stroked (`dd`) is Vietnamese in progress, and a
         // lone marked vowel is the interjection form (`ere` → `ể`); neither is English
-        // unless the raw keystrokes are an English word.
+        // unless the raw keystrokes are an English word. The raw-word test is what
+        // lets `w`/`wr`/`ws`/`wx` restore: each renders a lone `ư`-family vowel but is
+        // itself a runtime-dictionary word.
         if self.stroked_initial_keep()
-            || (self.buf.len() == 1 && self.buf.iter().any(|c| c.tone != tone::NONE))
+            || (self.buf.len() == 1
+                && self.buf.iter().any(|c| c.tone != tone::NONE)
+                && !self.raw_input_is_english_word())
         {
             return None;
         }

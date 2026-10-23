@@ -356,6 +356,63 @@ impl EngineState {
             && !self.raw_input_is_english_word()
     }
 
+    /// Stack size for a lowercase Vietnamese render.
+    ///
+    /// The TuDien syllable table's longest entry is 9 characters, at most 27
+    /// UTF-8 bytes, so 64 bytes covers every render that could ever match with
+    /// room to spare. A render that does not fit cannot be a TuDien syllable;
+    /// `render_lower_into` reports that with `None` instead of truncating.
+    const VIET_RENDER_BYTES: usize = 64;
+
+    /// Render the buffer as lowercase Vietnamese into a stack array, without
+    /// allocating.
+    ///
+    /// Mirrors `Buffer::to_full_string` (stroke `đ` first, then the Vietnamese
+    /// vowel form, then the plain key) but folds case during the copy. That is
+    /// what lets the TuDien lookup take its exact-match fast path instead of
+    /// allocating a `to_lowercase()` copy whenever a word is capitalised.
+    pub(in crate::infrastructure::engine) fn render_lower_into<'a>(
+        &self,
+        out: &'a mut [u8; Self::VIET_RENDER_BYTES],
+    ) -> Option<&'a str> {
+        use crate::data::{chars, keys};
+        let mut len = 0usize;
+        for c in self.buf.iter() {
+            let ch = if c.key == keys::D && c.stroke {
+                chars::get_d(c.caps)
+            } else {
+                chars::to_char(c.key, c.caps, c.tone, c.mark)
+                    .or_else(|| utils::key_to_char(c.key, c.caps))?
+            };
+            // A Vietnamese uppercase letter folds to exactly one lowercase char,
+            // so `next()` never drops content here.
+            let folded = if ch.is_uppercase() {
+                ch.to_lowercase().next().unwrap_or(ch)
+            } else {
+                ch
+            };
+            let mut buf = [0u8; 4];
+            let bytes = folded.encode_utf8(&mut buf).as_bytes();
+            if len + bytes.len() > out.len() {
+                return None;
+            }
+            out[len..len + bytes.len()].copy_from_slice(bytes);
+            len += bytes.len();
+        }
+        std::str::from_utf8(&out[..len]).ok()
+    }
+
+    /// True when the rendered buffer is a TuDien syllable.
+    ///
+    /// Allocation-free replacement for
+    /// `is_valid_vietnamese_syllable(&buf.to_full_string())` on the mid-word
+    /// path: the lowercase stack render below is already in the table's form.
+    pub(in crate::infrastructure::engine) fn buffer_is_viet_syllable(&self) -> bool {
+        let mut out = [0u8; Self::VIET_RENDER_BYTES];
+        self.render_lower_into(&mut out)
+            .is_some_and(crate::data::viet_syllables::is_valid_vietnamese_syllable)
+    }
+
     /// True when the raw keystrokes are a known English word.
     ///
     /// This is the engine's existing dictionary (`data::is_english_word`), reached
@@ -530,11 +587,9 @@ impl EngineState {
         if self.buf.iter().any(|c| c.stroke) {
             return false;
         }
-        // — buffer must be structurally valid Vietnamese.
-        if self.is_buffer_invalid_vietnamese() {
-            return false;
-        }
         // VN-specific vowel shape: breve ă shares tone::HORN (see data::chars::tone).
+        // Cheap scan first: it is the common case on an English word (no `w` shape
+        // at all), and it keeps the validator off most keystrokes.
         let has_vn_specific_mark = self
             .buf
             .iter()
@@ -542,9 +597,12 @@ impl EngineState {
         if !has_vn_specific_mark {
             return false;
         }
-        // Phase-2 perf: boundary-only Vec copy of the raw buffer (reads raw_input
-        // positionally).
-        let raw: Vec<(u16, bool, bool)> = self.raw_input.iter().collect();
+        // — buffer must be structurally valid Vietnamese.
+        if self.is_buffer_invalid_vietnamese() {
+            return false;
+        }
+        // — reads `raw_input` positionally; borrowed, no copy.
+        let raw = self.raw_input.as_slice_ref();
         // — 'w' at final position is English ("law"/"saw"/"raw" keep
         // restoring via the trailing-W branch).
         let w_at_end = raw.last().map(|(k, _, _)| *k == keys::W).unwrap_or(false);

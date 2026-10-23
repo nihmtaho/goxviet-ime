@@ -298,11 +298,8 @@ impl EngineState {
         // word. `chafso`/`cunxg`/`banwfg` are Vietnamese typing with modifiers
         // rewritten mid-word; `wars`/`wow` are English words whose raw form is the
         // evidence (`is_medial_w_vietnamese_skip` used to run after this ladder).
-        if !self.raw_input_is_english_word() {
-            let output = self.buf.to_full_string();
-            if crate::data::viet_syllables::is_valid_vietnamese_syllable(&output) {
-                return None;
-            }
+        if !self.raw_input_is_english_word() && self.buffer_is_viet_syllable() {
+            return None;
         }
 
         // Modifier+consonant English signal, live. A Telex tone key fused with the vowel

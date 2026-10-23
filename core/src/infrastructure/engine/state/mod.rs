@@ -109,15 +109,23 @@ impl EngineState {
     }
 
     /// Check if current buffer is structurally invalid Vietnamese.
-    // Phase-2 perf: boundary-path Vec allocation for validator; runs on space/punct/enter.
+    ///
+    /// Called mid-word (`is_medial_w_vietnamese_skip`) as well as at the word
+    /// boundary, so the key/tone copies are stack arrays rather than `Vec`s.
     pub(super) fn is_buffer_invalid_vietnamese(&self) -> bool {
         if self.buf.is_empty() {
             return false;
         }
-        let buf_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
-        let buf_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
+        let mut buf_keys = [0u16; crate::shared::buffer::MAX];
+        let mut buf_tones = [0u8; crate::shared::buffer::MAX];
+        let mut len = 0usize;
+        for c in self.buf.iter() {
+            buf_keys[len] = c.key;
+            buf_tones[len] = c.tone;
+            len += 1;
+        }
         !crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(
-            &buf_keys, &buf_tones,
+            &buf_keys[..len], &buf_tones[..len],
         )
         .is_valid
     }
