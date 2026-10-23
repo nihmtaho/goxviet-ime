@@ -4,6 +4,7 @@ final class PerAppInjectionManager {
     nonisolated(unsafe) static var shared: PerAppInjectionManager!
 
     private let key = "perAppInjectionProfiles"
+    private static let migratedKey = "com.goxviet.ime.perAppProfilesMigrated"
     private let defaults: UserDefaults
     private var profiles: [String: PerAppInjectionProfile] = [:]
 
@@ -54,18 +55,26 @@ final class PerAppInjectionManager {
 
     // MARK: - Persistence
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(profiles) else { return }
+    private func save() -> Bool {
+        guard let data = try? JSONEncoder().encode(profiles) else { return false }
         defaults.set(data, forKey: key)
+        return true
     }
 
     private func load() {
-        guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
+        guard let data = defaults.data(forKey: key) else {
+            // Nothing legacy to migrate; mark so a later explicit `.none` survives.
+            defaults.set(true, forKey: Self.migratedKey)
+            return
+        }
+        guard let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
         else { return }
+        profiles = decoded
 
-        // Legacy profiles stored delayPreset 0, which means both "not chosen" and
-        // "fastest". Treat it as unset so auto-detected delays apply.
+        guard !defaults.bool(forKey: Self.migratedKey) else { return }
+
+        // One-time migration: legacy profiles stored delayPreset 0, which means both
+        // "not chosen" and "fastest". Treat it as unset so auto-detected delays apply.
         var migrated = false
         profiles = decoded.mapValues { stored in
             var profile = stored
@@ -77,8 +86,9 @@ final class PerAppInjectionManager {
         }
 
         if migrated {
-            save()
+            guard save() else { return }
             Log.info("per-app: migrated legacy delay preset")
         }
+        defaults.set(true, forKey: Self.migratedKey)
     }
 }
