@@ -11,7 +11,7 @@ import ApplicationServices
 
 // MARK: - Injection Method
 
-enum InjectionMethod {
+nonisolated enum InjectionMethod {
     case instant        // Modern editors: zero delays for maximum speed (VSCode, Zed, Sublime)
     case fast           // Default: backspace + text with minimal delays
     case slow           // Terminals/Electron: backspace + text with higher delays
@@ -21,6 +21,18 @@ enum InjectionMethod {
     case axDirect       // Spotlight primary: AX API direct text manipulation (macOS 13+)
     case syncProxy      // Games: synchronous injection via CGEventTapPostEvent(proxy)
     case passthrough    // iPhone Mirroring: pass through all keys (remote device handles input)
+}
+
+// MARK: - Empty Char Prefix
+
+/// Single invisible character (NARROW NO-BREAK SPACE) used to break autocomplete highlight.
+nonisolated let emptyCharPrefix: Character = "\u{202F}"
+
+/// Payload to inject and how many extra backspaces it costs.
+/// `.emptyCharPrefix` prepends one invisible char that must also be deleted; every
+/// other method passes the text through untouched.
+nonisolated func prefixedText(_ text: String, method: InjectionMethod) -> (text: String, extraBackspaces: Int) {
+    method == .emptyCharPrefix ? (String(emptyCharPrefix) + text, 1) : (text, 0)
 }
 
 // MARK: - Selection Injection Mode
@@ -115,13 +127,18 @@ public final class TextInjector {
         semaphore.wait()
         defer { semaphore.signal() }
 
+        let (payload, extraBackspaces) = prefixedText(text, method: method)
+
         switch method {
         case .selection:
             injectViaSelection(bs: bs, text: text, delays: delays)
         case .axDirect:
             injectViaAXWithFallback(bs: bs, text: text, proxy: proxy)
         case .emptyCharPrefix:
-            injectViaBackspace(bs: bs, text: text, delays: delays, emptyCharPrefix: true)
+            // The prefix is typed first, then deleted together with the old text.
+            let prefix = String(payload.prefix(extraBackspaces))
+            injectViaBackspace(bs: bs + extraBackspaces, text: String(payload.dropFirst(extraBackspaces)),
+                               delays: delays, prefix: prefix)
         case .charByChar:
             injectViaBackspace(bs: bs, text: text, delays: delays, charByChar: true)
         case .instant, .slow, .fast:
@@ -138,8 +155,8 @@ public final class TextInjector {
 
     /// Standard backspace injection: delete N chars, then type replacement
     /// - charByChar: character-by-character mode (slower but more reliable for Safari Google Docs)
-    /// - emptyCharPrefix: send empty char (U+202F) first to break autocomplete highlight (for browser address bars)
-    private func injectViaBackspace(bs: Int, text: String, delays: (UInt32, UInt32, UInt32), charByChar: Bool = false, emptyCharPrefix: Bool = false) {
+    /// - prefix: typed first, then deleted by the caller's extra backspace (empty char prefix)
+    private func injectViaBackspace(bs: Int, text: String, delays: (UInt32, UInt32, UInt32), charByChar: Bool = false, prefix: String = "") {
         guard let src = CGEventSource(stateID: .privateState) else {
             Log.info("inject FAILED: no event source")
             return
@@ -148,20 +165,9 @@ public final class TextInjector {
         let startTime = Log.isEnabled ? CFAbsoluteTimeGetCurrent() : 0
         var bs = bs
 
-        // Empty char prefix: send U+202F to break autocomplete highlight, then +1 backspace
-        if emptyCharPrefix {
-            let emptyChar: [UniChar] = [0x202F]
-            if let dn = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
-                dn.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                up.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                dn.keyboardSetUnicodeString(stringLength: 1, unicodeString: emptyChar)
-                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: emptyChar)
-                dn.post(tap: .cgSessionEventTap)
-                up.post(tap: .cgSessionEventTap)
-            }
+        if !prefix.isEmpty {
+            postText(prefix, source: src)
             usleep(delays.0 > 0 ? delays.0 : 1000)
-            bs += 1  // +1 to also delete the empty char
         }
 
         for _ in 0..<bs {
