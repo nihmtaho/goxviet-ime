@@ -339,12 +339,14 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
             let attached = self.runShell("hdiutil attach '\(dmgURL.path)' -nobrowse -quiet -mountpoint '\(mountPoint.path)'")
             guard attached.ok else {
                 self.finishError("Cannot mount installer")
+                DispatchQueue.main.async { NSWorkspace.shared.open(dmgURL) }
                 return
             }
 
             guard let appBundle = self.findAppBundle(in: mountPoint) else {
                 self.finishError("Installer missing app bundle")
                 _ = self.runShell("hdiutil detach '\(mountPoint.path)' -force -quiet")
+                DispatchQueue.main.async { NSWorkspace.shared.open(dmgURL) }
                 return
             }
 
@@ -377,7 +379,7 @@ final class UpdateManager: NSObject, ObservableObject, LifecycleManaged, @unchec
 
     nonisolated private func finishError(_ msg: String) {
         DispatchQueue.main.async {
-            self.removePendingInstallerFile()
+            // Keep the cached DMG: a failed install can still be recovered manually.
             self.clearPersistedPendingUpdate()
             self.state = .error(msg)
         }
