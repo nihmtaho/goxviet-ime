@@ -74,7 +74,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Initialize service singletons that depend on MainActor
         SoundFeedbackService.shared = SoundFeedbackService()
-        DebugLogger.shared = DebugLogger()
 
         // Create InputManager singleton on main actor (init has @MainActor dependencies).
         // Composition root: engine + settings collaborators are wired explicitly.

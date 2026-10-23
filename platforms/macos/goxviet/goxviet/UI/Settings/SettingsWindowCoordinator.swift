@@ -209,9 +209,7 @@ struct TextExpansionSettingsTab: View {
 
 struct AdvancedSettingsTab: View {
     var body: some View {
-        AdvancedSettingsView(openLogAction: {
-            // Log viewer is shown inline in AdvancedSettingsView when debugLogEnabled is true
-        })
+        AdvancedSettingsView()
         .environmentObject(SettingsManager.shared)
     }
 }

@@ -207,11 +207,6 @@ final class SettingsManager: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: SettingsKey.hasCompletedOnboarding) }
     }
 
-    var debugLogEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: SettingsKey.debugLogEnabled) }
-        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.debugLogEnabled) }
-    }
-
     var disablePanelDetection: Bool {
         get { UserDefaults.standard.bool(forKey: SettingsKey.disablePanelDetection) }
         set { UserDefaults.standard.set(newValue, forKey: SettingsKey.disablePanelDetection) }

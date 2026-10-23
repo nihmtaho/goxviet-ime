@@ -10,18 +10,12 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct AdvancedSettingsView: View {
-    let openLogAction: () -> Void
-
     @EnvironmentObject var settingsManager: SettingsManager
 
     @State private var showLegacyEncodingWarning = false
     @State private var pendingEncoding: OutputEncoding?
     @State private var loggingEnabled: Bool = Log.isEnabled
 
-    init(openLogAction: @escaping () -> Void) {
-        self.openLogAction = openLogAction
-    }
-    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -175,9 +169,9 @@ struct AdvancedSettingsView: View {
                     VStack(spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Application Logs")
+                                Text("Ghi log")
                                     .font(.system(size: 13, weight: .medium))
-                                Text("Enable logging for debugging purposes")
+                                Text("Ghi log để gỡ lỗi")
                                     .font(.system(size: 11))
                                     .foregroundColor(.secondary)
                             }
@@ -186,6 +180,7 @@ struct AdvancedSettingsView: View {
                             
                             Toggle("", isOn: $loggingEnabled)
                                 .toggleStyle(.switch)
+                                .labelsHidden()
                                 .onChange(of: loggingEnabled) { _, newValue in
                                     if newValue {
                                         Log.enableLogging(reason: "User enabled in Advanced Settings")
@@ -200,26 +195,26 @@ struct AdvancedSettingsView: View {
                         // Log file actions
                         HStack {
                             Button {
-                                NSWorkspace.shared.open(Log.logPath)
+                                NSWorkspace.shared.open(Log.fileURL)
                             } label: {
-                                Label("Open Log File", systemImage: "doc.text.magnifyingglass")
+                                Label("Mở file log", systemImage: "doc.text.magnifyingglass")
                             }
                             .buttonStyle(.bordered)
-                            .disabled(!loggingEnabled && !FileManager.default.fileExists(atPath: Log.logPath.path))
+                            .disabled(!loggingEnabled && !FileManager.default.fileExists(atPath: Log.fileURL.path))
                             
                             Spacer()
                             
                             Button {
                                 copyLogPath()
                             } label: {
-                                Label("Copy Path", systemImage: "doc.on.doc")
+                                Label("Copy đường dẫn", systemImage: "doc.on.doc")
                             }
                             .buttonStyle(.bordered)
                             
                             Button {
-                                clearLogs()
+                                Log.clear()
                             } label: {
-                                Label("Clear Logs", systemImage: "trash")
+                                Label("Xoá log", systemImage: "trash")
                             }
                             .buttonStyle(.bordered)
                             .foregroundColor(.red)
@@ -258,7 +253,7 @@ struct AdvancedSettingsView: View {
 
                         if loggingEnabled {
                             Divider()
-                            InlineDebugLogView()
+                            LogViewerView()
                                 .padding(.horizontal, 12)
                                 .padding(.bottom, 12)
                         }
@@ -299,38 +294,6 @@ struct AdvancedSettingsView: View {
                         .font(.system(size: 14, weight: .semibold))
                 }
 
-                // Debug Log Section
-                GroupBox {
-                    VStack(spacing: 12) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Bật debug log")
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("Ghi log chi tiết cho mục đích gỡ lỗi")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Toggle("", isOn: Binding(
-                                get: { settingsManager.debugLogEnabled },
-                                set: { settingsManager.debugLogEnabled = $0 }
-                            ))
-                            .toggleStyle(.switch)
-                            .labelsHidden()
-                            .controlSize(.small)
-                        }
-
-                        if settingsManager.debugLogEnabled {
-                            Divider()
-                            DebugLogView()
-                        }
-                    }
-                    .padding(12)
-                } label: {
-                    Label("Debug Log", systemImage: "ladybug")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-
                 Spacer()
             }
             .padding(24)
@@ -352,105 +315,12 @@ struct AdvancedSettingsView: View {
     private func copyLogPath() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(Log.logPath.path, forType: .string)
-    }
-    
-    private func clearLogs() {
-        Log.clearLogs()
-        // Show confirmation
-        let alert = NSAlert()
-        alert.messageText = "Logs Cleared"
-        alert.informativeText = "All log files have been removed."
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        pasteboard.setString(Log.fileURL.path, forType: .string)
     }
 }
 
 #Preview {
-    AdvancedSettingsView(
-        openLogAction: { }
-    )
-    .frame(width: 700, height: 700)
-}
-
-private struct InlineDebugLogView: View {
-    @State private var lines: [String] = []
-    @State private var timer: Timer?
-
-    private func logColor(_ line: String) -> Color {
-        if line.contains("[KEY]")    { return .blue }
-        if line.contains("[METHOD]") { return .orange }
-        if line.contains("[QUEUE]")  { return .purple }
-        if line.contains("[PERF]")   { return Color(NSColor.systemGreen) }
-        return Color(NSColor.labelColor)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Live Log")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button("Copy") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11))
-
-                Button("Clear") {
-                    DebugLogger.shared.clear()
-                    lines = []
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11))
-                .foregroundColor(.red)
-            }
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 1) {
-                        if lines.isEmpty {
-                            Text("(no log entries)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(.secondary)
-                                .padding(4)
-                        } else {
-                            ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
-                                Text(line)
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(logColor(line))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(idx)
-                            }
-                        }
-                    }
-                    .padding(6)
-                }
-                .background(Color(NSColor.textBackgroundColor))
-                .cornerRadius(4)
-                .frame(minHeight: 120, maxHeight: 200)
-                .onChange(of: lines.count) { _ in
-                    if let last = lines.indices.last {
-                        proxy.scrollTo(last, anchor: .bottom)
-                    }
-                }
-            }
-        }
-        .onAppear {
-            reload()
-            timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in reload() }
-        }
-        .onDisappear {
-            timer?.invalidate()
-            timer = nil
-        }
-    }
-
-    private func reload() {
-        let raw = DebugLogger.shared.readLog()
-        lines = raw.components(separatedBy: "\n").filter { !$0.isEmpty }
-    }
+    AdvancedSettingsView()
+        .environmentObject(SettingsManager.shared)
+        .frame(width: 700, height: 700)
 }
