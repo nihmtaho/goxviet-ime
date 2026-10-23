@@ -53,6 +53,9 @@ const CASING: &[(&str, &str)] = &[("Hoas", "Hoá"), ("HOAS", "HOÁ"), ("hOa", "h
 const AUTO_CAPITALISE: &[(&str, &str)] = &[
     ("v.v.", "v.v."),
     ("tp.", "tp."),
+    // The abbreviation table outranks a sentence boundary: the word after `v.v.`
+    // stays lowercase, which is the ruling the withdrawn parity row rests on.
+    ("v.v. tieps", "v.v. tiếp"),
     ("chao. tiep", "chao. Tiep"),
     ("xin chao. tiep", "xin chao. Tiep"),
 ];

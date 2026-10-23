@@ -23,8 +23,9 @@ const CASES: &[(&str, &str)] = &[
     // The user typed the capital already; do not capitalise again.
     ("ok. Ban", "ok. Ban"),
     // Ruling: the abbreviation table deliberately outranks the reference row
-    // here. `v.v.` is a documented improvement and is pinned by `engine_test`
-    // (`v.v.`/`tp.` keep the next word lowercase), so the parity row
+    // here. `v.v.` is a documented improvement and is pinned by
+    // `engine_test::auto_capitalise` (`v.v. tieps` → `v.v. tiếp`, so the word
+    // after the abbreviation stays lowercase), so the parity row
     // `v.v. tieeps` → `v.v. Tiếp` is withdrawn; the engine keeps `v.v. tiếp`.
     // After deleting a capitalised word the boundary must re-arm.
     ("ok. ban<<<di", "ok. Di"),
