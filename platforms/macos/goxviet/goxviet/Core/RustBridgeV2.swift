@@ -341,8 +341,7 @@ final class RustBridgeV2 {
         )
     }
 
-    /// Restore current buffer to raw ASCII input (undo all Vietnamese transforms)
-    /// Used for Double OPTION key restore
+    /// Restore current buffer to raw ASCII input (undo all Vietnamese transforms).
     func restoreToRaw() throws -> ProcessResult {
         engineLock.lock()
         defer { engineLock.unlock() }

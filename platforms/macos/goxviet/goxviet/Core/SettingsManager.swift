@@ -124,7 +124,6 @@ final class SettingsManager: ObservableObject {
         didSet {
             guard keyRestoreEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.keyRestoreEnabled, value: keyRestoreEnabled)
-            postNotification(.keyRestoreChanged, value: keyRestoreEnabled)
         }
     }
 
@@ -134,14 +133,7 @@ final class SettingsManager: ObservableObject {
             if let data = try? JSONEncoder().encode(keyRestoreShortcut) {
                 saveToDefaults(SettingsKey.keyRestoreShortcut, value: data)
             }
-            postNotification(.keyRestoreChanged, value: keyRestoreShortcut)
         }
-    }
-
-    /// Temporary alias for call sites awaiting the Key Restore wiring.
-    var escRestoreEnabled: Bool {
-        get { keyRestoreEnabled }
-        set { keyRestoreEnabled = newValue }
     }
 
     // MARK: - Feature Gap US1–US5 Settings
