@@ -301,11 +301,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func setupMenu() {
         NSLog("[GoxViet] setupMenu() called")
         let menu = NSMenu()
+        // Custom-view items are auto-disabled by NSMenu validation; keep the header clickable.
+        menu.autoenablesItems = false
 
-        // Header: logo, name, subtitle, toggle
+        // Header: logo, name, subtitle, toggle. Toggle uses the same write path as the menu item.
         let headerItem = NSMenuItem()
-        let headerView = NSHostingView(rootView: MenuBarHeaderView())
-        headerView.frame = NSRect(x: 0, y: 0, width: 260, height: 48)
+        headerItem.isEnabled = true
+        let headerView = NSHostingView(rootView: MenuBarHeaderView { [weak self] enabled in
+            self?.handleToggleChanged(enabled)
+        })
+        headerView.frame = NSRect(x: 0, y: 0, width: MenuBarHeaderView.width, height: 48)
         headerItem.view = headerView
         menu.addItem(headerItem)
         menu.addItem(NSMenuItem.separator())

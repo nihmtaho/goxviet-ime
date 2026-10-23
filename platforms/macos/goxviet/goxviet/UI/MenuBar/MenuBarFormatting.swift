@@ -15,6 +15,11 @@ func menuBarSubtitle(enabled: Bool, method: Int, shortcut: KeyboardShortcut) -> 
 
 /// Header shown at the top of the status menu: icon, name, subtitle and toggle.
 struct MenuBarHeaderView: View {
+    static let width: CGFloat = 260
+
+    /// Single write path shared with the "Vietnamese Input" menu item.
+    let onToggle: (Bool) -> Void
+
     @ObservedObject private var settings = SettingsManager.shared
     @State private var shortcut = KeyboardShortcut.load()
 
@@ -40,17 +45,18 @@ struct MenuBarHeaderView: View {
 
             Spacer()
 
-            Toggle("", isOn: Binding(
+            Toggle("Vietnamese Input", isOn: Binding(
                 get: { settings.isEnabled },
-                set: { InputManager.shared.setEnabled($0) }
+                set: { onToggle($0) }
             ))
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
+            .accessibilityLabel("Vietnamese Input")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .frame(width: 260)
+        .frame(width: Self.width)
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("shortcutChanged"))) { _ in
             shortcut = KeyboardShortcut.load()
         }
