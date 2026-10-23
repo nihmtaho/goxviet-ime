@@ -16,6 +16,7 @@ final class PerAppInjectionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UserDefaults.standard.removeObject(forKey: "perAppInjectionProfiles")
+        UserDefaults.standard.removeObject(forKey: "com.goxviet.ime.perAppProfilesMigrated")
         if PerAppInjectionManager.shared == nil {
             PerAppInjectionManager.shared = PerAppInjectionManager()
         }
@@ -139,6 +140,25 @@ final class PerAppInjectionTests: XCTestCase {
 
         _ = PerAppInjectionManager(defaults: suite)
         XCTAssertTrue(suite.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
+    }
+
+    /// An undecodable payload must disarm the migration too, otherwise the next
+    /// save would write `.none` and the following launch would rewrite it to nil.
+    func testCorruptPayloadDisarmsMigration() throws {
+        let name = "migrate-\(UUID().uuidString)"
+        let suite = UserDefaults(suiteName: name)!
+        defer { suite.removePersistentDomain(forName: name) }
+        suite.set(Data("not json".utf8), forKey: "perAppInjectionProfiles")
+
+        _ = PerAppInjectionManager(defaults: suite)
+        XCTAssertTrue(suite.bool(forKey: "com.goxviet.ime.perAppProfilesMigrated"))
+
+        var profile = PerAppInjectionProfile(bundleId: "com.example.app")
+        profile.delayPreset = DelayPreset.none
+        PerAppInjectionManager(defaults: suite).setProfile(profile)
+
+        let reloaded = PerAppInjectionManager(defaults: suite)
+        XCTAssertEqual(reloaded.profile(for: "com.example.app").delayPreset, DelayPreset.none)
     }
 
     func testNonZeroDelayIsPreserved() throws {

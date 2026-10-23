@@ -55,6 +55,7 @@ final class PerAppInjectionManager {
 
     // MARK: - Persistence
 
+    @discardableResult
     private func save() -> Bool {
         guard let data = try? JSONEncoder().encode(profiles) else { return false }
         defaults.set(data, forKey: key)
@@ -68,7 +69,12 @@ final class PerAppInjectionManager {
             return
         }
         guard let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
-        else { return }
+        else {
+            // Undecodable stays undecodable; disarming the migration prevents a later
+            // saved `.none` from being rewritten to nil on the next launch.
+            defaults.set(true, forKey: Self.migratedKey)
+            return
+        }
         profiles = decoded
 
         guard !defaults.bool(forKey: Self.migratedKey) else { return }
