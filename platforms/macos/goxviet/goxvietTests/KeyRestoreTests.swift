@@ -97,6 +97,18 @@ final class KeyRestoreTests: XCTestCase {
                                         modifiers: CGEventFlags.maskCommand.rawValue))
     }
 
+    func testRestoreMatchesFnHeldKeydownRegardlessOfRecording() {
+        let recordedWithFn = recordedKeyRestore(keyCode: 122, modifiers: [.maskSecondaryFn])!
+        let recordedWithoutFn = recordedKeyRestore(keyCode: 122, modifiers: [])!
+        XCTAssertTrue(matchesKeyRestore(recordedWithFn, keyCode: 122,
+                                        flags: [.maskSecondaryFn]))
+        XCTAssertTrue(matchesKeyRestore(recordedWithoutFn, keyCode: 122,
+                                        flags: [.maskSecondaryFn]))
+        XCTAssertTrue(matchesKeyRestore(recordedWithoutFn, keyCode: 122, flags: []))
+        XCTAssertFalse(matchesKeyRestore(recordedWithoutFn, keyCode: 122,
+                                         flags: [.maskSecondaryFn, .maskCommand]))
+    }
+
     func testRestoreConsumesOnlyWhenPayloadExists() {
         XCTAssertFalse(restoreShouldConsume(text: "", backspaceCount: 0))
         XCTAssertTrue(restoreShouldConsume(text: "xin chào", backspaceCount: 0))

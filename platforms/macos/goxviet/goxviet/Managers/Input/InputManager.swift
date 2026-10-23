@@ -587,28 +587,30 @@ class InputManager: LifecycleManaged {
         let flags = event.flags
 
         // Single restore trigger, gated like the rest of the keyDown path so an
-        // excluded app, a passthrough context (iPhone Mirroring / remote desktop)
-        // or the toggle chord never restores first. When the key matches and the
-        // engine has something to undo, replace the composed text and swallow the
-        // key; otherwise fall through so the key behaves normally (e.g. empty ESC).
-        // Fall-through is intentional: restoreToRaw() resets engine state even when
-        // it returns no text or backspaces.
+        // excluded app or the toggle chord never restores first. The cheap chord
+        // test runs before the passthrough check (an AX-on-cache-miss lookup) so
+        // ordinary keydowns never touch it. Passthrough covers iPhone Mirroring;
+        // remote-desktop mode is a tap-location toggle, not a method. When the key
+        // matches and the engine has something to undo, replace the composed text
+        // and swallow the key; otherwise fall through so the key behaves normally
+        // (e.g. empty ESC). Fall-through is intentional: restoreToRaw() resets
+        // engine state even when it returns no text or backspaces.
         let restoreSettings = SettingsManager.shared
         if settings.isEnabled,
-           !InputSourceMonitor.shared.shouldSkipVietnameseProcessing(),
-           detectMethod().0 != .passthrough,
+           keyRestoreShouldAttempt(
+               enabled: restoreSettings.keyRestoreEnabled,
+               shortcut: restoreSettings.keyRestoreShortcut,
+               keyCode: keyCode,
+               flags: flags
+           ),
            !matchesToggleShortcut(
                primary: currentShortcut,
                secondary: currentSecondaryShortcut,
                keyCode: keyCode,
                flags: flags
            ),
-           keyRestoreShouldAttempt(
-               enabled: restoreSettings.keyRestoreEnabled,
-               shortcut: restoreSettings.keyRestoreShortcut,
-               keyCode: keyCode,
-               flags: flags
-           ) {
+           !InputSourceMonitor.shared.shouldSkipVietnameseProcessing(),
+           detectMethod().0 != .passthrough {
             do {
                 let result = try RustBridgeV2.shared.restoreToRaw()
                 if restoreShouldConsume(text: result.text, backspaceCount: result.backspaceCount) {

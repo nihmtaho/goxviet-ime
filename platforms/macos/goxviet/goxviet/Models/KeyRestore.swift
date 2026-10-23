@@ -23,7 +23,11 @@ func isRestorableKey(_ keyCode: UInt16) -> Bool {
 }
 
 func matchesKeyRestore(_ shortcut: KeyboardShortcut, keyCode: UInt16, flags: CGEventFlags) -> Bool {
-    isRestorableKey(keyCode) && shortcut.matches(keyCode: keyCode, flags: flags)
+    // Stored chords are fn-free; incoming F-keys may carry fn (media-key top row).
+    isRestorableKey(keyCode) && shortcut.matches(
+        keyCode: keyCode,
+        flags: flags.subtracting(.maskSecondaryFn)
+    )
 }
 
 extension KeyboardShortcut {
