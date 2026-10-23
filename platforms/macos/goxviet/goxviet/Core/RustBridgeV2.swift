@@ -122,6 +122,9 @@ func ime_set_shortcuts_enabled_v2(_ engine: FfiEnginePtr?, _ enabled: Bool) -> I
 @_silgen_name("ime_restore_to_raw_v2")
 func ime_restore_to_raw_v2(_ engine: FfiEnginePtr?, _ out: UnsafeMutablePointer<FfiProcessResult_v2>) -> Int32
 
+@_silgen_name("ime_restore_word_v2")
+func ime_restore_word_v2(_ engine: FfiEnginePtr?, _ word: UnsafePointer<CChar>?) -> Int32
+
 @_silgen_name("ime_reset_buffer_v2")
 func ime_reset_buffer_v2(_ engine: FfiEnginePtr?) -> Int32
 
@@ -370,6 +373,25 @@ final class RustBridgeV2 {
             consumed: result.consumed,
             key_consumed: result.key_consumed
         )
+    }
+
+    /// Parse a Vietnamese word back into the engine buffer.
+    /// Clears the buffer and re-populates it from `word` so later keystrokes
+    /// continue editing that word (backspace-into-word restore).
+    /// - Returns: true when the engine accepted the word (status == success).
+    @discardableResult
+    func restoreWord(_ word: String) -> Bool {
+        engineLock.lock()
+        defer { engineLock.unlock() }
+
+        guard let ptr = enginePtr else {
+            return false
+        }
+
+        let status = word.withCString { wordPtr in
+            ime_restore_word_v2(ptr, wordPtr)
+        }
+        return status == FfiStatusCode.success.rawValue
     }
 
     /// Get current config

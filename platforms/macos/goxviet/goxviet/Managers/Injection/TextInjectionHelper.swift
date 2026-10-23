@@ -579,6 +579,8 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
 /// Returns nil for Safari address bars to avoid placeholder text issues
 func getWordToRestoreOnBackspace() -> String? {
     let systemWide = AXUIElementCreateSystemWide()
+    // Bound the AX query so a busy accessibility server can't stall the tap thread.
+    AXUIElementSetMessagingTimeout(systemWide, 0.1)
     var focused: CFTypeRef?
     
     guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
@@ -588,6 +590,7 @@ func getWordToRestoreOnBackspace() -> String? {
     }
     
     let axEl = el as! AXUIElement
+    AXUIElementSetMessagingTimeout(axEl, 0.1)
     
     // CRITICAL FIX: Check if this is a browser address bar
     // Safari address bars contain placeholder text that interferes with restoration
@@ -642,65 +645,17 @@ func getWordToRestoreOnBackspace() -> String? {
     
     let cursorPos = range.location
     Log.info("restore: cursor=\(cursorPos) text='\(text.prefix(50))...'")
-    guard cursorPos > 0 else { return nil }
-    
-    let textChars = Array(text)
-    guard cursorPos <= textChars.count else {
-        Log.info("restore: cursor out of bounds")
+
+    // Pure word extraction lives in InputManager.wordBeforeCursor(in:at:).
+    // `cursorPos` is the 0-based count of units before the caret; wordBeforeCursor
+    // takes a 1-based insertion point.
+    guard let word = wordBeforeCursor(in: text, at: cursorPos + 1) else {
+        Log.info("restore: no word at boundary")
         return nil
     }
-    let charBeforeCursor = textChars[cursorPos - 1]
-    Log.info("restore: charBefore='\(charBeforeCursor)'")
-    
-    // Only restore if we're about to delete the LAST space/punctuation before a word
-    guard charBeforeCursor.isWhitespace || charBeforeCursor.isPunctuation else {
-        Log.info("restore: not at word boundary")
-        return nil
-    }
-    
-    // Check if there's a word before this space (not more spaces)
-    var wordEnd = cursorPos - 1
-    
-    // Skip all trailing spaces/punctuation to find the word
-    while wordEnd > 0 && (textChars[wordEnd - 1].isWhitespace || textChars[wordEnd - 1].isPunctuation) {
-        wordEnd -= 1
-    }
-    
-    guard wordEnd > 0 else {
-        Log.info("restore: no word before spaces")
-        return nil
-    }
-    
-    // Only restore when deleting THE LAST space before the word
-    if wordEnd < cursorPos - 1 {
-        Log.info("restore: multiple spaces before word")
-        return nil
-    }
-    
-    // Find start of word
-    var wordStart = wordEnd
-    while wordStart > 0 && !textChars[wordStart - 1].isWhitespace && !textChars[wordStart - 1].isPunctuation {
-        wordStart -= 1
-    }
-    
-    // Extract word
-    let word = String(textChars[wordStart..<wordEnd])
-    guard !word.isEmpty else { return nil }
-    
-    // Only return if it looks like Vietnamese (has diacritics or is pure ASCII letters)
-    let hasVietnameseDiacritics = word.contains { c in
-        let scalars = c.unicodeScalars
-        return scalars.first.map { $0.value >= 0x00C0 && $0.value <= 0x1EF9 } ?? false
-    }
-    let isPureASCIILetters = word.allSatisfy { $0.isLetter && $0.isASCII }
-    
-    if hasVietnameseDiacritics || isPureASCIILetters {
-        Log.info("restore: found word '\(word)'")
-        return word
-    }
-    
-    Log.info("restore: word '\(word)' not Vietnamese")
-    return nil
+
+    Log.info("restore: found word '\(word)'")
+    return word
 }
 
 // MARK: - Event Injection Helpers

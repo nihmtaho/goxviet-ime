@@ -109,6 +109,10 @@ class InputManager: LifecycleManaged {
     private var restoreShortcutEnabled: Bool = SettingsManager.shared.restoreShortcutEnabled
     private var restoreTapHistory: [(flags: UInt64, time: TimeInterval)] = []
 
+    // After a mouse click the buffer is cleared and the on-screen word before the
+    // cursor is unknown, so word restore stays off until a real key is typed.
+    private var skipWordRestoreAfterClick = false
+
     // Free diacritic mode: toggled by tapping Control alone.
     // While active, instant auto-restore is disabled so diacritics apply freely.
     private var freeDiacriticMode = false
@@ -319,7 +323,11 @@ class InputManager: LifecycleManaged {
         // Monitor both mouseDown and mouseUp to catch clicks and drag-selects
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] _ in
             guard let self = self else { return }
-            
+
+            // Any click can move the caret into unknown text; hold word restore
+            // off until the next real key press.
+            self.skipWordRestoreAfterClick = true
+
             // Only clear buffers if currently focused on text input
             if self.isFocusedOnTextInput {
                 engine.clearAll()
@@ -799,6 +807,9 @@ class InputManager: LifecycleManaged {
 
     
     private func processKeyWithEngine(keyCode: UInt16, flags: CGEventFlags, proxy: CGEventTapProxy, event: CGEvent) -> Unmanaged<CGEvent>? {
+        // A real key press ends the post-click hold-off for word restore.
+        skipWordRestoreAfterClick = false
+
         // IMPORTANT:
         // - `caps` here should represent "uppercase intent" for letters.
         // - On macOS, uppercase is typically (Shift XOR CapsLock).
@@ -944,9 +955,13 @@ class InputManager: LifecycleManaged {
             }
         }
         
-        // Engine has no content - log candidate word for future buffer-restore feature
-        if let word = getWordToRestoreOnBackspace() {
-            Log.info("DELETE: engine empty, candidate restore word='\(word)' (not yet wired)")
+        // Engine has no content. If word history is on and the cursor sits right
+        // after a single space/punctuation, re-parse the previous word into the
+        // engine so the next backspace edits that word instead of the raw text.
+        if SettingsManager.shared.wordHistoryEnabled, !skipWordRestoreAfterClick,
+           let word = getWordToRestoreOnBackspace(),
+           RustBridgeV2.shared.restoreWord(word) {
+            Log.info("DELETE: restored word '\(word)' into engine")
         }
 
         // Pass through single backspace
@@ -1019,4 +1034,45 @@ extension InputManager {
         settings.setFreeToneEnabled(enabled)
         ime_free_tone_v2(enabled)
     }
+}
+
+// MARK: - Word Restore Extraction
+
+/// Extract the word whose trailing separator (space/punctuation) is about to be
+/// deleted. Pure: no accessibility calls, so it can be unit-tested.
+///
+/// `at` is the 1-based accessibility insertion point, so the character directly
+/// before the cursor is `text[at - 2]`. Returns nil unless the cursor sits right
+/// after a single separator and the preceding run looks Vietnamese.
+nonisolated func wordBeforeCursor(in text: String, at cursor: Int) -> String? {
+    let chars = Array(text)
+    guard cursor >= 2, cursor - 1 <= chars.count else { return nil }
+
+    let beforeCursor = chars[cursor - 2]
+    guard beforeCursor.isWhitespace || beforeCursor.isPunctuation else { return nil }
+
+    // Step back over punctuation (e.g. "hello, ") but stop at the word.
+    var wordEnd = cursor - 2
+    while wordEnd > 0 && chars[wordEnd - 1].isPunctuation {
+        wordEnd -= 1
+    }
+    // A second separator before the word (e.g. two trailing spaces) means the
+    // cursor is not at the word boundary.
+    guard wordEnd > 0, !chars[wordEnd - 1].isWhitespace else { return nil }
+
+    var wordStart = wordEnd
+    while wordStart > 0 && !chars[wordStart - 1].isWhitespace && !chars[wordStart - 1].isPunctuation {
+        wordStart -= 1
+    }
+
+    let word = String(chars[wordStart..<wordEnd])
+    guard !word.isEmpty else { return nil }
+
+    let hasVietnameseDiacritics = word.contains { c in
+        c.unicodeScalars.first.map { $0.value >= 0x00C0 && $0.value <= 0x1EF9 } ?? false
+    }
+    let isPureASCIILetters = word.allSatisfy { $0.isLetter && $0.isASCII }
+
+    guard hasVietnameseDiacritics || isPureASCIILetters else { return nil }
+    return word
 }
