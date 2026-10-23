@@ -96,4 +96,33 @@ final class PerAppInjectionTests: XCTestCase {
     func testUnknownAppKeepsAutoStrategy() {
         XCTAssertEqual(manager.profile(for: "com.example.no.registry").injectionMethod, .auto)
     }
+
+    // MARK: - Legacy delay preset migration (spec S1.2)
+
+    func testLegacyZeroDelayMigratesToAuto() throws {
+        let name = "migrate-\(UUID().uuidString)"
+        let suite = UserDefaults(suiteName: name)!
+        defer { suite.removePersistentDomain(forName: name) }
+        let legacy = #"{"com.example.app":{"bundleId":"com.example.app","delayPreset":0,"injectionMethod":-1,"isEnabled":true}}"#
+        suite.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
+
+        let manager = PerAppInjectionManager(defaults: suite)
+        XCTAssertNil(manager.profile(for: "com.example.app").delayPreset)
+
+        // Migration must be persisted through the injected defaults.
+        let stored = try XCTUnwrap(suite.data(forKey: "perAppInjectionProfiles"))
+        let decoded = try JSONDecoder().decode([String: PerAppInjectionProfile].self, from: stored)
+        XCTAssertNil(decoded["com.example.app"]?.delayPreset)
+    }
+
+    func testNonZeroDelayIsPreserved() throws {
+        let name = "migrate-\(UUID().uuidString)"
+        let suite = UserDefaults(suiteName: name)!
+        defer { suite.removePersistentDomain(forName: name) }
+        let legacy = #"{"com.example.app":{"bundleId":"com.example.app","delayPreset":3,"injectionMethod":-1,"isEnabled":true}}"#
+        suite.set(Data(legacy.utf8), forKey: "perAppInjectionProfiles")
+
+        let manager = PerAppInjectionManager(defaults: suite)
+        XCTAssertEqual(manager.profile(for: "com.example.app").delayPreset, .high)
+    }
 }

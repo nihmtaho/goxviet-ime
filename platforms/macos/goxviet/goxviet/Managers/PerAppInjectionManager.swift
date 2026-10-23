@@ -4,9 +4,11 @@ final class PerAppInjectionManager {
     nonisolated(unsafe) static var shared: PerAppInjectionManager!
 
     private let key = "perAppInjectionProfiles"
+    private let defaults: UserDefaults
     private var profiles: [String: PerAppInjectionProfile] = [:]
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
 
@@ -54,13 +56,29 @@ final class PerAppInjectionManager {
 
     private func save() {
         guard let data = try? JSONEncoder().encode(profiles) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+        defaults.set(data, forKey: key)
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: key),
+        guard let data = defaults.data(forKey: key),
               let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
         else { return }
-        profiles = decoded
+
+        // Legacy profiles stored delayPreset 0, which means both "not chosen" and
+        // "fastest". Treat it as unset so auto-detected delays apply.
+        var migrated = false
+        profiles = decoded.mapValues { stored in
+            var profile = stored
+            if let preset = profile.delayPreset, preset == .none {
+                profile.delayPreset = nil
+                migrated = true
+            }
+            return profile
+        }
+
+        if migrated {
+            save()
+            Log.info("per-app: migrated legacy delay preset")
+        }
     }
 }
