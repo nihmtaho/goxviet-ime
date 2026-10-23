@@ -18,7 +18,6 @@ nonisolated enum InjectionMethod {
     case charByChar     // Safari Google Docs: backspace + text character-by-character
     case selection      // Browser address bars: Shift+Left select + type replacement
     case emptyCharPrefix // Browser address bars: empty char to break autocomplete highlight (U+202F) + extra backspace
-    case axDirect       // Spotlight primary: AX API direct text manipulation (macOS 13+)
     case syncProxy      // Games: synchronous injection via CGEventTapPostEvent(proxy)
     case passthrough    // iPhone Mirroring: pass through all keys (remote device handles input)
 }
@@ -132,8 +131,6 @@ public final class TextInjector {
         switch method {
         case .selection:
             injectViaSelection(bs: bs, text: text, delays: delays)
-        case .axDirect:
-            injectViaAXWithFallback(bs: bs, text: text, proxy: proxy)
         case .emptyCharPrefix:
             // The prefix is typed first, then deleted together with the old text.
             let prefix = String(payload.prefix(extraBackspaces))
@@ -223,158 +220,6 @@ public final class TextInjector {
             // Typing over the selection replaces it
             postText(text, source: src, delay: 2000)
         }
-    }
-
-    /// Autocomplete injection: Forward Delete to clear suggestion, then backspace + text via proxy
-    /// Used for Spotlight where autocomplete auto-selects suggestion text after cursor
-    private func injectViaAutocomplete(bs: Int, text: String, proxy: CGEventTapProxy) {
-        guard let src = CGEventSource(stateID: .privateState) else { return }
-
-        // Forward Delete clears auto-selected suggestion
-        postKey(KeyCodes.forwardDelete, source: src, proxy: proxy)
-        usleep(3000)
-
-        // Backspaces remove typed characters
-        for _ in 0..<bs {
-            postKey(KeyCodes.backspace, source: src, proxy: proxy)
-            usleep(1000)
-        }
-        if bs > 0 { usleep(5000) }
-
-        // Type replacement text
-        postText(text, source: src, proxy: proxy)
-    }
-
-    // MARK: - AX API Direct Injection
-
-    /// AX API direct text manipulation for browser address bars
-    /// Bypasses autocomplete behavior by directly setting text field value via Accessibility API
-    /// Returns true if successful, false if caller should fallback to synthetic events
-    private func injectViaAX(bs: Int, text: String) -> Bool {
-        // Get focused element
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, 0.05) // 50ms cap — Spotlight can be slow
-        var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
-              let ref = focusedRef else {
-            Log.info("AX: no focus")
-            return false
-        }
-        let axEl = ref as! AXUIElement
-
-        // Read current text value
-        var valueRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axEl, kAXValueAttribute as CFString, &valueRef) == .success else {
-            Log.info("AX: no value")
-            return false
-        }
-        let fullText = (valueRef as? String) ?? ""
-
-        // Read cursor position and selection
-        var rangeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axEl, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-              let axRange = rangeRef else {
-            Log.info("AX: no range")
-            return false
-        }
-        var range = CFRange()
-        guard AXValueGetValue(axRange as! AXValue, .cfRange, &range), range.location >= 0 else {
-            Log.info("AX: bad range")
-            return false
-        }
-
-        // Work in UTF-16 units to align with AX ranges
-        let nsText = fullText as NSString
-        let length = nsText.length
-        let cursor = min(max(range.location, 0), length)
-        let selection = min(max(range.length, 0), length - cursor)
-
-        // Handle autocomplete: when selection > 0, text after cursor is autocomplete suggestion
-        let hasAutocompleteSuggestion = selection > 0
-
-        // FIX: Convert bs (grapheme count from Rust) to UTF-16 offset for AX API
-        // Rust engine returns bs as character count, but AX API uses UTF-16 offsets
-        // We need to count back `bs` graphemes from cursor position
-        let deleteStartUTF16: Int
-        if bs > 0 {
-            // Convert UTF-16 cursor position to String index
-            let swiftText = fullText
-            let utf16View = swiftText.utf16
-            guard cursor <= utf16View.count else {
-                Log.info("AX: cursor beyond text length")
-                return false
-            }
-            let cursorIndex = utf16View.index(utf16View.startIndex, offsetBy: cursor)
-            
-            // Convert to String.Index for grapheme-aware operations
-            let stringIndex = String.Index(cursorIndex, within: swiftText) ?? swiftText.endIndex
-            
-            // Count back `bs` graphemes
-            var targetIndex = stringIndex
-            var charsToDelete = bs
-            while charsToDelete > 0 && targetIndex > swiftText.startIndex {
-                targetIndex = swiftText.index(before: targetIndex)
-                charsToDelete -= 1
-            }
-            
-            // Convert back to UTF-16 offset
-            deleteStartUTF16 = swiftText.utf16.distance(from: swiftText.utf16.startIndex, to: targetIndex)
-        } else {
-            deleteStartUTF16 = cursor
-        }
-        
-        // SAFETY: Ensure deleteStart never goes below 0
-        // This can happen if bs > number of characters before cursor
-        let deleteStart = max(0, deleteStartUTF16)
-        
-        // DEBUG: Log the conversion for troubleshooting
-        if bs > 0 {
-            Log.info("AX: bs=\(bs) chars, cursor=\(cursor) UTF-16, deleteStart=\(deleteStart) UTF-16")
-        }
-        let prefix = nsText.substring(to: deleteStart)
-
-        // CRITICAL FIX: When autocomplete suggestion exists, delete it completely
-        let suffix = !hasAutocompleteSuggestion
-            ? nsText.substring(from: cursor)
-            : ""
-
-        // NFC normalize to ensure Vietnamese diacritics are precomposed (matching reference impl)
-        let newText = (prefix + text + suffix).precomposedStringWithCanonicalMapping
-
-        // Write new value
-        guard AXUIElementSetAttributeValue(axEl, kAXValueAttribute as CFString, newText as CFTypeRef) == .success else {
-            Log.info("AX: write failed")
-            return false
-        }
-
-        // Set cursor position to end of inserted text
-        // Reference impl sets cursor for ALL apps including Spotlight
-        let newCursorLocation = deleteStart + text.utf16.count
-        var newCursor = CFRange(location: newCursorLocation, length: 0)
-        if let newRange = AXValueCreate(.cfRange, &newCursor) {
-            AXUIElementSetAttributeValue(axEl, kAXSelectedTextRangeAttribute as CFString, newRange)
-        }
-
-        return true
-    }
-
-    /// Try AX injection with retries, fallback to autocomplete method if all fail
-    /// Spotlight can be busy searching, causing AX API to fail temporarily
-    private func injectViaAXWithFallback(bs: Int, text: String, proxy: CGEventTapProxy) {
-        // Try AX API up to 3 times (Spotlight might be busy)
-        // Retry delay reduced from 5ms → 2ms: AX timeout is 50ms so total worst-case is 3×50ms+2×2ms
-        for attempt in 0..<3 {
-            if attempt > 0 {
-                usleep(2000)  // 2ms delay before retry (was 5ms)
-            }
-            if injectViaAX(bs: bs, text: text) {
-                return  // Success!
-            }
-        }
-
-        // All AX attempts failed - fallback to autocomplete method
-        Log.info("AX: fallback to autocomplete")
-        injectViaAutocomplete(bs: bs, text: text, proxy: proxy)
     }
 }
 
@@ -645,8 +490,7 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     if role == "AXSearchField" { return cached(.selection, (0, 0, 0), "sel:search") }
 
     // Spotlight and systemUIServer - use emptyCharPrefix (keyboard events via session tap)
-    // axDirect: AX write bypasses Spotlight's search delegate → hint/autocomplete doesn't update
-    // emptyCharPrefix: U+202F breaks autocomplete selection, then backspace+text fires search delegate
+    // U+202F breaks autocomplete selection, then backspace+text fires the search delegate
     if bundleId == BundleConstants.spotlight || bundleId == BundleConstants.systemUIServer {
         return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:spotlight")
     }

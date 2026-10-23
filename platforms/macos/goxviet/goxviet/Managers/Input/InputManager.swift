@@ -865,9 +865,8 @@ class InputManager: LifecycleManaged {
             Log.info("Cleared buffer after break key: \(keyCode)")
         }
         
-        // NOTE: Do NOT clear buffer after axDirect/emptyCharPrefix injection.
+        // NOTE: Do NOT clear buffer after emptyCharPrefix injection.
         // The engine must retain composition state for multi-keystroke words (e.g., "dd"→"đ", "viets"→"viết").
-        // AX injection correctly handles autocomplete by reading current field state on each keystroke.
         
         // Swallow the original event
         return nil

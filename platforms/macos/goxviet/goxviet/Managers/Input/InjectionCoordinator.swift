@@ -57,7 +57,7 @@ final class InjectionCoordinator {
             }
         // .emptyCharPrefix goes through injectSync, which owns the U+202F prefix
         // and its extra backspace.
-        case .emptyCharPrefix, .instant, .fast, .slow, .axDirect, .syncProxy, .passthrough:
+        case .emptyCharPrefix, .instant, .fast, .slow, .syncProxy, .passthrough:
             injectFast(text, backspaces: backspaces, method: method, delays: delays, proxy: proxy)
         }
     }
