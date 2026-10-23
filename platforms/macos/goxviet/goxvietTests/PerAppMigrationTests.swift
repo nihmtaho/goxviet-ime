@@ -116,6 +116,26 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertEqual(reader.allProfiles.filter { $0.enabled != nil }.count, 100)
     }
 
+    /// A freshly inserted entry is the newest, not the oldest: the next eviction
+    /// must not drop the app that was just enabled.
+    func testNewestEntryIsNotTheNextVictim() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        for i in 0..<100 {
+            store.setEnabled(true, for: "com.test.app\(i)")
+            _ = store.profile(for: "com.test.app\(i)")
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        store.setEnabled(true, for: "com.test.new1")
+        store.setEnabled(true, for: "com.test.new2")
+
+        XCTAssertTrue(store.enabledState(for: "com.test.new1"),
+                      "just-inserted entry must not be the eviction victim")
+        XCTAssertNil(store.profile(for: "com.test.app1").enabled)
+    }
+
     /// "Clear all" must also drop legacy keys so an unfinished migration cannot
     /// resurrect old settings.
     func testClearAllRemovesLegacyKeys() throws {

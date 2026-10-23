@@ -43,6 +43,7 @@ final class PerAppProfileStore {
 
     func setProfile(_ profile: PerAppProfile) {
         profiles[profile.bundleId] = profile
+        lastAccess[profile.bundleId] = Date()
         save()
     }
 
