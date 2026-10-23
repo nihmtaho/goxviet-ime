@@ -39,6 +39,9 @@ struct KeyboardShortcut: Codable, Equatable {
         keyCode: 0x31,
         modifiers: (CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue)
     )
+
+    // Default second toggle chord (opt-in): Control+Shift+Space
+    static let defaultSecondary = controlShiftSpace
     
     // MARK: - Display
     
@@ -141,21 +144,25 @@ struct KeyboardShortcut: Codable, Equatable {
     
     // MARK: - Persistence
     
-    static func load() -> KeyboardShortcut {
-        guard let data = UserDefaults.standard.data(forKey: SettingsKey.toggleShortcut),
+    static func load(key: String = SettingsKey.toggleShortcut,
+                     fallback: KeyboardShortcut = .default) -> KeyboardShortcut {
+        guard let data = UserDefaults.standard.data(forKey: key),
               let shortcut = try? JSONDecoder().decode(KeyboardShortcut.self, from: data) else {
-            return .default
+            return fallback
         }
         return shortcut
     }
 
-    func save() {
+    /// `notify` is false for the secondary chord: only the primary posts `shortcutChanged`.
+    func save(key: String = SettingsKey.toggleShortcut, notify: Bool = true) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: SettingsKey.toggleShortcut)
-            
-            // Notify observers that shortcut changed
-            NotificationCenter.default.post(name: NSNotification.Name("shortcutChanged"), object: self)
-            
+            UserDefaults.standard.set(data, forKey: key)
+
+            if notify {
+                // Notify observers that shortcut changed
+                NotificationCenter.default.post(name: NSNotification.Name("shortcutChanged"), object: self)
+            }
+
             Log.info("Shortcut saved: \(displayString)")
         }
     }
@@ -206,6 +213,16 @@ struct KeyboardShortcut: Codable, Equatable {
 }
 
 // MARK: - Shortcut Matching
+
+/// True when the event matches the primary toggle chord or the enabled second chord.
+/// `secondary == nil` means the second chord is off, so only the primary can match.
+func matchesToggleShortcut(primary: KeyboardShortcut,
+                           secondary: KeyboardShortcut?,
+                           keyCode: UInt16,
+                           flags: CGEventFlags) -> Bool {
+    if primary.matches(keyCode: keyCode, flags: flags) { return true }
+    return secondary?.matches(keyCode: keyCode, flags: flags) ?? false
+}
 
 extension KeyboardShortcut {
     /// Match this shortcut against a key event

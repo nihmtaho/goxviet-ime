@@ -53,6 +53,23 @@ final class SettingsManager: ObservableObject {
             postNotification(.restoreShortcutChanged, value: restoreShortcutEnabled)
         }
     }
+
+    /// Optional second toggle chord for keyboards without an fn key.
+    @Published var secondaryToggleShortcutEnabled: Bool = false {
+        didSet {
+            guard secondaryToggleShortcutEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.secondaryToggleShortcutEnabled, value: secondaryToggleShortcutEnabled)
+            Log.info("Secondary toggle shortcut \(secondaryToggleShortcutEnabled ? "enabled" : "disabled")")
+        }
+    }
+
+    @Published var secondaryToggleShortcut: KeyboardShortcut =
+        KeyboardShortcut.load(key: SettingsKey.secondaryToggleShortcut, fallback: .defaultSecondary) {
+        didSet {
+            guard secondaryToggleShortcut != oldValue else { return }
+            secondaryToggleShortcut.save(key: SettingsKey.secondaryToggleShortcut, notify: false)
+        }
+    }
     
     @Published var freeToneEnabled: Bool = false {
         didSet {
@@ -380,6 +397,8 @@ final class SettingsManager: ObservableObject {
         modernToneStyle = false
         restoreShortcutEnabled = true
         restoreShortcut = .default
+        secondaryToggleShortcutEnabled = false
+        secondaryToggleShortcut = .defaultSecondary
         freeToneEnabled = false
         instantRestoreEnabled = true
         smartModeEnabled = true
@@ -918,6 +937,8 @@ final class SettingsManager: ObservableObject {
         modernToneStyle = userDefaults.bool(forKey: SettingsKey.modernToneStyle)
         restoreShortcutEnabled = userDefaults.bool(forKey: SettingsKey.restoreShortcutEnabled)
         restoreShortcut = RestoreShortcut.load()
+        secondaryToggleShortcutEnabled = userDefaults.bool(forKey: SettingsKey.secondaryToggleShortcutEnabled)
+        secondaryToggleShortcut = KeyboardShortcut.load(key: SettingsKey.secondaryToggleShortcut, fallback: .defaultSecondary)
         freeToneEnabled = userDefaults.bool(forKey: SettingsKey.freeToneEnabled)
         instantRestoreEnabled = userDefaults.bool(forKey: SettingsKey.instantRestoreEnabled)
         smartModeEnabled = userDefaults.bool(forKey: SettingsKey.smartModeEnabled)
@@ -979,6 +1000,10 @@ final class SettingsManager: ObservableObject {
         saveToDefaults(SettingsKey.inputMethod, value: inputMethod)
         saveToDefaults(SettingsKey.modernToneStyle, value: modernToneStyle)
         saveToDefaults(SettingsKey.restoreShortcutEnabled, value: restoreShortcutEnabled)
+        saveToDefaults(SettingsKey.secondaryToggleShortcutEnabled, value: secondaryToggleShortcutEnabled)
+        if let secondaryData = try? JSONEncoder().encode(secondaryToggleShortcut) {
+            saveToDefaults(SettingsKey.secondaryToggleShortcut, value: secondaryData)
+        }
         saveToDefaults(SettingsKey.freeToneEnabled, value: freeToneEnabled)
         saveToDefaults(SettingsKey.instantRestoreEnabled, value: instantRestoreEnabled)
         saveToDefaults(SettingsKey.smartModeEnabled, value: smartModeEnabled)

@@ -65,7 +65,13 @@ class InputManager: LifecycleManaged {
     /// Pure keyDown decision chain (order unit-pinned in InputPipelineTests).
     private lazy var pipeline = InputPipeline(
         isToggleShortcut: { [weak self] keyCode, flags in
-            self?.currentShortcut.matches(keyCode: keyCode, flags: flags) ?? false
+            guard let self else { return false }
+            return matchesToggleShortcut(
+                primary: self.currentShortcut,
+                secondary: self.currentSecondaryShortcut,
+                keyCode: keyCode,
+                flags: flags
+            )
         },
         isEnabled: { [weak self] in self?.modePolicy.isEnabled() ?? false },
         shouldSkipSource: { [weak self] in self?.modePolicy.shouldSkipSource() ?? false },
@@ -87,6 +93,12 @@ class InputManager: LifecycleManaged {
     
     // Shortcut configuration
     private var currentShortcut: KeyboardShortcut
+
+    /// Second toggle chord, only while the feature is on; read live so UI edits apply at once.
+    private var currentSecondaryShortcut: KeyboardShortcut? {
+        let settings = SettingsManager.shared
+        return settings.secondaryToggleShortcutEnabled ? settings.secondaryToggleShortcut : nil
+    }
     
     // Previous key for detecting double-tap shortcuts
     private var previousKeyCode: UInt16?
@@ -737,10 +749,12 @@ class InputManager: LifecycleManaged {
             return Unmanaged.passUnretained(event)
         }
 
-        // Trigger toggle when current shortcut is modifier-only and matches flags
-        if currentShortcut.isModifierOnly && currentShortcut.matches(keyCode: keyCode, flags: flags) {
+        // Trigger toggle when the primary or second shortcut is modifier-only and matches flags
+        if matchesToggleShortcut(primary: currentShortcut, secondary: currentSecondaryShortcut,
+                                 keyCode: keyCode, flags: flags),
+           currentShortcut.isModifierOnly || (currentSecondaryShortcut?.isModifierOnly ?? false) {
             toggleEnabled()
-            Log.info("Toggle shortcut (modifier-only) triggered: \(currentShortcut.displayString)")
+            Log.info("Toggle shortcut (modifier-only) triggered")
             return nil // Swallow event
         }
 

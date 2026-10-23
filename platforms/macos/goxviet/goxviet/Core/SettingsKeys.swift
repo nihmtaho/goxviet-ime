@@ -35,6 +35,8 @@ enum SettingsKey {
 
     // MARK: - Keyboard Shortcuts
     static let toggleShortcut         = "com.goxviet.ime.toggleShortcut"
+    static let secondaryToggleShortcut        = "com.goxviet.ime.secondaryToggleShortcut"
+    static let secondaryToggleShortcutEnabled = "com.goxviet.ime.secondaryToggleShortcutEnabled"
     static let restoreShortcut        = "com.goxviet.ime.restoreShortcut"
 
     // MARK: - Update Manager

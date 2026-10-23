@@ -27,6 +27,7 @@ struct GeneralSettingsView: View {
     // Shortcut settings
     @State private var currentShortcut: KeyboardShortcut = KeyboardShortcut.load()
     @State private var isRecordingShortcut = false
+    @State private var isRecordingSecondaryShortcut = false
     
     // Restore shortcut
     @ObservedObject private var settingsManager = SettingsManager.shared
@@ -125,6 +126,82 @@ struct GeneralSettingsView: View {
                                             .stroke(preset == currentShortcut ? Color.accentColor : Color(NSColor.separatorColor), lineWidth: preset == currentShortcut ? 1.5 : 0.5)
                                     )
                                 }
+                            }
+                        }
+
+                        Divider()
+
+                        // Optional second toggle shortcut
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Second Toggle Shortcut")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Useful on keyboards without an fn key")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Toggle("", isOn: $settingsManager.secondaryToggleShortcutEnabled)
+                                .toggleStyle(.switch)
+                                .labelsHidden()
+                                .controlSize(.small)
+                        }
+
+                        if settingsManager.secondaryToggleShortcutEnabled {
+                            VStack(spacing: 6) {
+                                HStack(spacing: 4) {
+                                    ForEach(settingsManager.secondaryToggleShortcut.displayParts, id: \.self) { part in
+                                        Text(part)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 3)
+                                            .background(Color(NSColor.controlBackgroundColor))
+                                            .cornerRadius(4)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 4)
+                                                    .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
+                                            )
+                                    }
+
+                                    Spacer()
+
+                                    Button("Change") {
+                                        isRecordingSecondaryShortcut = true
+                                    }
+                                    .adaptiveGlassButton()
+                                }
+
+                                if settingsManager.secondaryToggleShortcut == currentShortcut {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .foregroundColor(.orange)
+                                            .font(.system(size: 12))
+                                        Text("This shortcut is the same as the primary toggle shortcut.")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer()
+                                    }
+                                    .padding(8)
+                                    .background(Color.orange.opacity(0.1))
+                                    .cornerRadius(6)
+                                }
+                            }
+                            .sheet(isPresented: $isRecordingSecondaryShortcut) {
+                                ShortcutRecorderSheet(
+                                    isRecording: $isRecordingSecondaryShortcut,
+                                    onComplete: { newShortcut in
+                                        if newShortcut.isValid {
+                                            settingsManager.secondaryToggleShortcut = newShortcut
+                                        }
+                                        isRecordingSecondaryShortcut = false
+                                    },
+                                    onCancel: {
+                                        isRecordingSecondaryShortcut = false
+                                    }
+                                )
                             }
                         }
                     }
@@ -484,6 +561,7 @@ struct GeneralSettingsView: View {
             showResetConfirmation = false
             showImportExport = false
             isRecordingShortcut = false
+            isRecordingSecondaryShortcut = false
         }
     }
     
@@ -495,6 +573,8 @@ struct GeneralSettingsView: View {
         instantRestoreEnabled = true
         autoDisableForNonLatin = true
         settingsManager.restoreShortcut = .default
+        settingsManager.secondaryToggleShortcutEnabled = false
+        settingsManager.secondaryToggleShortcut = .defaultSecondary
         escRestoreEnabled = false
         bracketShortcutsEnabled = false
         foreignConsonantsEnabled = false
