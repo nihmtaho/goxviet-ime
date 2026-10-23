@@ -52,7 +52,7 @@ final class SettingsManagerTests: XCTestCase {
         // After reset, should have default values
         XCTAssertEqual(manager.inputMethod, 0, "Default should be Telex")
         XCTAssertFalse(manager.modernToneStyle, "Default should be traditional")
-        XCTAssertFalse(manager.escRestoreEnabled, "ESC restore should be disabled by default")
+        XCTAssertFalse(manager.keyRestoreEnabled, "Key restore should be disabled by default")
         XCTAssertFalse(manager.freeToneEnabled, "Free tone should be disabled by default")
         XCTAssertTrue(manager.instantRestoreEnabled, "Instant restore should be enabled")
         XCTAssertTrue(manager.smartModeEnabled, "Smart mode should be enabled")
@@ -118,14 +118,14 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertTrue(manager.modernToneStyle)
     }
     
-    // MARK: - ESC Restore Tests
+    // MARK: - Key Restore Tests
     
-    func testSetEscRestoreEnabled() throws {
-        manager.escRestoreEnabled = false
-        XCTAssertFalse(manager.escRestoreEnabled)
+    func testSetKeyRestoreEnabled() throws {
+        manager.keyRestoreEnabled = false
+        XCTAssertFalse(manager.keyRestoreEnabled)
         
-        manager.escRestoreEnabled = true
-        XCTAssertTrue(manager.escRestoreEnabled)
+        manager.keyRestoreEnabled = true
+        XCTAssertTrue(manager.keyRestoreEnabled)
     }
     
     // MARK: - Free Tone Tests
@@ -174,7 +174,7 @@ final class SettingsManagerTests: XCTestCase {
         // Change all settings
         manager.setInputMethod(1)
         manager.setModernToneStyle(true)
-        manager.escRestoreEnabled = false
+        manager.keyRestoreEnabled = false
         manager.setFreeToneEnabled(true)
         manager.setInstantRestoreEnabled(false)
         manager.setSmartModeEnabled(false)
@@ -186,7 +186,7 @@ final class SettingsManagerTests: XCTestCase {
         // Verify all back to defaults
         XCTAssertEqual(manager.inputMethod, 0)
         XCTAssertFalse(manager.modernToneStyle)
-        XCTAssertFalse(manager.escRestoreEnabled)
+        XCTAssertFalse(manager.keyRestoreEnabled)
         XCTAssertFalse(manager.freeToneEnabled)
         XCTAssertTrue(manager.instantRestoreEnabled)
         XCTAssertTrue(manager.smartModeEnabled)

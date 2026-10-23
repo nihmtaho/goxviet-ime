@@ -55,6 +55,18 @@ final class KeyRestoreTests: XCTestCase {
         XCTAssertFalse(matchesKeyRestore(cmdF1, keyCode: 122, flags: []))
     }
 
+    func testAttemptOnlyWhenEnabledAndMatched() {
+        let esc = KeyboardShortcut.keyRestoreDefault
+        XCTAssertTrue(keyRestoreShouldAttempt(enabled: true, shortcut: esc,
+                                              keyCode: 53, flags: []))
+        XCTAssertFalse(keyRestoreShouldAttempt(enabled: false, shortcut: esc,
+                                               keyCode: 53, flags: []))
+        XCTAssertFalse(keyRestoreShouldAttempt(enabled: true, shortcut: esc,
+                                               keyCode: 0, flags: []))
+        XCTAssertFalse(keyRestoreShouldAttempt(enabled: true, shortcut: esc,
+                                               keyCode: 53, flags: [.maskShift]))
+    }
+
     func testMigrationKeepsEscToggle() {
         let suiteName = UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!

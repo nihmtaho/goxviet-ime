@@ -16,7 +16,6 @@ enum SettingsKey {
     static let isEnabled              = "com.goxviet.ime.isEnabled"
     static let inputMethod            = "com.goxviet.ime.inputMethod"
     static let modernToneStyle        = "com.goxviet.ime.modernToneStyle"
-    static let restoreShortcutEnabled = "com.goxviet.ime.restoreShortcutEnabled"
     static let freeToneEnabled        = "com.goxviet.ime.freeToneEnabled"
     static let instantRestoreEnabled  = "com.goxviet.ime.instantRestoreEnabled"
     static let smartModeEnabled       = "com.goxviet.ime.smartModeEnabled"
@@ -37,7 +36,6 @@ enum SettingsKey {
     static let toggleShortcut         = "com.goxviet.ime.toggleShortcut"
     static let secondaryToggleShortcut        = "com.goxviet.ime.secondaryToggleShortcut"
     static let secondaryToggleShortcutEnabled = "com.goxviet.ime.secondaryToggleShortcutEnabled"
-    static let restoreShortcut        = "com.goxviet.ime.restoreShortcut"
 
     // MARK: - Update Manager
     static let lastUpdateCheck        = "com.goxviet.ime.lastUpdateCheck"

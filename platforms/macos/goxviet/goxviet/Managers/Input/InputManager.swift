@@ -104,11 +104,6 @@ class InputManager: LifecycleManaged {
     private var previousKeyCode: UInt16?
     private var previousKeyTimestamp: TimeInterval = 0
     
-    // Restore shortcut detection
-    private var restoreShortcut: RestoreShortcut = SettingsManager.shared.restoreShortcut
-    private var restoreShortcutEnabled: Bool = SettingsManager.shared.restoreShortcutEnabled
-    private var restoreTapHistory: [(flags: UInt64, time: TimeInterval)] = []
-
     // After a mouse click the buffer is cleared and the on-screen word before the
     // cursor is unknown, so word restore stays off until a real key is typed.
     private var skipWordRestoreAfterClick = false
@@ -151,10 +146,8 @@ class InputManager: LifecycleManaged {
             "InputManager.shortcutObserver",
             "InputManager.inputMethodObserver",
             "InputManager.toneStyleObserver",
-            "InputManager.restoreShortcutObserver",
             "InputManager.instantRestoreObserver",
             "InputManager.textExpansionObserver",
-            "InputManager.escRestoreObserver",
             "InputManager.bracketShortcutsObserver",
             "InputManager.foreignConsonantsObserver",
             "InputManager.autoCapitaliseObserver",
@@ -187,11 +180,6 @@ class InputManager: LifecycleManaged {
         ime_modern_v2(settings.modernToneStyle)
         Log.info("Loaded tone style: \(settings.modernToneStyle ? "Modern" : "Traditional")")
         
-        // Apply restore shortcut settings
-        restoreShortcutEnabled = settings.restoreShortcutEnabled
-        restoreShortcut = settings.restoreShortcut
-        Log.info("Loaded restore shortcut: \(restoreShortcutEnabled ? "enabled" : "disabled") — \(restoreShortcut.displayString)")
-        
         // Apply saved free tone setting
         ime_free_tone_v2(settings.freeToneEnabled)
         Log.info("Loaded free tone: \(settings.freeToneEnabled ? "enabled" : "disabled")")
@@ -200,8 +188,8 @@ class InputManager: LifecycleManaged {
         ime_instant_restore_v2(settings.instantRestoreEnabled)
         Log.info("Loaded instant restore: \(settings.instantRestoreEnabled ? "enabled" : "disabled")")
 
-        // Feature Gap US1–US5 settings
-        ime_esc_restore_v2(settings.escRestoreEnabled)
+        // Feature Gap US1–US5 settings. Key Restore is Swift-only: the core
+        // esc_restore_enabled flag stays false.
         ime_bracket_shortcuts_v2(settings.bracketShortcutsEnabled)
         ime_foreign_consonants_v2(settings.foreignConsonantsEnabled)
         ime_auto_capitalise_v2(settings.autoCapitaliseEnabled)
@@ -391,23 +379,6 @@ class InputManager: LifecycleManaged {
         }
         ResourceManager.shared.register(observer: toneStyleObserver, identifier: "InputManager.toneStyleObserver")
         
-        // Add observer for restore shortcut changes
-        let restoreShortcutObserver = NotificationCenter.default.addObserver(
-            forName: .restoreShortcutChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
-                let settings = SettingsManager.shared
-                self.restoreShortcutEnabled = settings.restoreShortcutEnabled
-                self.restoreShortcut = settings.restoreShortcut
-                self.restoreTapHistory.removeAll()
-                Log.info("Restore shortcut changed: \(self.restoreShortcutEnabled ? "enabled" : "disabled") — \(self.restoreShortcut.displayString)")
-            }
-        }
-        ResourceManager.shared.register(observer: restoreShortcutObserver, identifier: "InputManager.restoreShortcutObserver")
-        
         // Add observer for instant restore changes
         let instantRestoreObserver = NotificationCenter.default.addObserver(
             forName: .instantRestoreChanged,
@@ -424,14 +395,6 @@ class InputManager: LifecycleManaged {
         ResourceManager.shared.register(observer: instantRestoreObserver, identifier: "InputManager.instantRestoreObserver")
 
         // Feature Gap US1–US5 observers
-        let escRestoreObserver = NotificationCenter.default.addObserver(
-            forName: .escRestoreChanged, object: nil, queue: .main
-        ) { notification in
-            let fromObject = notification.object as? Bool
-            Task { @MainActor in ime_esc_restore_v2(fromObject ?? SettingsManager.shared.escRestoreEnabled) }
-        }
-        ResourceManager.shared.register(observer: escRestoreObserver, identifier: "InputManager.escRestoreObserver")
-
         let bracketShortcutsObserver = NotificationCenter.default.addObserver(
             forName: .bracketShortcutsChanged, object: nil, queue: .main
         ) { notification in
@@ -623,6 +586,28 @@ class InputManager: LifecycleManaged {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
 
+        // Single restore trigger. When the key matches and the engine has
+        // something to undo, replace the composed text and swallow the key;
+        // otherwise fall through so the key behaves normally (e.g. empty ESC).
+        let restoreSettings = SettingsManager.shared
+        if keyRestoreShouldAttempt(
+            enabled: restoreSettings.keyRestoreEnabled,
+            shortcut: restoreSettings.keyRestoreShortcut,
+            keyCode: keyCode,
+            flags: flags
+        ) {
+            do {
+                let result = try RustBridgeV2.shared.restoreToRaw()
+                if !result.text.isEmpty || result.backspaceCount > 0 {
+                    injectText(result.text, backspaces: result.backspaceCount, proxy: proxy)
+                    Log.info("Key restore triggered: bs=\(result.backspaceCount), text='\(result.text)'")
+                    return nil
+                }
+            } catch {
+                Log.error("Key restore failed: \(error)")
+            }
+        }
+
         // KeyDown decision order lives in InputPipeline (pure, unit-pinned);
         // side effects stay here so behavior is unchanged.
         switch pipeline.handle(keyCode: keyCode, flags: flags) {
@@ -681,45 +666,6 @@ class InputManager: LifecycleManaged {
     private func handleFlagsChanged(event: CGEvent, proxy: CGEventTapProxy) -> Unmanaged<CGEvent>? {
         let flags = event.flags
         let keyCode: UInt16 = 0xFFFF // Sentinel for modifier-only shortcuts
-        let now = ProcessInfo.processInfo.systemUptime
-
-        // Configurable restore shortcut detection
-        if restoreShortcutEnabled {
-            let modifiers = flags.intersection(RestoreHotkey.allowedModifiers)
-            if !modifiers.isEmpty {
-                // Record this modifier tap
-                restoreTapHistory.append((flags: modifiers.rawValue, time: now))
-                
-                // Trim old taps beyond the interval
-                let interval = restoreShortcut.tapInterval
-                restoreTapHistory = restoreTapHistory.filter { now - $0.time < interval * Double(restoreShortcut.tapCount) }
-                
-                // Check if the last N taps match the shortcut
-                let needed = restoreShortcut.keys
-                if restoreTapHistory.count >= needed.count {
-                    let recent = restoreTapHistory.suffix(needed.count)
-                    let matches = zip(recent, needed).allSatisfy { tap, key in
-                        tap.flags == key.flags
-                    }
-                    // Check timing: consecutive taps within interval
-                    let timingOk: Bool
-                    if recent.count > 1 {
-                        let times = Array(recent.map(\.time))
-                        timingOk = zip(times.dropFirst(), times).allSatisfy { $0 - $1 < interval }
-                    } else {
-                        timingOk = true
-                    }
-                    
-                    if matches && timingOk {
-                        restoreTapHistory.removeAll()
-                        performRestoreToRaw(proxy: proxy)
-                        return nil // Swallow event
-                    }
-                }
-            } else {
-                // Modifier released — keep history for multi-tap detection
-            }
-        }
 
         // Ignore if no supported modifier is active
         if flags.intersection(KeyboardShortcut.allowedFlags).isEmpty {
@@ -765,20 +711,6 @@ class InputManager: LifecycleManaged {
 
         return Unmanaged.passUnretained(event)
     }
-    
-    /// Perform restore-to-raw: replace current Vietnamese text with raw ASCII input
-    private func performRestoreToRaw(proxy: CGEventTapProxy) {
-        do {
-            let result = try RustBridgeV2.shared.restoreToRaw()
-            if !result.text.isEmpty || result.backspaceCount > 0 {
-                injectText(result.text, backspaces: result.backspaceCount, proxy: proxy)
-                Log.info("Restore shortcut triggered: bs=\(result.backspaceCount), text='\(result.text)'")
-            }
-        } catch {
-            Log.error("Restore to raw failed: \(error)")
-        }
-    }
-
     
     private func processKeyWithEngine(keyCode: UInt16, flags: CGEventFlags, proxy: CGEventTapProxy, event: CGEvent) -> Unmanaged<CGEvent>? {
         // IMPORTANT:
@@ -1003,15 +935,21 @@ extension InputManager {
         shortcut.save()
     }
     
-    func setRestoreShortcutEnabled(_ enabled: Bool) {
-        settings.setRestoreShortcutEnabled(enabled)
-        restoreShortcutEnabled = enabled
-    }
-    
     func setFreeTone(_ enabled: Bool) {
         settings.setFreeToneEnabled(enabled)
         ime_free_tone_v2(enabled)
     }
+}
+
+// MARK: - Key Restore
+
+/// The restore key acts only while the feature is on and the exact chord matches.
+/// Whether the key is consumed depends on the payload, not on this decision.
+func keyRestoreShouldAttempt(enabled: Bool,
+                             shortcut: KeyboardShortcut,
+                             keyCode: UInt16,
+                             flags: CGEventFlags) -> Bool {
+    enabled && matchesKeyRestore(shortcut, keyCode: keyCode, flags: flags)
 }
 
 // MARK: - Word Restore Extraction

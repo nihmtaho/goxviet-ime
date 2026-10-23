@@ -71,17 +71,6 @@ struct PerAppModesChangedNotification: NotificationPayload {
     }
 }
 
-/// ESC restore changed notification
-struct EscRestoreChangedNotification: NotificationPayload {
-    let enabled: Bool
-    let timestamp: Date
-    
-    init(enabled: Bool) {
-        self.enabled = enabled
-        self.timestamp = Date()
-    }
-}
-
 /// Free tone changed notification
 struct FreeToneChangedNotification: NotificationPayload {
     let enabled: Bool
@@ -177,17 +166,6 @@ final class TypedNotificationCenter {
                 name: name,
                 object: notification,
                 userInfo: userInfo
-            )
-        }
-    }
-
-    func post(_ notification: EscRestoreChangedNotification) {
-        let name = Notification.Name.restoreShortcutChanged
-        queue.async {
-            self.center.post(
-                name: name,
-                object: notification,
-                userInfo: ["enabled": notification.enabled, "timestamp": notification.timestamp]
             )
         }
     }

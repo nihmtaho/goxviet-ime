@@ -30,7 +30,6 @@ protocol SettingsProviding {
     func setModernToneStyle(_ modern: Bool)
     func setInstantRestoreEnabled(_ enabled: Bool)
     func setFreeToneEnabled(_ enabled: Bool)
-    func setRestoreShortcutEnabled(_ enabled: Bool)
     func syncShortcutsToEngine()
 }
 
