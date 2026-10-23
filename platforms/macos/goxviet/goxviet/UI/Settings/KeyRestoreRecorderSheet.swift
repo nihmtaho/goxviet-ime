@@ -13,7 +13,7 @@ struct KeyRestoreRecorderSheet: View {
     let onCancel: () -> Void
 
     @State private var pending: KeyboardShortcut?
-    @State private var showsRejectedKey = false
+    @State private var hint: String?
     @State private var monitor: Any?
 
     var body: some View {
@@ -48,7 +48,7 @@ struct KeyRestoreRecorderSheet: View {
             }
             .frame(minHeight: 32)
 
-            Text(showsRejectedKey ? "This key types text. Choose a different key." : " ")
+            Text(hint ?? " ")
                 .font(.system(size: 11))
                 .foregroundColor(.orange)
 
@@ -73,6 +73,7 @@ struct KeyRestoreRecorderSheet: View {
         .padding(20)
         .frame(width: 380, height: 220)
         .onAppear {
+            guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
                 handle(event)
             }
@@ -85,24 +86,32 @@ struct KeyRestoreRecorderSheet: View {
         }
     }
 
-    /// Swallows every keyDown so typed characters never reach the app behind
-    /// the sheet; ESC is stored as a value, Return confirms.
+    /// Swallows recording keyDowns so typed characters never reach the app
+    /// behind the sheet; ESC is stored as a value, Return confirms. Plain
+    /// Command chords stay with the window (Cmd+W, Cmd+Q, Cmd+, …).
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard event.type == .keyDown else { return event }
+
+        let flags = event.cgEvent?.flags
+            ?? CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
+        let restorable = isRestorableKey(event.keyCode)
+
+        if !restorable, flags.contains(.maskCommand) {
+            return event
+        }
 
         if let pending, event.keyCode == 36 || event.keyCode == 76 {
             onSave(pending)
             return nil
         }
 
-        let flags = event.cgEvent?.flags
-            ?? CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
-
         if let shortcut = recordedKeyRestore(keyCode: event.keyCode, modifiers: flags) {
             pending = shortcut
-            showsRejectedKey = false
+            hint = nil
+        } else if event.keyCode == 36 || event.keyCode == 76 {
+            hint = "Press a key first."
         } else {
-            showsRejectedKey = true
+            hint = "This key types text. Choose a different key."
         }
         return nil
     }

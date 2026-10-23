@@ -349,11 +349,13 @@ struct GeneralSettingsView: View {
                                 .buttonStyle(.plain)
                                 .disabled(!keyRestoreEnabled)
                                 .help("Click to change the restore key")
+                                .accessibilityLabel("Restore key: \(keyRestoreShortcut.displayString)")
 
                                 Toggle("", isOn: $keyRestoreEnabled)
                                     .labelsHidden()
                                     .toggleStyle(.switch)
                                     .controlSize(.small)
+                                    .accessibilityLabel("Key Restore")
                             }
                         }
                         .sheet(isPresented: $isRecordingKeyRestore) {
