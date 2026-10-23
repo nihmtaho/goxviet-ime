@@ -385,6 +385,9 @@ extension Notification.Name {
     // Accessibility
     static let accessibilityPermissionRevoked = Notification.Name("com.goxviet.accessibilityPermissionRevoked")
 
+    // Secure input (object: Bool — true while blocked)
+    static let secureInputChanged = Notification.Name("com.goxviet.secureInputChanged")
+
     // Debugging
     static let didSaveShortcuts = Notification.Name("com.goxviet.ime.didSaveShortcuts")
 

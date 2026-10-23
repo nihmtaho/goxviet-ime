@@ -36,6 +36,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         static let settingsCleanup = "AppDelegate.settingsCleanupObserver"
         static let accessibilityRevoked = "AppDelegate.accessibilityRevokedObserver"
         static let showOnboarding = "AppDelegate.showOnboardingObserver"
+        static let secureInput = "AppDelegate.secureInputObserver"
     }
     
     var isEnabled: Bool {
@@ -171,6 +172,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
             // Start InputManager only after permission is confirmed
             InputManager.shared.start()
+            SecureInputMonitor.shared.start()
         }
     }
     
@@ -186,6 +188,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("Accessibility permission granted - starting InputManager")
         UserDefaults.standard.set(true, forKey: SettingsKey.permissionGranted)
         InputManager.shared.start()
+        SecureInputMonitor.shared.start()
     }
     
     func showAccessibilityAlert() {
@@ -595,6 +598,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ResourceManager.shared.register(observer: onboardingToken, identifier: ObserverKey.showOnboarding, center: notificationCenter)
 
+        // Listen for Secure Input transitions (engine paused by the system)
+        let secureInputToken = notificationCenter.addObserver(
+            forName: .secureInputChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateStatusIcon()
+            }
+        }
+        ResourceManager.shared.register(observer: secureInputToken, identifier: ObserverKey.secureInput, center: notificationCenter)
+
     }
     
     private func cleanupObservers() {
@@ -607,7 +622,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ObserverKey.settingsClose,
             ObserverKey.settingsCleanup,
             ObserverKey.accessibilityRevoked,
-            ObserverKey.showOnboarding
+            ObserverKey.showOnboarding,
+            ObserverKey.secureInput
         ]
         identifiers.forEach { identifier in
             ResourceManager.shared.unregister(observerIdentifier: identifier, center: notificationCenter)
@@ -656,6 +672,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = statusItem.button {
             button.title = isEnabled ? "VI" : "EN"
             button.toolTip = isEnabled ? "Gõ Việt (Enabled)" : "Gõ Việt (Disabled)"
+        }
+        applySecureInputIcon()
+    }
+
+    /// Lock overlay for Secure Input. Kept separate so menu-header work preserves it:
+    /// call this after any title/header update.
+    private func applySecureInputIcon() {
+        guard let button = statusItem.button else { return }
+        let monitor = SecureInputMonitor.shared
+        if monitor.isBlocked {
+            button.title = ""
+            button.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure Input")
+            button.imagePosition = .imageOnly
+            button.toolTip = "Tạm dừng · Secure Input (\(monitor.holderName ?? "?"))"
+        } else {
+            button.image = nil
+            button.imagePosition = .noImage
         }
     }
     
@@ -773,6 +806,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Stop event tap immediately to prevent new keyboard events
         InputManager.shared.stop()
+        SecureInputMonitor.shared.stop()
 
         // Flush any debounced UserDefaults writes so no settings are lost on quit
         SettingsManager.shared.flushPendingSaves()

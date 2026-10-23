@@ -31,6 +31,7 @@ struct GeneralSettingsView: View {
     // Restore shortcut
     @ObservedObject private var settingsManager = SettingsManager.shared
     @ObservedObject private var launchAtLogin = LaunchAtLoginManager.shared
+    @ObservedObject private var secureInput = SecureInputMonitor.shared
     @State private var isRecordingRestoreShortcut = false
     
     var body: some View {
@@ -143,6 +144,27 @@ struct GeneralSettingsView: View {
                             isRecordingShortcut = false
                         }
                     )
+                }
+
+                // Secure Input banner (above the input section)
+                if secureInput.isBlocked {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .foregroundColor(.orange)
+                            .font(.system(size: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bộ gõ đang tạm dừng vì \(secureInput.holderName ?? "một ứng dụng") đang bật Secure Input")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.orange)
+                            Text("Tắt Secure Input trong ứng dụng đó để gõ tiếng Việt trở lại.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(Color.orange.opacity(0.12))
+                    .cornerRadius(8)
                 }
 
                 // Input Method Section
