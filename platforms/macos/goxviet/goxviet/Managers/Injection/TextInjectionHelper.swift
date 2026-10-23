@@ -12,7 +12,6 @@ import ApplicationServices
 // MARK: - Injection Method
 
 nonisolated enum InjectionMethod {
-    case instant        // Modern editors: zero delays for maximum speed (VSCode, Zed, Sublime)
     case fast           // Default: backspace + text with minimal delays
     case slow           // Terminals/Electron: backspace + text with higher delays
     case charByChar     // Safari Google Docs: backspace + text character-by-character
@@ -106,10 +105,9 @@ public final class TextInjector {
     /// Inject text replacement synchronously (blocks until complete).
     ///
     /// `syncProxy` and `passthrough` inject inline through the event tap proxy and
-    /// must NEVER acquire the semaphore — they are called from the IOKit callback
-    /// thread where blocking would stall all keyboard input.  All other methods are
-    /// dispatched to a background queue before this function is called, so they may
-    /// safely wait on the semaphore to serialise concurrent injection state.
+    /// never acquire the semaphore — blocking there would stall all keyboard input.
+    /// Every other method runs synchronously on the tap thread and may wait on the
+    /// semaphore to serialise concurrent injection state.
     func injectSync(bs: Int, text: String, method: InjectionMethod, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
         // syncProxy/passthrough: inline, semaphore-free, safe to call from IOKit thread
         switch method {
@@ -122,7 +120,7 @@ public final class TextInjector {
             break
         }
 
-        // All remaining methods: serialise with semaphore (called from background queue only)
+        // All remaining methods: serialise with semaphore (synchronous, tap thread).
         semaphore.wait()
         defer { semaphore.signal() }
 
@@ -138,7 +136,7 @@ public final class TextInjector {
                                delays: delays, prefix: prefix)
         case .charByChar:
             injectViaBackspace(bs: bs, text: text, delays: delays, charByChar: true)
-        case .instant, .slow, .fast:
+        case .slow, .fast:
             injectViaBackspace(bs: bs, text: text, delays: delays)
         case .syncProxy, .passthrough:
             break // handled above; unreachable
@@ -361,23 +359,24 @@ func browserDelayProfile(for bundleId: String) -> (UInt32, UInt32, UInt32)? {
 
 /// Bundle-only default strategy, for the per-app UI badge and prefill.
 /// Pure lookup: no AX calls, no `DetectionCache`, no frontmost app.
-nonisolated func bundleDefaultMethod(for bundleId: String) -> (method: InjectionOverride, delays: DelayPreset) {
-    if bundleId == "com.foxit-software.Foxit.PDF.Reader" {
-        return (.charByChar, .medium)
+/// Deliberately method-only: a prefilled delay would turn "auto" into a fixed preset.
+nonisolated func bundleDefaultMethod(for bundleId: String) -> InjectionOverride {
+    if let builtin = PerAppProfileStore.builtinStrategies[bundleId] {
+        return builtin
     }
     if BundleConstants.codeEditorsAndTerminals.contains(bundleId) {
-        return (.slow, .high)
+        return .slow
     }
     if BundleConstants.safariBrowsers.contains(bundleId)
         || BundleConstants.addressBarBrowsers.contains(bundleId) {
-        return (.emptyCharPrefix, .medium)
+        return .emptyCharPrefix
     }
     if bundleId.hasPrefix(BundleConstants.riotGamesPrefix)
         || bundleId.hasPrefix(BundleConstants.blizzardPrefix)
         || bundleId.hasPrefix(BundleConstants.valvePrefix) {
-        return (.syncProxy, .none)
+        return .syncProxy
     }
-    return (.auto, .none)
+    return .auto
 }
 
 // MARK: - Method Detection
@@ -590,7 +589,7 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
         return cached(.slow, (3000, 8000, 3000), "slow:word")
     }
     
-    // Default: safe delays (changed from instant to fast)
+    // Default: safe fast delays
     return cached(.fast, (100, 500, 100), "default")
 }
 

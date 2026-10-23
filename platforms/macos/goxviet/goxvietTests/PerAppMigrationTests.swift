@@ -194,6 +194,26 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertFalse(store.enabledState(for: "com.a"))
     }
 
+    /// A modes-only entry must still inherit the built-in strategy. Before this,
+    /// migration wrote `.auto` and the stored profile shadowed Foxit's char-by-char.
+    func testModesOnlyFoxitEntryKeepsBuiltinStrategy() {
+        let result = migratePerAppStores(modes: ["com.foxit-software.Foxit.PDF.Reader": true], legacy: [:])
+        XCTAssertEqual(result["com.foxit-software.Foxit.PDF.Reader"]?.enabled, true)
+        XCTAssertEqual(result["com.foxit-software.Foxit.PDF.Reader"]?.injectionMethod, .charByChar)
+    }
+
+    /// The same path through the real store: a remembered mode with no legacy profile.
+    func testStoreMigrationAppliesBuiltinStrategyForModesOnlyApp() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        defaults.set(["com.foxit-software.Foxit.PDF.Reader": true], forKey: SettingsKey.perAppModes)
+
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertTrue(store.enabledState(for: "com.foxit-software.Foxit.PDF.Reader"))
+        XCTAssertEqual(store.profile(for: "com.foxit-software.Foxit.PDF.Reader").injectionMethod, .charByChar)
+    }
+
     // MARK: - Migration safety
 
     private func makeDefaults() -> (UserDefaults, String) {
@@ -281,16 +301,21 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertFalse(store.enabledState(for: "com.example.unknown"))
     }
 
-    /// An undecodable legacy payload is left in place rather than deleted.
-    func testCorruptLegacyPayloadIsKept() {
+    /// An undecodable legacy payload is left in place rather than deleted, but it
+    /// must not block the remembered modes from migrating.
+    func testCorruptLegacyPayloadStillMigratesModes() {
         let (defaults, name) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
 
         let corrupt = Data("not json".utf8)
         defaults.set(corrupt, forKey: "perAppInjectionProfiles")
+        defaults.set(["com.a": true], forKey: SettingsKey.perAppModes)
 
-        _ = PerAppProfileStore(defaults: defaults)
-        XCTAssertEqual(defaults.data(forKey: "perAppInjectionProfiles"), corrupt)
-        XCTAssertNil(defaults.data(forKey: SettingsKey.perAppProfiles))
+        let store = PerAppProfileStore(defaults: defaults)
+        XCTAssertTrue(store.enabledState(for: "com.a"))
+        XCTAssertEqual(defaults.data(forKey: "perAppInjectionProfiles"), corrupt,
+                       "unreadable legacy payload must be kept")
+        XCTAssertNil(defaults.object(forKey: SettingsKey.perAppModes))
+        XCTAssertNotNil(defaults.data(forKey: SettingsKey.perAppProfiles))
     }
 }

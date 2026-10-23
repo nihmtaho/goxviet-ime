@@ -190,8 +190,15 @@ struct PerAppSettingsView: View {
                             if store.allProfiles.contains(where: { $0.bundleId == bundleId }) {
                                 // Already configured: keep its remembered state and overrides.
                             } else {
+                                // Seed the built-in strategy (e.g. Foxit char-by-char);
+                                // delay stays automatic so "auto" cannot turn into a preset.
                                 store.setProfile(
-                                    PerAppProfile(bundleId: bundleId, enabled: true, delayPreset: nil, injectionMethod: .auto)
+                                    PerAppProfile(
+                                        bundleId: bundleId,
+                                        enabled: true,
+                                        delayPreset: nil,
+                                        injectionMethod: bundleDefaultMethod(for: bundleId)
+                                    )
                                 )
                                 store.setEnabled(true, for: bundleId)
                             }
@@ -343,7 +350,7 @@ struct AppRow: View {
     }
 
     private var detectedMethod: InjectionOverride {
-        bundleDefaultMethod(for: bundleId).method
+        bundleDefaultMethod(for: bundleId)
     }
 
     var body: some View {
@@ -449,7 +456,7 @@ struct AppRow: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color(NSColor.controlBackgroundColor)))
-                    .help("Phương thức phát hiện sẵn cho app này")
+                    .help("Phương thức mặc định cho app này")
 
                 Spacer()
 

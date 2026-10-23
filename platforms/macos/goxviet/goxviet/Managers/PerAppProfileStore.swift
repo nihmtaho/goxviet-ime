@@ -11,7 +11,8 @@ final class PerAppProfileStore {
 
     /// Built-in strategy registry: bundle id → injection method used when the user
     /// has not set an explicit profile (Foxit PDF Reader needs char-by-char).
-    private static let builtinStrategies: [String: InjectionOverride] = [
+    /// Single source for migration, the per-app UI badge and the store fallback.
+    nonisolated static let builtinStrategies: [String: InjectionOverride] = [
         "com.foxit-software.Foxit.PDF.Reader": .charByChar,
     ]
 
@@ -44,11 +45,6 @@ final class PerAppProfileStore {
     func setProfile(_ profile: PerAppProfile) {
         profiles[profile.bundleId] = profile
         lastAccess[profile.bundleId] = Date()
-        save()
-    }
-
-    func removeProfile(for bundleId: String) {
-        profiles.removeValue(forKey: bundleId)
         save()
     }
 
@@ -205,14 +201,16 @@ final class PerAppProfileStore {
     private func migrateLegacyStores() {
         let modes = defaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
         var legacy: [String: PerAppInjectionProfile] = [:]
+        var legacyUnreadable = false
         if let data = defaults.data(forKey: Self.legacyProfilesKey) {
-            guard let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data)
-            else {
-                Log.warning("per-app: legacy profiles undecodable, keeping legacy keys")
-                defaults.set(true, forKey: Self.delayMigrationKey)
-                return
+            if let decoded = try? JSONDecoder().decode([String: PerAppInjectionProfile].self, from: data) {
+                legacy = decoded
+            } else {
+                // Profiles are optional: migrate the remembered modes anyway and keep
+                // the unreadable payload so nothing is silently destroyed.
+                legacyUnreadable = true
+                Log.warning("per-app: legacy profiles undecodable, migrating modes only")
             }
-            legacy = decoded
         }
 
         var migrated = migratePerAppStores(modes: modes, legacy: legacy)
@@ -240,7 +238,9 @@ final class PerAppProfileStore {
 
         profiles = migrated
         defaults.removeObject(forKey: SettingsKey.perAppModes)
-        defaults.removeObject(forKey: Self.legacyProfilesKey)
+        if !legacyUnreadable {
+            defaults.removeObject(forKey: Self.legacyProfilesKey)
+        }
         defaults.set(true, forKey: Self.delayMigrationKey)
         Log.info("per-app: migrated \(migrated.count) profiles")
     }

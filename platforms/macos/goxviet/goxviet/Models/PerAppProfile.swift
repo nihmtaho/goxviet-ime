@@ -36,6 +36,8 @@ func perAppRowStates(modes: [String: Bool], profiles: [PerAppProfile]) -> [Strin
 
 /// Merge the two legacy stores into one profile per bundle id.
 /// Enable state comes from `perAppModes`; injection overrides from the old profile store.
+/// An app that only had a mode still gets the built-in strategy, otherwise the stored
+/// `.auto` would shadow it forever.
 func migratePerAppStores(
     modes: [String: Bool],
     legacy: [String: PerAppInjectionProfile]
@@ -49,7 +51,9 @@ func migratePerAppStores(
                 bundleId: bundleId,
                 enabled: modes[bundleId],
                 delayPreset: old?.delayPreset,
-                injectionMethod: old?.injectionMethod ?? .auto
+                injectionMethod: old?.injectionMethod
+                    ?? PerAppProfileStore.builtinStrategies[bundleId]
+                    ?? .auto
             )
         )
     })

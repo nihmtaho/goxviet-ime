@@ -21,7 +21,7 @@ final class PerAppInjectionTests: XCTestCase {
         manager = PerAppProfileStore.shared
         // Clear any persisted profiles for a clean slate
         for profile in manager.allProfiles {
-            manager.removeProfile(for: profile.bundleId)
+            manager.removeApp(profile.bundleId)
         }
     }
 
@@ -56,9 +56,9 @@ final class PerAppInjectionTests: XCTestCase {
         XCTAssertEqual(preset, .medium)
     }
 
-    func testRemoveProfile() {
+    func testRemoveAppDropsProfile() {
         manager.setProfile(PerAppProfile(bundleId: "com.remove.me"))
-        manager.removeProfile(for: "com.remove.me")
+        manager.removeApp("com.remove.me")
         let all = manager.allProfiles
         XCTAssertFalse(all.contains(where: { $0.bundleId == "com.remove.me" }))
     }

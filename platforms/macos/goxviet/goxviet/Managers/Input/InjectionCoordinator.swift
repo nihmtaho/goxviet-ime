@@ -33,6 +33,11 @@ func resolveStrategy(
 ) -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     let method = injectionMethod(for: profile.injectionMethod, detected: detected.0)
     let delays = profile.delayPreset?.delays ?? detected.1
+    // Detection reports (0,0,0) for a few apps meaning "no preference". Methods that
+    // type text still need the old safety floor; proxy/passthrough post no timed events.
+    if method != .syncProxy, method != .passthrough, delays == (0, 0, 0) {
+        return (method, DelayPreset.none.delays)
+    }
     return (method, delays)
 }
 
@@ -58,7 +63,7 @@ final class InjectionCoordinator {
             }
         // .emptyCharPrefix goes through injectSync, which owns the U+202F prefix
         // and its extra backspace.
-        case .emptyCharPrefix, .instant, .fast, .slow, .syncProxy, .passthrough:
+        case .emptyCharPrefix, .fast, .slow, .syncProxy, .passthrough:
             injectFast(text, backspaces: backspaces, method: method, delays: delays, proxy: proxy)
         }
     }
