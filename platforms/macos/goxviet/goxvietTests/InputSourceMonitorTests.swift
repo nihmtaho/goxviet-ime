@@ -7,7 +7,6 @@
 //
 
 import XCTest
-import Carbon
 @testable import goxviet
 
 @MainActor
@@ -109,6 +108,68 @@ final class InputSourceMonitorTests: XCTestCase {
         settings.autoDisableForNonLatin = false
 
         monitor.applyInputSourceChange(to: Self.nonLatinID)
+        XCTAssertFalse(monitor.isTemporarilyDisabled)
+    }
+
+    // MARK: - Launch behavior
+
+    func testLaunchWithUnicodeHexDisablesProcessing() throws {
+        let monitor = InputSourceMonitor.shared
+        let settings = SettingsManager.shared
+        let originalAutoDisable = settings.autoDisableForNonLatin
+        let originalEnabled = settings.isEnabled
+        defer { restore(settings: settings, monitor: monitor,
+                        autoDisable: originalAutoDisable, enabled: originalEnabled) }
+
+        settings.setEnabledSilently(true)
+
+        monitor.applyInitialInputSource(Self.hexID)
+        XCTAssertTrue(monitor.isTemporarilyDisabled,
+                      "Launching with Unicode Hex Input selected must disable processing")
+    }
+
+    func testLaunchWithOtherSourcesLeavesStateAlone() throws {
+        let monitor = InputSourceMonitor.shared
+        let settings = SettingsManager.shared
+        let originalAutoDisable = settings.autoDisableForNonLatin
+        let originalEnabled = settings.isEnabled
+        defer { restore(settings: settings, monitor: monitor,
+                        autoDisable: originalAutoDisable, enabled: originalEnabled) }
+
+        settings.setEnabledSilently(true)
+        settings.autoDisableForNonLatin = true
+
+        // Launch behavior for non-hex sources is unchanged: no initial disable.
+        monitor.applyInitialInputSource(Self.nonLatinID)
+        XCTAssertFalse(monitor.isTemporarilyDisabled)
+        monitor.applyInitialInputSource(Self.latinID)
+        XCTAssertFalse(monitor.isTemporarilyDisabled)
+    }
+
+    // MARK: - Non-Latin → hex → Latin
+
+    func testNonLatinToHexToLatinKeepsDisabledUntilLatin() throws {
+        let monitor = InputSourceMonitor.shared
+        let settings = SettingsManager.shared
+        let originalAutoDisable = settings.autoDisableForNonLatin
+        let originalEnabled = settings.isEnabled
+        defer { restore(settings: settings, monitor: monitor,
+                        autoDisable: originalAutoDisable, enabled: originalEnabled) }
+
+        settings.setEnabledSilently(true)
+        settings.autoDisableForNonLatin = true
+
+        monitor.applyInputSourceChange(to: Self.nonLatinID)
+        XCTAssertTrue(monitor.isTemporarilyDisabled)
+
+        monitor.applyInputSourceChange(to: Self.hexID)
+        XCTAssertTrue(monitor.isTemporarilyDisabled, "Hex entry after non-Latin keeps it disabled")
+
+        monitor.applyInputSourceChange(to: Self.latinID)
+        XCTAssertFalse(monitor.isTemporarilyDisabled)
+
+        // Restoring again must be a no-op (no second restore for the same disable).
+        monitor.applyInputSourceChange(to: Self.latinID)
         XCTAssertFalse(monitor.isTemporarilyDisabled)
     }
 

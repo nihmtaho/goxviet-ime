@@ -154,6 +154,7 @@ class InputSourceMonitor: LifecycleManaged {
         
         // Get initial input source
         updateCurrentInputSource()
+        applyInitialInputSource(currentInputSourceId)
         
         // Register for input source change notifications
         // Using DistributedNotificationCenter to receive system-wide notifications
@@ -233,6 +234,16 @@ class InputSourceMonitor: LifecycleManaged {
         Log.info("Input source changed: \(inputSourceId)")
         
         applyInputSourceChange(to: inputSourceId)
+    }
+    
+    /// Apply the source found at launch (or at re-enable).
+    /// Only Unicode Hex Input is acted on: launching while hex is selected must
+    /// disable immediately, while other initial sources keep their existing behavior.
+    /// Internal so tests can exercise it without controlling the system source.
+    func applyInitialInputSource(_ sourceID: String?) {
+        if Self.isUnicodeHexInput(sourceID), !isTemporarilyDisabled {
+            temporarilyDisable()
+        }
     }
     
     /// Apply the state rules for a new input source.
@@ -370,7 +381,12 @@ class InputSourceMonitor: LifecycleManaged {
     /// Force refresh the current state
     func refresh() {
         updateCurrentInputSource()
-        handleInputSourceChanged()
+        guard let inputSourceId = currentInputSourceId else {
+            return
+        }
+        // The change check in handleInputSourceChanged() compares against the ID it
+        // just overwrote, so re-apply directly instead.
+        applyInputSourceChange(to: inputSourceId)
     }
 }
 
