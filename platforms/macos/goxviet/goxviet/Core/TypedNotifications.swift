@@ -373,6 +373,7 @@ extension Notification.Name {
     static let toneStyleChanged = Notification.Name("toneStyleChanged")
     static let smartModeChanged = Notification.Name("smartModeChanged")
     static let updateStateChanged = Notification.Name("updateStateChanged")
+    static let imeStateChanged = Notification.Name("imeStateChanged")
     static let shortcutChanged = Notification.Name("shortcutChanged")
     static let perAppModesChanged = Notification.Name("perAppModesChanged")
     static let toggleVietnamese = Notification.Name("toggleVietnamese")

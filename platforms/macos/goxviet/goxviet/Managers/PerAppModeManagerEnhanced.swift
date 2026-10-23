@@ -225,7 +225,7 @@ final class PerAppModeManagerEnhanced: LifecycleManaged {
         
         DispatchQueue.main.async {
             NotificationCenter.default.post(
-                name: .updateStateChanged,
+                name: .imeStateChanged,
                 object: savedMode
             )
         }

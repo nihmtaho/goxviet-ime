@@ -423,7 +423,7 @@ final class SettingsManager: ObservableObject {
         let work = DispatchWorkItem {
             // Post notification for UI update
             NotificationCenter.default.post(
-                name: .updateStateChanged,
+                name: .imeStateChanged,
                 object: enabled
             )
 

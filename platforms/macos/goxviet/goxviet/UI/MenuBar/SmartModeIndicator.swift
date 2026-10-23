@@ -277,7 +277,7 @@ class SmartModeMenuBarItem {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(stateChanged),
-            name: .updateStateChanged,
+            name: .imeStateChanged,
             object: nil
         )
         

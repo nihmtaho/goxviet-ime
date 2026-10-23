@@ -522,7 +522,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Listen for state changes
         let stateToken = notificationCenter.addObserver(
-            forName: .updateStateChanged,
+            forName: .imeStateChanged,
             object: nil,
             queue: .main
         ) { [weak self] _ in
