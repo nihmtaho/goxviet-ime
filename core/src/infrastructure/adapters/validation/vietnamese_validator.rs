@@ -464,7 +464,7 @@ impl VietnameseSyllableValidator {
     }
 
     #[inline]
-    fn violates_ck_distribution(keys: &[u16]) -> bool {
+    pub(crate) fn violates_ck_distribution(keys: &[u16]) -> bool {
         // Vietnamese has strict rules for c/k/g/gh/ng/ngh distribution:
         // - c before a, ă, â, o, ô, ơ, u, ư
         // - k before e, ê, i, y

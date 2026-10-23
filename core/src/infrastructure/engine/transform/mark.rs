@@ -211,7 +211,9 @@ impl EngineState {
         // Only check if the EXISTING buffer structure is valid before applying accent.
         // A VNI tone digit is applied as soon as a vowel exists: the syllable may still
         // be incomplete ("Ka" + 5 → "Kạ", then 'n' completes "Kạn"), and the boundary
-        // restore decides whether the finished syllable is a valid word.
+        // restore decides whether the finished syllable is a valid word. The placement
+        // rules describe a finished nucleus, so they cannot judge a digit typed between
+        // two vowel keys ("o6a2" → "ồa").
         let is_vni_tone_digit = keys::is_number(key);
         let buffer_keys: Vec<u16> = self.buf.iter().map(|ch| ch.key).collect();
         let current_tones: Vec<u8> = self.buf.iter().map(|ch| ch.tone).collect();
@@ -249,7 +251,12 @@ impl EngineState {
             crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate(
                 &simulated_keys,
             );
-        if !is_vni_tone_digit && !validation_result.is_valid {
+        // A tone digit only relaxes the c/k distribution rule, which a proper name
+        // deliberately breaks ("Ka5n" → "Kạn", "Ko6ng" → "Kông"). Any other invalid
+        // structure still refuses the digit and prints it ("abc1").
+        let ck_excused = is_vni_tone_digit
+            && VietnameseSyllableValidator::violates_ck_distribution(&simulated_keys);
+        if !ck_excused && !validation_result.is_valid {
             // Validation failed - revert the mark and trigger instant restore
             if let Some(c) = self.buf.get_mut(pos) {
                 c.mark = mark::NONE;

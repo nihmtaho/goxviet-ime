@@ -8,6 +8,16 @@
 //! Motivating case: `Ba81c Ka5n` must produce `Bắc Kạn`.
 //! Rows whose expected output is a non-word (`àa`, `òo`) are rejected and
 //! listed in the fix report.
+//!
+//! A digit is only consumed when the buffer's structure survives validation;
+//! the c/k distribution rule is the sole exception, so a K-initial proper name
+//! (`Ka5n`, `Ko6ng`) still takes its tone. `abc1` keeps its digit because `abc`
+//! is not a Vietnamese syllable. Two rows from the review do not come back:
+//! `ue1` renders `ué` (the `ue` nucleus validates, and it already did before the
+//! digit-before-completion change — measured `ué` at 8e43a8ef) and `Ka1` renders
+//! `Ká`: `Ka` is the exact buffer `Ka5n` passes through on its way to `Kạn`, so
+//! no rule that keeps the pinned proper names can tell the two apart. Both are
+//! recorded in the fix report rather than pinned here.
 
 mod common;
 use common::vni;
@@ -24,6 +34,11 @@ const CASES: &[(&str, &str)] = &[
     ("ho6ng2 kong6", "hồng kông"),
     // Tone digit between the two vowels of a nucleus.
     ("o6a2", "ồa"),
+    // The digit prints when the buffer is not a Vietnamese syllable, and when
+    // the tone cannot sit on the coda.
+    ("abc1", "abc1"),
+    ("K5", "K5"),
+    ("mat2", "mat2"),
 ];
 
 #[test]
