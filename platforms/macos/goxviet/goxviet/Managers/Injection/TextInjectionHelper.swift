@@ -228,7 +228,7 @@ public final class TextInjector {
 /// Static bundle ID constants for app detection
 /// Using Set for O(1) lookup instead of Array O(n) contains()
 /// Prevents reallocating these arrays on every keystroke
-private struct BundleConstants {
+private nonisolated struct BundleConstants {
     static let safariBrowsers: Set<String> = [
         "com.apple.Safari", "com.apple.SafariTechnologyPreview",
         "com.kagi.kagimacOS"
@@ -357,6 +357,27 @@ func browserDelayProfile(for bundleId: String) -> (UInt32, UInt32, UInt32)? {
     guard BundleConstants.safariBrowsers.contains(bundleId)
        || BundleConstants.addressBarBrowsers.contains(bundleId) else { return nil }
     return DelayPreset.medium.delays
+}
+
+/// Bundle-only default strategy, for the per-app UI badge and prefill.
+/// Pure lookup: no AX calls, no `DetectionCache`, no frontmost app.
+nonisolated func bundleDefaultMethod(for bundleId: String) -> (method: InjectionOverride, delays: DelayPreset) {
+    if bundleId == "com.foxit-software.Foxit.PDF.Reader" {
+        return (.charByChar, .medium)
+    }
+    if BundleConstants.codeEditorsAndTerminals.contains(bundleId) {
+        return (.slow, .high)
+    }
+    if BundleConstants.safariBrowsers.contains(bundleId)
+        || BundleConstants.addressBarBrowsers.contains(bundleId) {
+        return (.emptyCharPrefix, .medium)
+    }
+    if bundleId.hasPrefix(BundleConstants.riotGamesPrefix)
+        || bundleId.hasPrefix(BundleConstants.blizzardPrefix)
+        || bundleId.hasPrefix(BundleConstants.valvePrefix) {
+        return (.syncProxy, .none)
+    }
+    return (.auto, .none)
 }
 
 // MARK: - Method Detection

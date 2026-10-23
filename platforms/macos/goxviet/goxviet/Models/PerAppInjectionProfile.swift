@@ -71,6 +71,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
     case charByChar = 2
     case selection = 3
     case emptyCharPrefix = 4
+    case syncProxy = 5
 
     var displayName: String {
         switch self {
@@ -80,6 +81,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
         case .charByChar:     return "Char-by-char"
         case .selection:      return "Selection"
         case .emptyCharPrefix: return "Empty char"
+        case .syncProxy:      return "Sync proxy"
         }
     }
 
@@ -91,6 +93,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
         case .charByChar:     return "Gõ từng ký tự, Safari/GDocs"
         case .selection:      return "Select + replace, combo box"
         case .emptyCharPrefix: return "Phá autocomplete trình duyệt"
+        case .syncProxy:      return "Game: gửi đồng bộ qua event tap"
         }
     }
 }

@@ -35,6 +35,20 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertTrue(reloaded.enabledState(for: "com.example.a"))
     }
 
+    func testRemoveAppDropsRowAndProfile() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        store.setEnabled(true, for: "com.test.remove")
+        XCTAssertTrue(store.knownApps.contains("com.test.remove"))
+
+        store.removeApp("com.test.remove")
+
+        XCTAssertFalse(store.knownApps.contains("com.test.remove"))
+        XCTAssertTrue(store.allProfiles.isEmpty)
+    }
+
     // MARK: - Capacity and change notification
 
     /// More than 100 remembered modes keeps the newest ones and drops the

@@ -52,6 +52,16 @@ final class PerAppProfileStore {
         save()
     }
 
+    /// Delete an app's row: clears overrides and stops listing it in the Per-App tab.
+    func removeApp(_ bundleId: String) {
+        profiles.removeValue(forKey: bundleId)
+        lastAccess.removeValue(forKey: bundleId)
+        var known = knownApps
+        known.removeAll { $0 == bundleId }
+        defaults.set(known, forKey: SettingsKey.knownApps)
+        save()
+    }
+
     /// Restore the effective default while keeping the remembered enable state.
     /// Built-in registry entries (Foxit char-by-char) apply here too.
     func reset(bundleId: String) {

@@ -21,6 +21,7 @@ func injectionMethod(for override: InjectionOverride, detected: InjectionMethod)
     case .charByChar: return .charByChar
     case .selection: return .selection
     case .emptyCharPrefix: return .emptyCharPrefix
+    case .syncProxy: return .syncProxy
     }
 }
 
