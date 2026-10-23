@@ -34,7 +34,10 @@ extension KeyboardShortcut {
 /// would swallow typed text.
 func recordedKeyRestore(keyCode: UInt16, modifiers: CGEventFlags) -> KeyboardShortcut? {
     guard isRestorableKey(keyCode) else { return nil }
-    let allowed = modifiers.intersection(KeyboardShortcut.allowedFlags)
+    // F1–F20 arrive with fn held; storing it would make the chord miss the bare key.
+    let allowed = modifiers
+        .intersection(KeyboardShortcut.allowedFlags)
+        .subtracting(.maskSecondaryFn)
     return KeyboardShortcut(keyCode: keyCode, modifiers: allowed.rawValue)
 }
 

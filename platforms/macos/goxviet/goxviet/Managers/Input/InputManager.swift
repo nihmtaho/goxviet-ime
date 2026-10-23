@@ -587,14 +587,16 @@ class InputManager: LifecycleManaged {
         let flags = event.flags
 
         // Single restore trigger, gated like the rest of the keyDown path so an
-        // excluded app or the toggle chord never restores first. When the key
-        // matches and the engine has something to undo, replace the composed
-        // text and swallow the key; otherwise fall through so the key behaves
-        // normally (e.g. empty ESC). Fall-through is intentional: restoreToRaw()
-        // resets engine state even when it returns no text or backspaces.
+        // excluded app, a passthrough context (iPhone Mirroring / remote desktop)
+        // or the toggle chord never restores first. When the key matches and the
+        // engine has something to undo, replace the composed text and swallow the
+        // key; otherwise fall through so the key behaves normally (e.g. empty ESC).
+        // Fall-through is intentional: restoreToRaw() resets engine state even when
+        // it returns no text or backspaces.
         let restoreSettings = SettingsManager.shared
         if settings.isEnabled,
            !InputSourceMonitor.shared.shouldSkipVietnameseProcessing(),
+           detectMethod().0 != .passthrough,
            !matchesToggleShortcut(
                primary: currentShortcut,
                secondary: currentSecondaryShortcut,
@@ -609,7 +611,7 @@ class InputManager: LifecycleManaged {
            ) {
             do {
                 let result = try RustBridgeV2.shared.restoreToRaw()
-                if !result.text.isEmpty || result.backspaceCount > 0 {
+                if restoreShouldConsume(text: result.text, backspaceCount: result.backspaceCount) {
                     injectText(result.text, backspaces: result.backspaceCount, proxy: proxy)
                     Log.info("Key restore triggered: bs=\(result.backspaceCount), text='\(result.text)'")
                     return nil
@@ -961,6 +963,11 @@ func keyRestoreShouldAttempt(enabled: Bool,
                              keyCode: UInt16,
                              flags: CGEventFlags) -> Bool {
     enabled && matchesKeyRestore(shortcut, keyCode: keyCode, flags: flags)
+}
+
+/// Swallow the restore key only when the engine actually had something to undo.
+func restoreShouldConsume(text: String, backspaceCount: Int) -> Bool {
+    !text.isEmpty || backspaceCount > 0
 }
 
 // MARK: - Word Restore Extraction
