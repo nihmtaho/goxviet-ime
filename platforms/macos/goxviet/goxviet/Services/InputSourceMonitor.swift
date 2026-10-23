@@ -232,7 +232,22 @@ class InputSourceMonitor: LifecycleManaged {
         
         Log.info("Input source changed: \(inputSourceId)")
         
-        // Check if auto-disable is enabled
+        applyInputSourceChange(to: inputSourceId)
+    }
+    
+    /// Apply the state rules for a new input source.
+    /// Internal so tests can drive transitions without a live TIS switch.
+    func applyInputSourceChange(to inputSourceId: String) {
+        // Unicode Hex Input makes the IME inoperable, so it disables unconditionally.
+        if Self.isUnicodeHexInput(inputSourceId) {
+            if !isTemporarilyDisabled {
+                temporarilyDisable()
+            }
+            return
+        }
+        
+        // Check if auto-disable is enabled. This also gates the restore on
+        // leaving Unicode Hex: with auto-restore off the user re-enables manually.
         guard SettingsManager.shared.autoDisableForNonLatin else {
             return
         }
@@ -260,8 +275,12 @@ class InputSourceMonitor: LifecycleManaged {
         }
     }
     
+    /// True when the source is Unicode Hex Input (hex code point entry must bypass the IME)
+    static func isUnicodeHexInput(_ sourceID: String?) -> Bool {
+        sourceID == "com.apple.keylayout.UnicodeHexInput"
+    }
+    
     /// Check if the input source is Latin-based
-    /// Internal: also used by InputManager to decide when to re-enable after Unicode Hex
     func isLatinInputSource(_ inputSourceId: String) -> Bool {
         // Special case: generic keylayout without specific language is usually Latin
         if inputSourceId.hasPrefix("com.apple.keylayout.") {
@@ -277,7 +296,6 @@ class InputSourceMonitor: LifecycleManaged {
     // MARK: - State Management
     
     /// Temporarily disable Vietnamese input
-    /// Internal: also called by InputManager when Unicode Hex Input becomes active
     func temporarilyDisable() {
         // Save current state
         stateBeforeDisable = SettingsManager.shared.isEnabled
@@ -306,7 +324,6 @@ class InputSourceMonitor: LifecycleManaged {
     }
     
     /// Restore Vietnamese input state
-    /// Internal: also called by InputManager when leaving Unicode Hex Input
     func restoreState() {
         guard isTemporarilyDisabled else {
             return
