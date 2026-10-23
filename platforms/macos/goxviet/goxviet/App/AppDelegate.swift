@@ -371,6 +371,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showOnboarding() {
         let view = OnboardingView {
+            LaunchAtLoginManager.shared.applyAutoEnableIfNeeded()
             self.onboardingWindow?.close()
             self.onboardingWindow = nil
         }
@@ -811,6 +812,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     // MARK: - Application Lifecycle
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // The user may have changed the login item in System Settings; reflect it, never re-register.
+        LaunchAtLoginManager.shared.refreshStatus()
+    }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // When user clicks app icon, open Settings window

@@ -30,6 +30,7 @@ struct GeneralSettingsView: View {
     
     // Restore shortcut
     @ObservedObject private var settingsManager = SettingsManager.shared
+    @ObservedObject private var launchAtLogin = LaunchAtLoginManager.shared
     @State private var isRecordingRestoreShortcut = false
     
     var body: some View {
@@ -349,6 +350,69 @@ struct GeneralSettingsView: View {
                     .padding(8)
                 } label: {
                     Label("Vietnamese Extensions", systemImage: "flag")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+
+                // System Section
+                GroupBox {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "power")
+                                .font(.system(size: 14))
+                                .foregroundColor(.accentColor)
+                                .frame(width: 20)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Launch at Login")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Start GoxViet automatically when you log in to your Mac")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Toggle("", isOn: Binding(
+                                get: { launchAtLogin.isEnabled },
+                                set: { enabled in
+                                    do {
+                                        try launchAtLogin.setEnabled(enabled)
+                                    } catch {
+                                        Log.warning("Launch at login change failed: \(error.localizedDescription)")
+                                    }
+                                }
+                            ))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                        }
+
+                        if launchAtLogin.requiresApproval {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundColor(.orange)
+                                    .font(.system(size: 12))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Approval required in System Settings")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(.orange)
+                                    Button("Open Login Items") {
+                                        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                                            NSWorkspace.shared.open(url)
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                                Spacer()
+                            }
+                            .padding(8)
+                            .background(Color.orange.opacity(0.1))
+                            .cornerRadius(6)
+                        }
+                    }
+                    .padding(8)
+                } label: {
+                    Label("System", systemImage: "gearshape.2")
                         .font(.system(size: 14, weight: .semibold))
                 }
 

@@ -49,6 +49,10 @@ enum SettingsKey {
     // MARK: - Services
     static let loggingEnabled         = "com.goxviet.ime.loggingEnabled"
 
+    // MARK: - Launch at Login
+    static let launchAtLoginEnabled      = "com.goxviet.ime.launchAtLoginEnabled"
+    static let launchAtLoginUserDisabled = "com.goxviet.ime.launchAtLoginUserDisabled"
+
     // MARK: - Feature Gap US1–US5
     static let escRestoreEnabled        = "com.goxviet.ime.escRestoreEnabled"
     static let bracketShortcutsEnabled  = "com.goxviet.ime.bracketShortcutsEnabled"
