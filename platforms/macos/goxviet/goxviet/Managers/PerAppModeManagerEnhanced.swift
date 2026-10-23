@@ -215,10 +215,12 @@ final class PerAppModeManagerEnhanced: LifecycleManaged {
     // MARK: - Mode Management
     
     private func restoreModeForCurrentApp(bundleId: String? = nil) {
+        // Smart Mode off: global state rules, per-app state is neither read nor written.
+        guard SettingsManager.shared.smartModeEnabled else { return }
         let targetBundleId = bundleId ?? currentBundleId
         guard let bundleId = targetBundleId else { return }
         
-        let savedMode = SettingsManager.shared.getPerAppMode(bundleId: bundleId)
+        let savedMode = PerAppProfileStore.shared.enabledState(for: bundleId)
         
         SettingsManager.shared.setEnabledSilently(savedMode)
         ime_enabled_v2(savedMode)

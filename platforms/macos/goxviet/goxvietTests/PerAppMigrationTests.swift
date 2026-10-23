@@ -35,6 +35,39 @@ final class PerAppMigrationTests: XCTestCase {
         XCTAssertTrue(reloaded.enabledState(for: "com.example.a"))
     }
 
+    // MARK: - Capacity and change notification
+
+    /// More than 100 remembered modes keeps the newest ones and drops the
+    /// least recently accessed entry.
+    func testLRUEvictsOldestModeAtCapacity() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        for i in 0..<100 {
+            store.setEnabled(true, for: "com.test.app\(i)")
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        XCTAssertEqual(store.allProfiles.filter { $0.enabled != nil }.count, 100)
+
+        store.setEnabled(true, for: "com.test.new")
+
+        XCTAssertEqual(store.allProfiles.filter { $0.enabled != nil }.count, 100)
+        XCTAssertNil(store.profile(for: "com.test.app0").enabled,
+                     "least recently used entry should be evicted")
+        XCTAssertTrue(store.enabledState(for: "com.test.new"))
+    }
+
+    func testChangeNotificationFiresOnWrite() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = PerAppProfileStore(defaults: defaults)
+        let notified = expectation(forNotification: .perAppModesChanged, object: nil)
+        store.setEnabled(true, for: "com.test.notify")
+        wait(for: [notified], timeout: 1)
+    }
+
     // MARK: - Migration safety
 
     private func makeDefaults() -> (UserDefaults, String) {

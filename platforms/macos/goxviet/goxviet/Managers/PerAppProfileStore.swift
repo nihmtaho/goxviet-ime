@@ -1,10 +1,13 @@
 import Foundation
 
 final class PerAppProfileStore {
-    nonisolated(unsafe) static var shared: PerAppProfileStore!
+    static let shared = PerAppProfileStore()
 
     private static let legacyProfilesKey = "perAppInjectionProfiles"
     private static let delayMigrationKey = "com.goxviet.ime.perAppProfilesMigrated"
+
+    /// Cap on remembered enable states; the least recently accessed one is evicted.
+    private static let maxModeEntries = 100
 
     /// Built-in strategy registry: bundle id → injection method used when the user
     /// has not set an explicit profile (Foxit PDF Reader needs char-by-char).
@@ -15,6 +18,9 @@ final class PerAppProfileStore {
     private let defaults: UserDefaults
     private var profiles: [String: PerAppProfile] = [:]
 
+    /// In-memory LRU access times. Not persisted — rebuilt from usage at runtime.
+    private var lastAccess: [String: Date] = [:]
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         load()
@@ -23,6 +29,7 @@ final class PerAppProfileStore {
     // MARK: - Profile Access
 
     func profile(for bundleId: String) -> PerAppProfile {
+        lastAccess[bundleId] = Date()
         if let stored = profiles[bundleId] { return stored }
         return PerAppProfile(
             bundleId: bundleId,
@@ -61,16 +68,79 @@ final class PerAppProfileStore {
     }
 
     func setEnabled(_ enabled: Bool, for bundleId: String) {
+        if profiles[bundleId]?.enabled == nil {
+            enforceModeCapacity()
+        }
         var profile = profile(for: bundleId)
         profile.enabled = enabled
+        if enabled { recordKnownApp(bundleId) }
         setProfile(profile)
+    }
+
+    // MARK: - Known Apps
+
+    var knownApps: [String] {
+        defaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
+    }
+
+    /// Remembered apps mapped to their effective enable state.
+    var knownAppsWithStates: [String: Bool] {
+        knownApps.reduce(into: [:]) { result, bundleId in
+            result[bundleId] = enabledState(for: bundleId)
+        }
+    }
+
+    private func recordKnownApp(_ bundleId: String) {
+        guard !bundleId.isEmpty else { return }
+        var known = knownApps
+        guard !known.contains(bundleId) else { return }
+        guard known.count < Self.maxModeEntries else {
+            Log.warning("Known apps at capacity (\(Self.maxModeEntries)). Not recording: \(bundleId)")
+            return
+        }
+        known.append(bundleId)
+        defaults.set(known, forKey: SettingsKey.knownApps)
+    }
+
+    /// Evict the least recently used remembered mode. Injection-only profiles
+    /// (no remembered enable state) are left alone.
+    private func enforceModeCapacity() {
+        let modeKeys = profiles.keys.filter { profiles[$0]?.enabled != nil }
+        guard modeKeys.count >= Self.maxModeEntries,
+              let victim = modeKeys.min(by: {
+                  (lastAccess[$0] ?? .distantPast) < (lastAccess[$1] ?? .distantPast)
+              })
+        else { return }
+        // Keep any injection overrides the user configured; only the remembered
+        // enable state is evicted.
+        profiles[victim]?.enabled = nil
+        lastAccess.removeValue(forKey: victim)
+        Log.info("Per-app LRU eviction: cleared remembered mode for \(victim)")
+    }
+
+    /// Drop every remembered profile and the known-apps list.
+    func clearAll() {
+        profiles.removeAll()
+        lastAccess.removeAll()
+        defaults.removeObject(forKey: SettingsKey.perAppProfiles)
+        defaults.removeObject(forKey: SettingsKey.knownApps)
+        notifyChange()
     }
 
     // MARK: - Persistence
 
     @discardableResult
     private func save() -> Bool {
-        write(profiles)
+        let written = write(profiles)
+        notifyChange()
+        return written
+    }
+
+    /// Same name/payload as the old settings manager so existing observers keep working.
+    private func notifyChange() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .perAppModesChanged, object: nil)
+        }
     }
 
     private func write(_ profiles: [String: PerAppProfile]) -> Bool {

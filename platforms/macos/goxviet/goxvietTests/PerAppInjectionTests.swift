@@ -18,9 +18,6 @@ final class PerAppInjectionTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "perAppInjectionProfiles")
         UserDefaults.standard.removeObject(forKey: "com.goxviet.ime.perAppProfiles")
         UserDefaults.standard.removeObject(forKey: "com.goxviet.ime.perAppProfilesMigrated")
-        if PerAppProfileStore.shared == nil {
-            PerAppProfileStore.shared = PerAppProfileStore()
-        }
         manager = PerAppProfileStore.shared
         // Clear any persisted profiles for a clean slate
         for profile in manager.allProfiles {

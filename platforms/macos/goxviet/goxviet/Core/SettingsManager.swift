@@ -479,175 +479,36 @@ final class SettingsManager: ObservableObject {
     
     // MARK: - Per-App Mode Management
 
-    /// Maximum number of per-app settings to store (prevents unbounded memory growth)
-    private static let MAX_PER_APP_ENTRIES = 100
-
-    /// In-memory LRU access-time tracker for per-app mode entries.
-    /// Not persisted — rebuilt from usage at runtime.  Used to evict the
-    /// least-recently-used entry when the dictionary reaches MAX_PER_APP_ENTRIES.
-    private var perAppLastAccess: [String: Date] = [:]
-
-    /// Get the saved mode for a specific app
-    /// Returns false (disabled/English) by default if no specific setting exists
+    /// Get the saved mode for a specific app.
+    /// Unknown apps have no remembered choice and resolve to English.
     func getPerAppMode(bundleId: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-
-        // Stamp access time for LRU eviction decisions
-        perAppLastAccess[bundleId] = Date()
-
-        guard let dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] else {
-            return false  // Default: disabled (English mode)
-        }
-
-        return dict[bundleId] ?? false
+        PerAppProfileStore.shared.enabledState(for: bundleId)
     }
-    
+
     /// Save the mode for a specific app
     func setPerAppMode(bundleId: String, enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        var dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        
-        let isNewApp = (dict[bundleId] == nil)
-        
+        let store = PerAppProfileStore.shared
+
         // If this is a new app and the user has not enabled Vietnamese yet,
         // do NOT create a tracking entry. Keep default = disabled without persisting.
-        if isNewApp && enabled == false {
+        if !enabled, store.profile(for: bundleId).enabled == nil {
             Log.info("Per-app skip save (new app, still English): \(bundleId)")
             return
         }
-        
-        // For a new app with enabled == true, enforce capacity via LRU eviction
-        if isNewApp && dict.count >= Self.MAX_PER_APP_ENTRIES {
-            // Evict the least-recently-used entry instead of silently dropping the new one
-            if let lruKey = perAppLastAccess.min(by: { $0.value < $1.value })?.key {
-                dict.removeValue(forKey: lruKey)
-                perAppLastAccess.removeValue(forKey: lruKey)
-                Log.info("Per-app LRU eviction: removed \(lruKey) to make room for \(bundleId)")
-            } else {
-                // Fallback: evict the first arbitrary entry if no access history exists
-                if let firstKey = dict.keys.first {
-                    dict.removeValue(forKey: firstKey)
-                    Log.info("Per-app eviction (no history): removed \(firstKey)")
-                }
-            }
-        }
 
-        // Stamp access time for LRU tracking
-        perAppLastAccess[bundleId] = Date()
-        
-        // Store/update the state
-        dict[bundleId] = enabled
-        
-        // Record as known app only when Vietnamese is enabled at least once
-        if enabled {
-            recordKnownApp(bundleId: bundleId)
-        }
-        
-        userDefaults.set(dict, forKey: SettingsKey.perAppModes)
-        
+        store.setEnabled(enabled, for: bundleId)
         Log.info("Per-app mode saved: \(bundleId) = \(enabled ? "Vietnamese" : "English")")
-        postNotification(.perAppModesChanged, value: nil)
     }
-    
-    /// Clear per-app settings for a specific app
-    func clearPerAppMode(bundleId: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        var dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        dict.removeValue(forKey: bundleId)
-        userDefaults.set(dict, forKey: SettingsKey.perAppModes)
-        
-        removeKnownApp(bundleId: bundleId)
-        
-        Log.info("Per-app mode cleared: \(bundleId)")
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    /// Get all per-app settings
-    func getAllPerAppModes() -> [String: Bool] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-    }
-    
+
     /// Clear all per-app settings
     func clearAllPerAppModes() {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        userDefaults.removeObject(forKey: SettingsKey.perAppModes)
-        userDefaults.removeObject(forKey: SettingsKey.knownApps)
+        PerAppProfileStore.shared.clearAll()
         Log.info("All per-app modes cleared")
-        postNotification(.perAppModesChanged, value: nil)
     }
-    
-    /// Get count of stored per-app settings
-    func getPerAppModesCount() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        let dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        return dict.count
-    }
-    
-    /// Check if per-app settings is at capacity
-    func isPerAppModesAtCapacity() -> Bool {
-        return getPerAppModesCount() >= Self.MAX_PER_APP_ENTRIES
-    }
-    
-    // MARK: - Known Apps Tracking
-    
-    private func recordKnownApp(bundleId: String) {
-        guard !bundleId.isEmpty else { return }
-        
-        var known = userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-        
-        if known.contains(bundleId) { return }
-        
-        if known.count >= Self.MAX_PER_APP_ENTRIES {
-            Log.warning("Known apps at capacity (\(Self.MAX_PER_APP_ENTRIES)). Not recording: \(bundleId)")
-            return
-        }
-        
-        known.append(bundleId)
-        userDefaults.set(known, forKey: SettingsKey.knownApps)
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    private func removeKnownApp(bundleId: String) {
-        var known = userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-        guard let idx = known.firstIndex(of: bundleId) else { return }
-        known.remove(at: idx)
-        userDefaults.set(known, forKey: SettingsKey.knownApps)
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    /// Get all known apps (bundle IDs)
-    func getKnownApps() -> [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-    }
-    
+
     /// Get a map of known apps -> effective enabled state
     func getKnownAppsWithStates() -> [String: Bool] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        let known = getKnownApps()
-        guard !known.isEmpty else { return [:] }
-        
-        var result: [String: Bool] = [:]
-        for bundleId in known {
-            result[bundleId] = getPerAppMode(bundleId: bundleId)
-        }
-        return result
+        PerAppProfileStore.shared.knownAppsWithStates
     }
     
     /// Get human-readable app name from bundle ID

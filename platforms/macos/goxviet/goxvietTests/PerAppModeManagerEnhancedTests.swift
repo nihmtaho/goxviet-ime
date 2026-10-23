@@ -233,25 +233,30 @@ final class PerAppModeManagerEnhancedTests: XCTestCase {
     }
     
     func testSetStateRequiresSmartMode() throws {
-        manager.start()
         SettingsManager.shared.smartModeEnabled = false
+        defer { SettingsManager.shared.smartModeEnabled = true }
+        manager.start()
         
         guard let bundleId = manager.getCurrentBundleId() else {
             XCTFail("No current app")
             return
         }
         
-        let originalState = SettingsManager.shared.getPerAppMode(bundleId: bundleId)
+        let before = PerAppProfileStore.shared.profile(for: bundleId)
         
         // Try to save (should be ignored)
-        manager.setStateForCurrentApp(!originalState)
+        manager.setStateForCurrentApp(true)
         
-        // Verify not changed (Smart Mode disabled)
-        let newState = SettingsManager.shared.getPerAppMode(bundleId: bundleId)
-        // Note: This might still change because AppState doesn't check Smart Mode
-        // This is a test of expected behavior
+        XCTAssertEqual(PerAppProfileStore.shared.profile(for: bundleId), before,
+                       "Smart Mode off must not write the per-app store")
         
         manager.stop()
+    }
+    
+    func testUnknownAppResolvesToEnglish() {
+        let bundleId = "com.example.unknown.\(UUID().uuidString)"
+        XCTAssertFalse(SettingsManager.shared.getPerAppMode(bundleId: bundleId))
+        XCTAssertFalse(PerAppProfileStore.shared.enabledState(for: bundleId))
     }
     
     // MARK: - App Switch Performance Tests
