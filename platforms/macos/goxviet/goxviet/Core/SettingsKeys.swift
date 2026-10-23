@@ -39,6 +39,9 @@ enum SettingsKey {
 
     // MARK: - Update Manager
     static let lastUpdateCheck        = "com.goxviet.ime.lastUpdateCheck"
+    static let pendingUpdatePath      = "com.goxviet.ime.pendingUpdatePath"
+    static let pendingUpdateVersion   = "com.goxviet.ime.pendingUpdateVersion"
+    static let pendingUpdateNotes     = "com.goxviet.ime.pendingUpdateNotes"
 
     // MARK: - App Lifecycle
     static let lastKnownVersion       = "com.goxviet.ime.lastKnownVersion"
