@@ -1,0 +1,82 @@
+---
+title: GoxViet
+updated: 2026-11-20
+---
+# Bộ gõ tiếng Việt Telex/VNI cho người Việt: engine Rust dùng chung, app macOS bằng Swift, Windows mới dừng ở tài liệu.
+
+## Run & verify
+
+Test core (chạy 2026-11-20, xanh):
+
+```bash
+cd core && cargo test
+```
+
+→ 908 test (766 lib + 24 file `core/tests` + 71 doctest), 0 failed, 44 ignored.
+Hai cổng corpus: tiếng Việt ≥ 99.0% (`core/tests/vietnamese_corpus_test.rs`),
+tiếng Anh ≥ 96.5% (`core/tests/english_corpus_test.rs`); đo 2026-10-17 được
+99.04% và 96.858%, floor trong code đúng hai số đó.
+
+Test app macOS (chạy 2026-11-15, xanh; **chưa** chạy lại 2026-11-20):
+
+```bash
+cd platforms/macos/goxviet
+xcodebuild test -project goxviet.xcodeproj -scheme goxviet -destination 'platform=macOS'
+```
+
+→ 172 test, `** TEST SUCCEEDED **`. Working tree hôm nay vẫn đếm được 172
+`func test` trong `goxvietTests`, nhưng có diff chưa commit nên coi là chưa xác nhận.
+
+Kiểm tài liệu này: `bash scripts/check-docs.sh docs/PROJECT.md` → không in gì, exit 0.
+
+Chạy app: `./scripts/rust_build_lib_universal_for_macos.sh` (ra
+`platforms/macos/goxviet/libgoxviet_core.a`, chỉ arm64) → mở
+`platforms/macos/goxviet/goxviet.xcodeproj`, scheme `goxviet`, Cmd+R → cấp quyền
+Accessibility. Release: `./scripts/build-release.sh <version>` rồi
+`create-dmg.sh`, `release.sh` (cần chứng thư ký và notarytool; chưa chạy lần nào
+trong phiên này).
+
+Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng Anh, `ddc ` → `đc `.
+
+## Module map
+
+- `core/src/infrastructure/engine` → máy trạng thái gõ: buffer, xử lý phím, transform, restore → dễ vỡ nhất ở `key_handling/` và `restore/` (thứ tự khoá/dấu, auto-restore); toàn bộ gap 4.x đã ghi nằm ở đây.
+- `core/src/infrastructure/adapters` → Telex/VNI, validator FSM, phát hiện tiếng Anh → dễ vỡ khi bảng FSM hoặc file `.bin` lệch với `core/tests/data/` và `.docs/features/core-engine/data/*.txt`.
+- `core/src/presentation/ffi` → C ABI v2 (out-param + status code) → dễ vỡ khi quên `ime_free_string_v2` (rò rỉ) hoặc để panic lọt qua biên FFI.
+- `core/src/domain` + `core/src/application` → port và use case thuần, không I/O → sửa một port là phải sửa cả 4 adapter.
+- `core/src/features/encoding.rs` → converter TCVN3/VNI/CP1258, chỉ được `features/mod.rs` re-export, chưa nơi nào gọi.
+- `platforms/macos/goxviet/goxviet/Managers/Input` + `Managers/Injection` → CGEventTap → `RustBridgeV2` → chèn chữ (Accessibility / clipboard / selection) → dễ vỡ ở quyền Accessibility, app đích chặn AX, delay; `InputManager.swift` là file rủi ro nhất.
+- `platforms/macos/goxviet/goxviet/UI` + `Core/SettingsManager.swift` + `Core/SettingsKeys.swift` → Settings SwiftUI trên UserDefaults → dễ vỡ khi key trong `SettingsKeys.swift` lệch với chỗ đọc lúc chạy.
+- `scripts/` → build arm64, DMG, notarize, quản lý từ điển (`manage_dict.py`) → dễ vỡ vì phụ thuộc chứng thư/Apple ID và `cargo clean` mỗi lần build.
+- `platforms/windows` → chỉ có `AGENT.override.md`, chưa có code → TSF Phase 4 chưa bắt đầu.
+
+## Features
+
+| Tính năng | Trạng thái | Dừng ở | Tài liệu |
+|---|---|---|---|
+| Gõ Telex (`w`→`ư`, `ươ` nhanh, đặt dấu cũ/mới) | done | | |
+| Gõ VNI (phím số, dấu gõ sớm trước coda) | done | | |
+| Tự khôi phục tiếng Anh (auto-restore, keep phụ âm lặp) | done | | |
+| Cổng chính tả âm tiết (FSM) | done | | |
+| Gõ tắt / từ viết tắt, chạy được cả qua FFI | done | | `.docs/guides/text-expansion-guide.md` |
+| Tự viết hoa sau dấu câu (mặc định tắt) | done | | |
+| Khôi phục từ gốc bằng phím tự chọn (Key Restore) | done | | `.docs/specs/2026-10-23-key-restore-design.md` |
+| Chế độ theo ứng dụng (Smart Mode) | done | | |
+| Chèn chữ theo app: Accessibility / clipboard / selection + delay | done | | |
+| Bảng mã đầu ra TCVN3 / VNI / CP1258 | in progress | converter + unit test trong `core/src/features/encoding.rs` đã xong; không nơi nào gọi, FFI và Settings chưa nối | `.docs/guides/output-encoding-guide.md` |
+| Tự cập nhật qua GitHub Releases | done | | |
+| Khởi động cùng máy, menu bar, onboarding | done | | |
+| Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
+| Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
+
+## Decisions
+
+- Core Rust + lớp nền tảng native, FFI v2 dùng out-param và status code, v1 đã xoá ở 3.0.0 — vì struct trả về làm vỡ ABI Swift, và mỗi engine giữ config riêng thay vì global state.
+- Không port quirk của bản tham chiếu (mục 4.15–4.21 trong `.docs/features/core-engine/gap-sweep-2026-10-20.md`) — vì chúng xoá chữ người dùng thật đã gõ, ví dụ `off`→`of`.
+- Dùng git, nhánh mặc định `main` (`origin/HEAD`); `feature/*` / `bugfix/*` / `hotfix/*` → PR → squash merge, Conventional Commits — chi tiết ở `.rules`.
+
+## Next
+
+1. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
+2. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
+3. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.
