@@ -146,28 +146,18 @@ mod tests {
 
     #[test]
     fn test_nghieem_bug_fix() {
-        let mut e = Engine::new();
-        e.set_method(0); // Telex
-        e.set_enabled(true);
-
-        // Test patterns with "ngh" prefix
-        let result = type_word(&mut e, "nghia");
-
-        e = Engine::new();
-        e.set_method(0);
-        e.set_enabled(true);
-        let result = type_word(&mut e, "nghiaa");
-
-        e = Engine::new();
-        e.set_method(0);
-        e.set_enabled(true);
-        let result = type_word(&mut e, "nghie");
-
-        e = Engine::new();
-        e.set_method(0);
-        e.set_enabled(true);
-        let result = type_word(&mut e, "nghiee");
-        assert_eq!(result, "nghiê", "nghiee should become nghiê");
+        // Every "ngh" + vowel pattern must survive the tone/circumflex path.
+        for (input, expected) in [
+            ("nghia", "nghia"),
+            ("nghiaa", "nghiâ"),
+            ("nghie", "nghie"),
+            ("nghiee", "nghiê"),
+        ] {
+            let mut e = Engine::new();
+            e.set_method(0); // Telex
+            e.set_enabled(true);
+            assert_eq!(type_word(&mut e, input), expected, "'{input}'");
+        }
     }
 
     #[test]

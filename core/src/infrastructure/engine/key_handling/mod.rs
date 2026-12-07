@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(r2.backspace, 1, "should backspace 1");
         assert!(r2.key_consumed(), "trigger key should be consumed");
         let out: String = (0..r2.count as usize)
-            .filter_map(|i| unsafe { char::from_u32(*r2.chars.offset(i as isize)) })
+            .filter_map(|i| unsafe { char::from_u32(*r2.chars.add(i)) })
             .collect();
         assert_eq!(out, "✅");
     }
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(r3.backspace, 1);
         assert!(r3.key_consumed());
         let out: String = (0..r3.count as usize)
-            .filter_map(|i| unsafe { char::from_u32(*r3.chars.offset(i as isize)) })
+            .filter_map(|i| unsafe { char::from_u32(*r3.chars.add(i)) })
             .collect();
         assert_eq!(out, "✅");
     }
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(r2.backspace, 1, "backspace 1 to remove -");
         assert!(r2.key_consumed(), "> should be consumed by shortcut");
         let out: String = (0..r2.count as usize)
-            .filter_map(|i| unsafe { char::from_u32(*r2.chars.offset(i as isize)) })
+            .filter_map(|i| unsafe { char::from_u32(*r2.chars.add(i)) })
             .collect();
         assert_eq!(out, "→");
     }

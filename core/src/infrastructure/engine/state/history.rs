@@ -408,7 +408,7 @@ mod tests {
 
         // Push more than capacity (15 entries, capacity is 10)
         for i in 0..15 {
-            let s: String = std::iter::repeat('a').take(i + 1).collect();
+            let s: String = std::iter::repeat_n('a', i + 1).collect();
             history.push(&make_buffer(&s), &make_raw_input(&s));
         }
 

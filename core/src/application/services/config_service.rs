@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn test_service_default() {
-        let service = ConfigService::default();
+        let service = ConfigService;
         let config = EngineConfig::default();
         assert!(service.validate(&config).is_ok());
     }

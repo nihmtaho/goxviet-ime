@@ -362,7 +362,7 @@ mod tests {
     #[test]
     fn test_detection_result_clone_copy() {
         let result = DetectionResult::vietnamese(ConfidenceLevel::High);
-        let cloned = result.clone();
+        let cloned = result;
         let copied = result;
 
         assert_eq!(result, cloned);

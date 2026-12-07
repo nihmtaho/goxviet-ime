@@ -76,7 +76,6 @@ pub use crate::infrastructure::external::english::phonotactic::{
 
 // Flat re-exports for direct access
 pub use self::buffer::raw_input_buffer;
-pub use self::buffer::rebuild;
 pub use self::features::shortcut;
 pub use self::state::history;
 pub use self::transform::syllable;

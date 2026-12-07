@@ -7,7 +7,6 @@
 #[allow(clippy::module_inception)]
 pub mod buffer;
 pub mod raw_input_buffer;
-pub mod rebuild;
 
 pub use buffer::{Buffer, Char, MAX};
 pub use raw_input_buffer::RawInputBuffer;

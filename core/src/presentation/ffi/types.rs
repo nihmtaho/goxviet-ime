@@ -5,38 +5,10 @@
 
 use std::os::raw::{c_char, c_int};
 
-/// FFI-safe result type
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FfiResult {
-    /// Success/failure status
-    pub success: bool,
-    /// Error code (0 = success)
-    pub error_code: c_int,
-}
-
-impl FfiResult {
-    /// Create success result
-    pub const fn ok() -> Self {
-        Self {
-            success: true,
-            error_code: 0,
-        }
-    }
-
-    /// Create error result
-    pub const fn err(code: c_int) -> Self {
-        Self {
-            success: false,
-            error_code: code,
-        }
-    }
-}
-
 /// FFI-safe string pointer (UTF-8, null-terminated)
 ///
 /// # Safety
-/// - Caller must free using `ime_free_string()`
+/// - Caller must free using `ime_free_string_v2()`
 /// - Must not be null
 /// - Must be valid UTF-8
 pub type FfiString = *mut c_char;
@@ -78,37 +50,10 @@ pub enum FfiToneStyle {
     New = 1,
 }
 
-/// FFI-safe configuration struct
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub struct FfiConfig {
-    /// Input method
-    pub input_method: FfiInputMethod,
-    /// Tone placement style
-    pub tone_style: FfiToneStyle,
-    /// Enable smart mode
-    pub smart_mode: bool,
-    /// Enable shortcuts
-    pub enable_shortcuts: bool,
-}
-
-impl Default for FfiConfig {
-    fn default() -> Self {
-        Self {
-            input_method: FfiInputMethod::Telex,
-            tone_style: FfiToneStyle::New,
-            smart_mode: true,
-            enable_shortcuts: true,
-        }
-    }
-}
-
 // ============================================================
-// v2 ONLY - v1 FfiProcessResult removed in v3.0.0
+// v2 ONLY - v1 FfiConfig/FfiResult removed with the v1 API
 // ============================================================
-// Use FfiProcessResult_v2 instead (out parameter pattern for ABI safety)
-
-// End of v1 types (legacy)
+// Use FfiConfig_v2 and FfiStatusCode instead
 
 // ============================================================================
 // FFI API v2 - Out Parameter Pattern (Fixes Swift ABI Issue)
@@ -283,20 +228,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_ffi_result_ok() {
-        let result = FfiResult::ok();
-        assert!(result.success);
-        assert_eq!(result.error_code, 0);
-    }
-
-    #[test]
-    fn test_ffi_result_err() {
-        let result = FfiResult::err(42);
-        assert!(!result.success);
-        assert_eq!(result.error_code, 42);
-    }
-
-    #[test]
     fn test_ffi_input_method_default() {
         let method = FfiInputMethod::default();
         assert_eq!(method, FfiInputMethod::Telex);
@@ -306,15 +237,6 @@ mod tests {
     fn test_ffi_tone_style_default() {
         let style = FfiToneStyle::default();
         assert_eq!(style, FfiToneStyle::New);
-    }
-
-    #[test]
-    fn test_ffi_config_default() {
-        let config = FfiConfig::default();
-        assert_eq!(config.input_method, FfiInputMethod::Telex);
-        assert_eq!(config.tone_style, FfiToneStyle::New);
-        assert!(config.smart_mode);
-        assert!(config.enable_shortcuts);
     }
 
     #[test]
@@ -328,8 +250,6 @@ mod tests {
     #[test]
     fn test_ffi_types_are_repr_c() {
         // Ensure all FFI types are properly aligned and sized
-        // FfiResult has bool + c_int, with padding
-        assert!(std::mem::size_of::<FfiResult>() >= std::mem::size_of::<c_int>());
         assert_eq!(
             std::mem::size_of::<FfiInputMethod>(),
             std::mem::size_of::<c_int>()

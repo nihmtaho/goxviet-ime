@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn test_diacritic_type_variants() {
-        let types = vec![
+        let types = [
             DiacriticType::Circumflex,
             DiacriticType::Horn,
             DiacriticType::Breve,
@@ -319,7 +319,7 @@ mod tests {
     fn test_diacritic_type_clone_copy() {
         let d1 = DiacriticType::Circumflex;
         let d2 = d1; // Copy
-        let d3 = d1.clone(); // Clone
+        let d3 = d1; // Clone
 
         assert_eq!(d1, d2);
         assert_eq!(d1, d3);

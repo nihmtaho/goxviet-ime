@@ -539,8 +539,8 @@ mod tests {
 
         // Should allow transform (backspace > 0 means it's transforming)
         // or at least not reject it
-        assert_eq!(
-            e.state.is_english_word, false,
+        assert!(
+            !e.state.is_english_word,
             "Should still allow Vietnamese transforms after typing 'o'"
         );
     }

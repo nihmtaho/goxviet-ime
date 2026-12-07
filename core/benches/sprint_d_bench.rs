@@ -107,7 +107,7 @@ fn bench_keystroke_with_config(c: &mut Criterion) {
 
     for key_char in ['a', 's', 'e', 'w', 'd'] {
         group.bench_with_input(BenchmarkId::new("key", key_char), &key_char, |b, &ch| {
-            let keycode = goxviet_core::utils::char_to_key(ch) as u16;
+            let keycode = goxviet_core::utils::char_to_key(ch);
             let event = KeyEvent::new(keycode, false, false, false, false);
             b.iter(|| {
                 let result = processor.lock().unwrap().process_key(black_box(event));

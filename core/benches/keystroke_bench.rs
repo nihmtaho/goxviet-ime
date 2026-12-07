@@ -8,14 +8,7 @@ use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughpu
 use goxviet_core::utils::{engine_with_method, type_word};
 
 const WORDS: [&str; 8] = [
-    "truongwf",
-    "nguyeenx",
-    "dduowngf",
-    "vieetj",
-    "khong",
-    "nghieemj",
-    "thuowng",
-    "ddi",
+    "truongwf", "nguyeenx", "dduowngf", "vieetj", "khong", "nghieemj", "thuowng", "ddi",
 ];
 
 fn keystroke_latency(c: &mut Criterion) {

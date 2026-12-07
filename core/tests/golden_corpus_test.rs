@@ -170,7 +170,9 @@ impl<'a> Reader<'a> {
 }
 
 /// Profile name → ordered (input, expected) pairs.
-fn load_profiles(path: &str) -> Result<Vec<(String, Vec<(String, String)>)>, String> {
+type Profiles = Vec<(String, Vec<(String, String)>)>;
+
+fn load_profiles(path: &str) -> Result<Profiles, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read golden snapshot {}: {}", path, e))?;
     let mut reader = Reader::new(&text);

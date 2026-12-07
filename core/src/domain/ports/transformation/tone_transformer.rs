@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn test_tone_strategy_variants() {
-        let strategies = vec![
+        let strategies = [
             ToneStrategy::Modern,
             ToneStrategy::Traditional,
             ToneStrategy::Auto,
