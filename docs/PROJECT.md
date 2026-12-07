@@ -12,16 +12,16 @@ Test core (chạy 2026-12-07, xanh):
 cd core && cargo test
 ```
 
-→ 862 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+→ 863 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
 Bốn cổng corpus, đo 2026-12-07:
 - tiếng Việt 99,05% (modern, không auto-restore) — floor 99,0%
 - tiếng Việt 98,94% (shipped: auto-restore + dấu cách cuối từ) — floor 98,5%
 - tiếng Việt 98,68% (traditional) — floor 98,5%
-- tiếng Anh 97,43% — floor 97,0%; riêng các từ có trong từ điển Anh của ta: 98,26% — floor 98,0%
+- tiếng Anh 97,45% — floor 97,0%; riêng các từ có trong từ điển Anh của ta: 98,27% — floor 98,0%
 
 Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.599 ns/phím (bar 1.700).
 
-Test app macOS (chạy 2026-11-15, xanh; **chưa** chạy lại 2026-11-20):
+Test app macOS (chạy 2026-12-07, xanh):
 
 ```bash
 cd platforms/macos/goxviet
@@ -83,7 +83,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 
 ## Next
 
-1. Gia cố engine xong theo `docs/tasks/2026-12-07-engine-hardening.md`; việc tiếp: mô hình tần suất để phân xử từ hai nghĩa (`this`/`thí`), và hai file còn 86%/72% trùng (`data/vowel.rs`, `utils.rs`).
+1. Đợt gia cố + 4 việc tiếp theo đã xong. Còn mở: setting "ưu tiên tiếng Anh khi từ có hai nghĩa" (opt-in, cần FFI + Settings — `docs/adr/0002-ambiguous-words-not-frequency.md`), và quyết định `core/src/features/encoding.rs` (nối hay xoá).
 2. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
 3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
 4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.
