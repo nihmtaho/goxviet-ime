@@ -182,10 +182,37 @@ impl EngineState {
                         // `w` acting as a vowel (B1) makes English `w` words render as
                         // Vietnamese (`wars` → `ứa`). The raw dictionary word is the
                         // evidence, so it wins — scoped to `w` so `test`→`tét` keeps.
+                        //
+                        // A shape diacritic no English typo produces (`ê`, `ô`, `â`,
+                        // `ơ`, `ư`, `ă`, `đ`) is the third signal: `keep` renders
+                        // `kêp`, structurally legal (K+ê+P) but not a word, and the
+                        // doubled `ee` would otherwise keep it. Real words are
+                        // already protected by `keep` above (`bát` is `bats`).
+                        let shaped_render = self.method == 0
+                            && buffer_str.chars().any(|c| {
+                                matches!(
+                                    c,
+                                    'ê' | 'ô'
+                                        | 'â'
+                                        | 'ơ'
+                                        | 'ư'
+                                        | 'ă'
+                                        | 'đ'
+                                        | 'Ê'
+                                        | 'Ô'
+                                        | 'Â'
+                                        | 'Ơ'
+                                        | 'Ư'
+                                        | 'Ă'
+                                        | 'Đ'
+                                )
+                            });
                         if !already_english
                             && (raw_has_w
                                 || (!keep
-                                    && (!has_doubled_key || self.is_buffer_invalid_vietnamese())))
+                                    && (shaped_render
+                                        || !has_doubled_key
+                                        || self.is_buffer_invalid_vietnamese())))
                         {
                             restore = true;
                         }

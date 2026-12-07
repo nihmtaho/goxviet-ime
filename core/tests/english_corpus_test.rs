@@ -10,8 +10,8 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-/// Measured 96.858% on 2026-10-17, rounded down to the nearest 0.5%.
-const FLOOR_PERCENT: f64 = 96.5;
+/// Measured 97.14% on 2026-12-07 after T4, rounded down.
+const FLOOR_PERCENT: f64 = 97.0;
 
 fn corpus_words() -> Vec<String> {
     let text = fs::read_to_string("tests/data/english_100k.txt")
@@ -115,10 +115,12 @@ fn dictionary_words_stay_english() {
         println!("  '{}' -> '{}'", word, output);
     }
 
-    // Pinned at the measured value (2026-12-07: 96,56%). T4 raises this toward
-    // 100% by checking the dictionary against the raw keystrokes instead of the
-    // rendered word; until then this floor only stops the number getting worse.
-    const DICT_FLOOR_PERCENT: f64 = 96.5;
+    // Pinned at the measured value (2026-12-07: 97,03% after T4).
+    // 100% is not reachable without frequency data: the words still failing
+    // (`this`→`thí`, `there`→`thể`, `been`→`bên`) render to *valid* Vietnamese
+    // syllables, and preferring English there is a frequency judgement, not a
+    // bug fix. See docs/specs/2026-12-07-engine-hardening.md.
+    const DICT_FLOOR_PERCENT: f64 = 97.0;
     assert!(
         rate >= DICT_FLOOR_PERCENT,
         "dictionary words below pinned floor: {:.2}% < {:.2}% ({} failures)",
@@ -126,4 +128,23 @@ fn dictionary_words_stay_english() {
         DICT_FLOOR_PERCENT,
         failures.len()
     );
+}
+
+/// The words T4 rescued, pinned by name.
+///
+/// The corpus floors are percentages, so losing three words hides inside the
+/// rounding. These are the shapes that were unreachable before: a known English
+/// word whose Telex render is not a Vietnamese syllable.
+#[test]
+fn words_rescued_from_a_vietnamese_render() {
+    for word in ["keep", "took", "things"] {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        let output = common::type_word(&mut engine, &format!("{} ", word));
+        assert_eq!(
+            output.strip_suffix(' ').unwrap_or(&output),
+            word,
+            "'{word}' must survive auto-restore"
+        );
+    }
 }

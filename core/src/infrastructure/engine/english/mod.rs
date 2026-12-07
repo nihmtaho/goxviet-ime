@@ -200,6 +200,35 @@ impl EngineState {
             return false;
         }
 
+        // Priority 1c: positive English evidence from the raw keystrokes.
+        //
+        // Everything above reads the *rendered* buffer, and a render carrying a
+        // Vietnamese diacritic never looks English: `keep` renders `kêp`, `looks`
+        // renders `lốk`, neither is a syllable any validator or phonotactic score
+        // accepts, so 600 of our own dictionary words died here. The raw run is
+        // what the user actually typed, and a dictionary hit there is evidence the
+        // render cannot overrule.
+        //
+        // It sits *below* both Vietnamese checks on purpose: the Telex keys of a
+        // real Vietnamese word are often an English word too — `bát` is typed
+        // "bats", `cúp` is "cups", `ban` is "ban" — so a structurally valid render
+        // keeps winning those. What is left for this rule is the shape where the
+        // render is not Vietnamese at all (`kêp`, `thíng`, `pải`).
+        // Telex only: VNI spells diacritics with digits, so a VNI raw run is not
+        // an English word and restoring it would paste the digit back (`Kong6`).
+        let ascii_letters_only =
+            self.method == 0 && self.raw_input.iter().all(|(k, _, _)| !keys::is_number(k));
+        if self.raw_input.len() >= 3 && ascii_letters_only && self.is_raw_input_valid_english() {
+            let raw: String = self
+                .raw_input
+                .iter()
+                .filter_map(|(k, _, _)| crate::utils::key_to_char(k, false))
+                .collect();
+            if crate::data::is_english_word(&raw) {
+                return true;
+            }
+        }
+
         // In Telex, 'w' is a tone modifier (naw→nă, law→lă). Never treat as English.
         if self.method == 0 {
             if let Some(&last_key) = keys.last() {
