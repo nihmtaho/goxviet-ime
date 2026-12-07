@@ -28,8 +28,9 @@ cd platforms/macos/goxviet
 xcodebuild test -project goxviet.xcodeproj -scheme goxviet -destination 'platform=macOS'
 ```
 
-→ 172 test, `** TEST SUCCEEDED **`. Working tree hôm nay vẫn đếm được 172
-`func test` trong `goxvietTests`, nhưng có diff chưa commit nên coi là chưa xác nhận.
+→ 172 test, `** TEST SUCCEEDED **`, 1 test skip (`SecureInputMonitorTests`: máy
+đang bật Secure Input — môi trường, không phải lỗi). Chạy 2026-12-07 cùng core
+mới và cả diff chưa commit của `InputManager`/`InputSourceMonitor`.
 
 Kiểm tài liệu này: `bash scripts/check-docs.sh docs/PROJECT.md` → không in gì, exit 0.
 
