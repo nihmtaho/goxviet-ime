@@ -155,6 +155,8 @@ pub struct FfiConfig_v2 {
     pub smart_mode: bool,
     /// Enable instant auto-restore (restore English when Vietnamese is invalid)
     pub instant_restore_enabled: bool,
+    /// Prefer an English dictionary word over a valid Vietnamese render (opt-in)
+    pub english_priority_enabled: bool,
     /// Enable ESC key restore (restore original text on ESC)
     pub esc_restore_enabled: bool,
     /// Enable text expansion shortcuts
@@ -180,6 +182,7 @@ impl Default for FfiConfig_v2 {
             tone_style: FfiToneStyle::New,
             smart_mode: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             enable_shortcuts: true,
             bracket_shortcuts_enabled: false,

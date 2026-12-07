@@ -423,6 +423,16 @@ impl EngineState {
     /// both the mid-word restore and the mark that closes the word. The stack
     /// bound keeps the live calls allocation-free too.
     pub(in crate::infrastructure::engine) fn raw_input_is_english_word(&self) -> bool {
+        self.raw_input_is_word(crate::data::is_english_word)
+    }
+
+    /// Like `raw_input_is_english_word`, but also reads the short function-word
+    /// list that only the opt-in English preference uses (`did`, `was`, `the`).
+    pub(in crate::infrastructure::engine) fn raw_input_is_english_priority_word(&self) -> bool {
+        self.raw_input_is_word(crate::data::is_english_priority_word)
+    }
+
+    fn raw_input_is_word(&self, known: fn(&str) -> bool) -> bool {
         let mut word = [0u8; 64];
         let mut len = 0usize;
         for (key, _, _) in self.raw_input.iter() {
@@ -438,7 +448,7 @@ impl EngineState {
         let Ok(raw) = std::str::from_utf8(&word[..len]) else {
             return false;
         };
-        crate::data::is_english_word(raw)
+        known(raw)
     }
 
     /// Instant restore to raw ASCII (no trailing space)

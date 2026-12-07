@@ -188,6 +188,8 @@ impl ProcessorService {
             .set_modern_tone(config.use_modern_tone_placement);
         self.engine
             .set_english_auto_restore(config.instant_restore_enabled);
+        self.engine
+            .set_english_priority(config.english_priority_enabled);
         self.engine.set_esc_restore(config.esc_restore_enabled);
         self.engine
             .set_bracket_shortcuts(config.bracket_shortcuts_enabled);

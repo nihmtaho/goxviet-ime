@@ -65,6 +65,8 @@ pub struct EngineConfig {
 
     /// Enable instant auto-restore (restore English when Vietnamese is invalid)
     pub instant_restore_enabled: bool,
+    /// Prefer an English dictionary word over a valid Vietnamese render (opt-in)
+    pub english_priority_enabled: bool,
 
     /// Enable ESC key restore (restore original text on ESC)
     pub esc_restore_enabled: bool,
@@ -104,6 +106,7 @@ impl Default for EngineConfig {
             use_modern_tone_placement: true,
             enable_shortcuts: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             bracket_shortcuts_enabled: false,
             foreign_consonants_enabled: false,

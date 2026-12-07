@@ -27,6 +27,7 @@ final class RustEngineV2 {
     private var isEnabled: Bool = true
     private var freeToneEnabled: Bool = false
     private var instantRestoreEnabled: Bool = false
+    private var englishPriorityEnabled: Bool = false
     private var bracketShortcutsEnabled: Bool = false
     private var foreignConsonantsEnabled: Bool = false
     private var autoCapitaliseEnabled: Bool = false
@@ -41,6 +42,7 @@ final class RustEngineV2 {
             tone_style: .modern,
             smart_mode: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             enable_shortcuts: true,
             bracket_shortcuts_enabled: false,
@@ -241,6 +243,17 @@ final class RustEngineV2 {
         currentConfig.auto_capitalise_enabled = enabled
         applyConfig()
         Log.info("Auto-capitalise \(enabled ? "enabled" : "disabled")")
+    }
+
+    /// Set whether an English dictionary word wins over a valid Vietnamese render
+    func setEnglishPriority(_ enabled: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        englishPriorityEnabled = enabled
+        currentConfig.english_priority_enabled = enabled
+        applyConfig()
+        Log.info("English priority \(enabled ? "enabled" : "disabled")")
     }
 
     /// Set word history backspace-after-space restore
@@ -545,6 +558,11 @@ func ime_foreign_consonants_v2(_ enabled: Bool) {
 /// Set auto-capitalise after sentence-ending punctuation
 func ime_auto_capitalise_v2(_ enabled: Bool) {
     RustEngineV2.shared.setAutoCapitalise(enabled)
+}
+
+/// Set whether an English dictionary word wins over a valid Vietnamese render
+func ime_english_priority_v2(_ enabled: Bool) {
+    RustEngineV2.shared.setEnglishPriority(enabled)
 }
 
 /// Set word history backspace-after-space restore

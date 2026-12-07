@@ -42,6 +42,29 @@ pub fn is_english_word(text: &str) -> bool {
     WORDS.binary_search(&lower.as_ref()).is_ok() || EXTRA.iter().any(|w| *w == lower.as_ref())
 }
 
+/// Common 3-letter English words. They live here, not in `english_words.txt`,
+/// because the main dictionary is a restore source: the dictionary gate would
+/// then require `did` to beat `đi`, exactly the one-for-one trade ADR-0002 keeps
+/// off by default. Only the opt-in English preference reads this list.
+const SHORT_WORDS: &[&str] = &[
+    "all", "and", "any", "are", "but", "can", "day", "did", "for", "get", "had", "has", "her",
+    "him", "his", "how", "its", "man", "may", "new", "not", "now", "old", "one", "our", "out",
+    "see", "she", "the", "two", "use", "was", "way", "who", "you",
+];
+
+/// `is_english_word`, plus the short function words above. Used only by the
+/// "prefer English when a word has two readings" setting.
+pub fn is_english_priority_word(text: &str) -> bool {
+    if is_english_word(text) {
+        return true;
+    }
+    if text.len() != 3 {
+        return false;
+    }
+    let lower = text.to_ascii_lowercase();
+    SHORT_WORDS.contains(&lower.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

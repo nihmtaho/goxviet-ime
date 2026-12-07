@@ -25,4 +25,5 @@ pub use keys::{is_break, is_letter, is_vowel};
 pub use vowel::{Modifier, Phonology, Role, Vowel};
 
 pub mod english_dict;
+pub use english_dict::is_english_priority_word;
 pub use english_dict::is_english_word;

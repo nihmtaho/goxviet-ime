@@ -5,7 +5,7 @@ spec: ../specs/2026-12-07-typing-order-and-english-preference.md
 ---
 # Thứ tự gõ còn lại và ưu tiên tiếng Anh theo lựa chọn
 
-Stopped at: T1 done (2026-12-07) — nhóm E xong, 7/8 gap thứ tự gõ đã gỡ; T2 chưa bắt đầu
+Stopped at: T2 done (2026-12-07) — nhóm E xong, setting ưu tiên tiếng Anh đã có (mặc định tắt); plan hoàn tất
 
 ## Checkpoint — after T1
 `cd core && cargo test --test typing_order_test --test vietnamese_corpus_test --test english_corpus_test -- --nocapture` — bài test nhóm E xanh, 5/8 gap cũ đã gỡ, cổng VI ≥ floor và EN ≥ 97,45.
@@ -22,7 +22,7 @@ Stopped at: T1 done (2026-12-07) — nhóm E xong, 7/8 gap thứ tự gõ đã g
       cổng từ điển không giảm (98,27 → 98,28).
       Touches: `core/src/infrastructure/engine/transform/tone.rs`,
       `core/tests/typing_order_test.rs`
-- [ ] **T2 — Setting "ưu tiên tiếng Anh khi từ có hai nghĩa" (mặc định tắt)**
+- [x] **T2 — Setting "ưu tiên tiếng Anh khi từ có hai nghĩa" (mặc định tắt)**
       Done means: cờ trong engine + field `FfiConfig_v2` + setter Swift; cờ bật thì
       `this `, `did `, `was `, `bats ` restore raw; cờ tắt thì mọi cổng corpus và
       `cargo test` giữ nguyên số T1; setting hiện trong General Settings và lưu qua

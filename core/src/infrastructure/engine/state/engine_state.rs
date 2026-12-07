@@ -38,6 +38,10 @@ pub(crate) struct EngineState {
     /// Enable instant auto-restore for English words
     /// When true (default), restores English words immediately upon detection
     pub(in crate::infrastructure::engine) instant_restore_enabled: bool,
+    /// Prefer the English reading when a word is both an English dictionary word
+    /// and a valid Vietnamese syllable (`this`/`thí`). Opt-in: off by default
+    /// because the two readings trade one for one (ADR-0002).
+    pub(in crate::infrastructure::engine) english_priority_enabled: bool,
     /// Enable bracket shortcuts: `[` → ơ, `]` → ư in Telex mode
     pub(in crate::infrastructure::engine) bracket_shortcuts_enabled: bool,
     /// Tracks the last bracket key pressed for double-press escape:
@@ -131,6 +135,7 @@ impl EngineState {
             free_tone_enabled: true,
             modern_tone: true, // Default: modern style (hoà, thuý)
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             bracket_shortcuts_enabled: false,
             last_bracket_key: None,
             foreign_consonants_enabled: false,

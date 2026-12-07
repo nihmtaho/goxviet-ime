@@ -28,6 +28,23 @@ impl EngineState {
         &mut self,
         commit_char: Option<char>,
     ) -> Option<Result> {
+        // Opt-in preference: an English dictionary word wins even when the Telex
+        // render is a valid Vietnamese syllable (`this` → `thí`, `did` → `đi`).
+        // Off by default: the two readings trade one for one, so the choice is the
+        // user's (docs/adr/0002-ambiguous-words-not-frequency.md).
+        if self.english_priority_enabled
+            && self.instant_restore_enabled
+            && self.has_vietnamese_transforms()
+            && self.raw_input_is_english_priority_word()
+        {
+            if let Some(result) = self.restore_english_exact(commit_char) {
+                self.is_english_word = true;
+                self.sync_buffer_with_raw_input();
+                self.last_transform = None;
+                return Some(result);
+            }
+        }
+
         // keep_english: short common English words ("as", "is", "of", "has"...) that Telex
         // tone modifiers corrupt. Restore immediately if raw input matches.
         {

@@ -20,6 +20,7 @@ struct GeneralSettingsView: View {
     @Binding var foreignConsonantsEnabled: Bool
     @Binding var autoCapitaliseEnabled: Bool
     @Binding var wordHistoryEnabled: Bool
+    @Binding var englishPriorityEnabled: Bool
     
     @State private var showResetConfirmation = false
     
@@ -443,6 +444,15 @@ struct GeneralSettingsView: View {
                         Divider()
 
                         ToggleRow(
+                            title: "Ưu tiên tiếng Anh khi từ có hai nghĩa",
+                            description: "Giữ nguyên từ tiếng Anh khi bản gõ cũng là âm tiết Việt hợp lệ (this, did, was)",
+                            systemImage: "character.book.closed",
+                            isOn: $englishPriorityEnabled
+                        )
+
+                        Divider()
+
+                        ToggleRow(
                             title: "Backspace-After-Space Restore",
                             description: "Press Backspace after Space to restore the last typed word",
                             systemImage: "delete.backward",
@@ -590,6 +600,7 @@ struct GeneralSettingsView: View {
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        englishPriorityEnabled = false
         settingsManager.soundEnabled = false
         settingsManager.setHideFromDock(true)
 
@@ -623,6 +634,7 @@ extension Notification.Name {
     static let foreignConsonantsChanged = Notification.Name("com.goxviet.foreignConsonantsChanged")
     static let autoCapitaliseChanged = Notification.Name("com.goxviet.autoCapitaliseChanged")
     static let wordHistoryChanged = Notification.Name("com.goxviet.wordHistoryChanged")
+    static let englishPriorityChanged = Notification.Name("com.goxviet.englishPriorityChanged")
 }
 
 #Preview {
@@ -638,7 +650,8 @@ extension Notification.Name {
         bracketShortcutsEnabled: .constant(false),
         foreignConsonantsEnabled: .constant(false),
         autoCapitaliseEnabled: .constant(false),
-        wordHistoryEnabled: .constant(false)
+        wordHistoryEnabled: .constant(false),
+        englishPriorityEnabled: .constant(false)
     )
     .frame(width: 700, height: 600)
 }

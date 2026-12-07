@@ -170,3 +170,25 @@ fn trailing_breve_is_not_vietnamese() {
         assert_eq!(common::type_word(&mut engine, typed), expected, "{typed:?}");
     }
 }
+
+/// The opt-in preference from ADR-0002: an English dictionary word wins over a
+/// valid Vietnamese render. Off by default, so `bats` still means `bát`; on, the
+/// same keystrokes keep the English word.
+#[test]
+fn english_priority_prefers_the_dictionary_word() {
+    let mut off = common::engine_with_method(0);
+    off.set_english_auto_restore(true);
+    assert_eq!(common::type_word(&mut off, "bats "), "bát ");
+
+    for word in ["this", "did", "was", "been", "bats"] {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        engine.set_english_priority(true);
+        let output = common::type_word(&mut engine, &format!("{word} "));
+        assert_eq!(
+            output,
+            format!("{word} "),
+            "'{word}' with the preference on"
+        );
+    }
+}

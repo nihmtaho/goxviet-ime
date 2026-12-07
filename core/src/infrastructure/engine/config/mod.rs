@@ -50,6 +50,12 @@ impl EngineState {
         self.instant_restore_enabled = enabled;
     }
 
+    /// Set whether an English dictionary word wins over a valid Vietnamese
+    /// render (`this` → `this`, not `thí`). Opt-in, off by default.
+    pub fn set_english_priority(&mut self, enabled: bool) {
+        self.english_priority_enabled = enabled;
+    }
+
     /// Set whether bracket shortcuts are enabled ([→ơ, ]→ư in Telex mode)
     pub fn set_bracket_shortcuts(&mut self, enabled: bool) {
         self.bracket_shortcuts_enabled = enabled;
@@ -116,6 +122,10 @@ impl Engine {
     /// Set whether English auto-restore is enabled
     pub fn set_english_auto_restore(&mut self, enabled: bool) {
         self.state.set_english_auto_restore(enabled)
+    }
+    /// Set whether an English dictionary word wins over a valid Vietnamese render
+    pub fn set_english_priority(&mut self, enabled: bool) {
+        self.state.set_english_priority(enabled)
     }
     /// Set whether bracket shortcuts are enabled ([→ơ, ]→ư in Telex mode)
     pub fn set_bracket_shortcuts(&mut self, enabled: bool) {

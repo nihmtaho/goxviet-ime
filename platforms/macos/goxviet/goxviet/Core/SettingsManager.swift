@@ -166,7 +166,19 @@ final class SettingsManager: ObservableObject {
         didSet {
             guard wordHistoryEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
+        saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
             postNotification(.wordHistoryChanged, value: wordHistoryEnabled)
+        }
+    }
+
+    /// Opt-in: an English dictionary word wins over a valid Vietnamese render
+    /// (`this` instead of `thí`). Off by default — the two readings trade one
+    /// for one (docs/adr/0002).
+    @Published var englishPriorityEnabled: Bool = false {
+        didSet {
+            guard englishPriorityEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
+            postNotification(.englishPriorityChanged, value: englishPriorityEnabled)
         }
     }
     
@@ -372,6 +384,7 @@ final class SettingsManager: ObservableObject {
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        englishPriorityEnabled = false
         soundEnabled = false
         
         // Save to defaults
@@ -710,6 +723,7 @@ final class SettingsManager: ObservableObject {
         foreignConsonantsEnabled = userDefaults.bool(forKey: SettingsKey.foreignConsonantsEnabled)
         autoCapitaliseEnabled = userDefaults.bool(forKey: SettingsKey.autoCapitaliseEnabled)
         wordHistoryEnabled = userDefaults.bool(forKey: SettingsKey.wordHistoryEnabled)
+        englishPriorityEnabled = userDefaults.bool(forKey: SettingsKey.englishPriorityEnabled)
         soundEnabled = userDefaults.bool(forKey: SettingsKey.soundEnabled)
 
         loadShortcutsFromDefaults()

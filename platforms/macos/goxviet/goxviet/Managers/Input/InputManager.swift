@@ -194,6 +194,7 @@ class InputManager: LifecycleManaged {
         ime_foreign_consonants_v2(settings.foreignConsonantsEnabled)
         ime_auto_capitalise_v2(settings.autoCapitaliseEnabled)
         ime_word_history_v2(settings.wordHistoryEnabled)
+        ime_english_priority_v2(settings.englishPriorityEnabled)
         Log.info("Feature Gap settings loaded")
         
         // Load remote desktop mode (determines CGEventTap location)
@@ -426,6 +427,14 @@ class InputManager: LifecycleManaged {
             Task { @MainActor in ime_word_history_v2(fromObject ?? SettingsManager.shared.wordHistoryEnabled) }
         }
         ResourceManager.shared.register(observer: wordHistoryObserver, identifier: "InputManager.wordHistoryObserver")
+
+        let englishPriorityObserver = NotificationCenter.default.addObserver(
+            forName: .englishPriorityChanged, object: nil, queue: .main
+        ) { notification in
+            let fromObject = notification.object as? Bool
+            Task { @MainActor in ime_english_priority_v2(fromObject ?? SettingsManager.shared.englishPriorityEnabled) }
+        }
+        ResourceManager.shared.register(observer: englishPriorityObserver, identifier: "InputManager.englishPriorityObserver")
 
         // Add observer for shortcut changes
         let shortcutObserver = NotificationCenter.default.addObserver(

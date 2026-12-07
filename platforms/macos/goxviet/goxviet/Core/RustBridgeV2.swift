@@ -52,6 +52,7 @@ struct FfiConfig_v2 {
     var tone_style: FfiToneStyle
     var smart_mode: Bool
     var instant_restore_enabled: Bool
+    var english_priority_enabled: Bool
     var esc_restore_enabled: Bool
     var enable_shortcuts: Bool
     var bracket_shortcuts_enabled: Bool
@@ -188,6 +189,7 @@ final class RustBridgeV2 {
             tone_style: .modern,
             smart_mode: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             enable_shortcuts: true,
             bracket_shortcuts_enabled: false,
@@ -402,7 +404,7 @@ final class RustBridgeV2 {
             throw RustBridgeV2Error.invalidEngine
         }
         
-        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false)
+        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, english_priority_enabled: false, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false)
         let status = ime_get_config_v2(ptr, &config)
         
         guard status == FfiStatusCode.success.rawValue else {
