@@ -454,6 +454,23 @@ impl EngineState {
         // rendered buf is shorter than the typed keys — a restore may still be needed.
         let has_pending_restore = raw_len > buf_len;
 
+        // A tone typed before the second half of a circumflex diphthong leaves a
+        // bare `e`/`o`/`a` waiting (`life` = l-i-f-e, rendered `liè`; `risen` keeps
+        // a coda after it). The hold in the letter path records that state; if the
+        // user stops here and the raw keys are an English word, they are the
+        // evidence. `usee` clears the flag when its circumflex applies, so `uế`
+        // stays.
+        if self.instant_restore_enabled
+            && self.pending_circumflex_hold
+            && self.raw_input_is_english_word()
+        {
+            if let Some(result) = self.restore_english_exact(commit_char) {
+                self.sync_buffer_with_raw_input();
+                self.last_transform = None;
+                return Some(result);
+            }
+        }
+
         // Guard: skip if not enabled. Skip if already English AND no pending restore.
         // (is_english_word=true is set by revert_tone/revert_mark to mark double-key reverts,
         // but those don't immediately restore the raw word — that still needs to happen here.)

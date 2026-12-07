@@ -160,9 +160,23 @@ impl EngineState {
                         // to the SAME vowel → 'ế' = ê+sắc is correct and must not be blocked).
                         //
                         // Restricted to Telex (method==0); VNI '6' circumflex is always intentional.
+                        //
+                        // The mark may already sit on the doubled vowel itself
+                        // (`vies`+e → `viế`); that combining is still only valid when
+                        // the pair is a circumflex diphthong — `tofaa` is not one.
+                        let allow_target = if last_char.has_mark() {
+                            (0..last_buf_idx)
+                                .rev()
+                                .find_map(|i| self.buf.get(i).filter(|c| keys::is_vowel(c.key)))
+                                .is_none_or(|prev| {
+                                    crate::data::vowel::is_circumflex_pair(prev.key, last_char.key)
+                                })
+                        } else {
+                            self.circumflex_pair_allowed(last_buf_idx)
+                        };
                         let blocked_by_existing_tone = tone_type == ToneType::Circumflex
                             && self.method == 0
-                            && !last_char.has_mark()
+                            && !allow_target
                             && self
                                 .buf
                                 .iter()
@@ -466,6 +480,9 @@ impl EngineState {
 
         self.last_transform = Some(Transform::Tone(key, tone_val));
         self.had_any_transform = true;
+        if tone_type == ToneType::Circumflex {
+            self.pending_circumflex_hold = false;
+        }
         // — V+C+V delayed circumflex was applied via the vowel-trigger
         // backward path (e.g. `toto` → 2nd 'o' puts circumflex on 1st 'o'). Track it
         // so the boundary auto-restore ladder can keep the reverted buffer later
@@ -577,6 +594,24 @@ impl EngineState {
             })
             .collect()
     }
+    /// True when a circumflex on `target` closes a Vietnamese diphthong with the
+    /// vowel before it: `uê`, `iê`, `yê`, `uô`, `uâ`. The tone may already sit on
+    /// that earlier vowel — typing the tone first (`vijeet`, `usee`) is normal —
+    /// and `reposition_tone_if_needed` moves it onto the new vowel afterwards.
+    /// Pairs that are not Vietnamese diphthongs (`tafoo`, `tofaa`) stay blocked.
+    pub(in crate::infrastructure::engine) fn circumflex_pair_allowed(&self, target: usize) -> bool {
+        let Some(prev) = (0..target)
+            .rev()
+            .find_map(|i| self.buf.get(i).filter(|c| keys::is_vowel(c.key)))
+        else {
+            return false;
+        };
+        let Some(cur) = self.buf.get(target) else {
+            return false;
+        };
+        crate::data::vowel::is_circumflex_pair(prev.key, cur.key)
+    }
+
     /// Reposition tone (sắc/huyền/hỏi/ngã/nặng) after vowel pattern changes
     ///
     /// When user types out-of-order (e.g., "osa" instead of "oas"), the tone may be

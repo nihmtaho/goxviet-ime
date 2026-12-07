@@ -165,6 +165,21 @@ pub const TONE_SECOND_PATTERNS: &[[u16; 2]] = &[
     [keys::U, keys::O], // uô/ươ: (compound - when both have horn)
 ];
 
+/// Whether a Telex circumflex can close this vowel pair into a Vietnamese
+/// diphthong: `uê`, `iê`, `yê`, `uô`, `uâ`. Typing the tone first (`usee`,
+/// `vijeet`) leaves the pair incomplete for one key; the second vowel completes
+/// it. Other pairs (`aô`, `oâ`, `oê`) are not Vietnamese and stay invalid.
+pub fn is_circumflex_pair(first: u16, second: u16) -> bool {
+    matches!(
+        (first, second),
+        (keys::U, keys::E)
+            | (keys::I, keys::E)
+            | (keys::Y, keys::E)
+            | (keys::U, keys::O)
+            | (keys::U, keys::A)
+    )
+}
+
 /// Triphthongs - all use middle (position 2) except uyê
 ///
 /// Section 7.3.3

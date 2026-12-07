@@ -1,7 +1,7 @@
 //! Vietnamese structure and NA-PAC validation helpers for Engine.
 
 use super::Result;
-use crate::data::{chars, constants, keys, tone, vowel::Vowel};
+use crate::data::{chars, constants, keys, tone, vowel::is_circumflex_pair, vowel::Vowel};
 use crate::infrastructure::engine::syllable;
 use crate::infrastructure::engine::types::config::InputMethod;
 use crate::utils;
@@ -177,6 +177,13 @@ impl EngineState {
             && last_vowel.tone == tone::HORN
             && last_vowel.key == new_key
         {
+            return None;
+        }
+
+        // The tone arrived before the second half of a circumflex diphthong
+        // (`úe`, `vịe`): the next `e`/`o`/`a` still closes `uê`, `iê`, `uô`, `uâ`.
+        // A word that stops here is restored at SPACE as usual.
+        if is_circumflex_pair(last_vowel.key, new_key) {
             return None;
         }
 

@@ -71,6 +71,11 @@ pub(crate) struct EngineState {
     pub(in crate::infrastructure::engine) had_mark_revert: bool,
     /// Tracks if a circumflex vowel pattern (aa/ee/oo) was reverted in the current word.
     pub(in crate::infrastructure::engine) had_circumflex_revert: bool,
+    /// A tone was typed before the second half of a circumflex pair (`liè` from
+    /// `life`), so the mid-word restore was held one keystroke. The boundary uses
+    /// this to restore the raw word when the user never completed the pair; a
+    /// successful circumflex application clears it.
+    pub(in crate::infrastructure::engine) pending_circumflex_hold: bool,
     /// — Tracks the vowel key that triggered a circumflex revert (e.g. the
     /// 3rd 'o' in `ooo` which reverted `ô` back to `oo`). When `Some(key)`, the
     /// next same-key vowel press skips the circumflex transform in `try_tone`,
@@ -140,6 +145,7 @@ impl EngineState {
             is_english_word: false,
             had_mark_revert: false,
             had_circumflex_revert: false,
+            pending_circumflex_hold: false,
             reverted_circumflex_key: None,
             had_vowel_triggered_circumflex: false,
             had_any_transform: false,

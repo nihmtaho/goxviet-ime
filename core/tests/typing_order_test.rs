@@ -37,13 +37,12 @@ const WORDS: &[&str] = &[
 /// Words where a moved tone key is known to change the result today. Each entry
 /// is a real gap; remove one when it starts passing.
 ///
-/// All eight are one mechanism: the tone key arrives before the nucleus is
-/// complete (`vijeet`, not `vieetj`), which is the 25-vector group E in
-/// `.docs/features/core-engine/gap-review-2026-12-07.html`. Fixing it is not in
-/// this plan's scope, so the list stays as the register of what is left.
-const KNOWN_ORDER_GAPS: &[&str] = &[
-    "trufongw", "truonfgw", "nguxyeen", "nguyxeen", "ddufowng", "vijeet", "nghijeem", "tiseeng",
-];
+/// One mechanism is left: the tone key arrives before the coda that closes the
+/// syllable (`truonfgw`), so the intermediate render is invalid and is restored
+/// to raw before `w` can add the horn. The 25-vector group E in
+/// `.docs/features/core-engine/gap-review-2026-12-07.html` — tone before the
+/// vowel pair — is fixed: `vijeet`, `tiseeng`, `usee` now render correctly.
+const KNOWN_ORDER_GAPS: &[&str] = &["truonfgw"];
 
 fn tone_positions(word: &str) -> Option<usize> {
     const TONE_KEYS: [char; 5] = ['s', 'f', 'r', 'x', 'j'];
@@ -81,6 +80,38 @@ fn moved_variants(word: &str) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn tone_before_the_vowel_pair_still_renders() {
+    // Group E of the gap review: the tone key lands before the pair is complete.
+    // The circumflex closes `uê`, `iê`, `yê`, `uô`, `uâ` and the tone moves to
+    // the vowel that carries the main stress. The last three rows pin the
+    // blocking rule: `aô`, `oâ`, `oê` are not Vietnamese diphthongs, so the
+    // second vowel stays a literal letter.
+    let cases: &[(&str, &str)] = &[
+        ("usee", "uế"),
+        ("husee", "huế"),
+        ("tusee", "tuế"),
+        ("isee", "iế"),
+        ("tisee", "tiế"),
+        ("kisee", "kiế"),
+        ("usoo", "uố"),
+        ("musoo", "muố"),
+        ("cusoo", "cuố"),
+        ("mufaa", "muầ"),
+        ("vijeet", "việt"),
+        ("tiseeng", "tiếng"),
+        ("nghijeem", "nghiệm"),
+        ("nguxyeen", "nguyễn"),
+        ("nguyxeen", "nguyễn"),
+        ("tafoo", "tàoo"),
+        ("tefoo", "tèoo"),
+        ("tofaa", "toàa"),
+        ("tofee", "toèe"),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(render(input), expected, "'{input}'");
+    }
+}
 #[test]
 fn tone_key_position_does_not_change_the_word() {
     let mut failures = Vec::new();

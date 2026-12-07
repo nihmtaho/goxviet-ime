@@ -31,6 +31,7 @@ impl EngineState {
         self.is_english_word = false;
         self.had_mark_revert = false;
         self.had_circumflex_revert = false;
+        self.pending_circumflex_hold = false;
         self.reverted_circumflex_key = None;
         self.had_vowel_triggered_circumflex = false;
         self.had_any_transform = false;

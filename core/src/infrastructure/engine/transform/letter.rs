@@ -224,6 +224,7 @@ impl EngineState {
         }
 
         self.last_transform = None;
+        let mut pending_circumflex = false;
         if keys::is_letter(key) {
             // VALIDATION: Before adding vowel, check if it would create invalid multi-syllable pattern
             // Example: buffer=[c, â (with tone), m], adding 'a' → [c, â, m, a] (TWO syllables) → REJECT
@@ -300,6 +301,25 @@ impl EngineState {
 
             // Add the letter to buffer
             self.buf.push(Char::new(key, caps));
+
+            // A tone typed before the second half of a circumflex diphthong leaves
+            // the buffer temporarily invalid (`úe`, `vịe`). Record it so the
+            // mid-word restore is held one keystroke (the next `e`/`o`/`a` still
+            // closes `uê`, `iê`, `uô`, `uâ`) and the boundary can restore an
+            // English word that stops here (`life`, `risen`).
+            pending_circumflex = {
+                let last = self.buf.len().saturating_sub(1);
+                self.buf.get(last).is_some_and(|c| keys::is_vowel(c.key))
+                    && self.circumflex_pair_allowed(last)
+                    && self
+                        .buf
+                        .iter()
+                        .filter(|c| keys::is_vowel(c.key))
+                        .any(|c| c.has_tone() || c.has_mark())
+            };
+            if pending_circumflex && self.reverted_circumflex_key != Some(key) {
+                self.pending_circumflex_hold = true;
+            }
 
             // FIX: After double-key revert (ss, ff, rr, xx, jj), buf is missing one
             // character vs raw_input because the original modifier was consumed (not added
@@ -480,7 +500,11 @@ impl EngineState {
         // — every literal vowel extension past 3 of a kind triggers the L2 cluster
         // restore. Let the user keep typing; the boundary check on SPACE will
         // make the final English/Vietnamese decision.
-        if self.reverted_circumflex_key != Some(key) {
+        // A tone typed before the second half of a circumflex diphthong leaves
+        // the buffer temporarily invalid (`úe`, `vịe`). The hold flag was set
+        // above; skip the restore for this keystroke. A word that stops here is
+        // restored at SPACE as usual.
+        if self.reverted_circumflex_key != Some(key) && !pending_circumflex {
             if let Some(restored) = self.check_and_restore_english(1, false) {
                 return restored;
             }
