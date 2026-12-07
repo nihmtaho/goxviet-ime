@@ -80,3 +80,50 @@ fn english_corpus_is_left_alone() {
         failures.len()
     );
 }
+
+/// Every corpus word our own English dictionary knows must survive typing.
+///
+/// The plain corpus rate hides *which* words fail: 2.892 words is 2,96%, but the
+/// failures include `this`, `there`, `been`, `did` — the most common words in
+/// the language. This gate is frequency-shaped by construction: if the word is
+/// in `data/english_dict_merged.txt`, the engine has no excuse.
+#[test]
+fn dictionary_words_stay_english() {
+    let words = corpus_words();
+    let known: Vec<&String> = words
+        .iter()
+        .filter(|w| goxviet_core::data::is_english_word(w))
+        .collect();
+    assert!(known.len() > 4000, "dictionary subset too small");
+
+    let mut failures = Vec::new();
+    for word in &known {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        let output = common::type_word(&mut engine, &format!("{} ", word));
+        let output = output.strip_suffix(' ').unwrap_or(&output);
+        if output != word.as_str() {
+            failures.push((word.as_str(), output.to_owned()));
+        }
+    }
+
+    let total = known.len();
+    let pass = total - failures.len();
+    let rate = pass as f64 * 100.0 / total as f64;
+    println!("dictionary words pass {}/{} = {:.2}%", pass, total, rate);
+    for (word, output) in failures.iter().take(20) {
+        println!("  '{}' -> '{}'", word, output);
+    }
+
+    // Pinned at the measured value (2026-12-07: 96,56%). T4 raises this toward
+    // 100% by checking the dictionary against the raw keystrokes instead of the
+    // rendered word; until then this floor only stops the number getting worse.
+    const DICT_FLOOR_PERCENT: f64 = 96.5;
+    assert!(
+        rate >= DICT_FLOOR_PERCENT,
+        "dictionary words below pinned floor: {:.2}% < {:.2}% ({} failures)",
+        rate,
+        DICT_FLOOR_PERCENT,
+        failures.len()
+    );
+}

@@ -5,8 +5,12 @@
 //! deleted history implementation: emit each base key and its diacritic
 //! modifier, `đ`'s stroke, then the tone key at the end of the word.
 //!
-//! Measured 99.04% on 2026-10-17 with that converter and the shipped Telex
-//! config (6427 single lowercase words).
+//! The corpus mixes both tone-placement conventions (`khóa` modern, `khoá`
+//! traditional) and the shipped config picks one of them, so each convention is
+//! measured on its own instead of spending the whole budget on that mismatch.
+//! Each profile also runs with a trailing space: the word-boundary path is where
+//! auto-restore rewrites a finished word, and a gate that never types a boundary
+//! cannot see it.
 
 mod common;
 
@@ -15,8 +19,40 @@ use std::path::Path;
 
 use goxviet_core::utils::key_to_char;
 
-/// Measured 99.04% on 2026-10-17, rounded down to the nearest 0.5%.
-const FLOOR_PERCENT: f64 = 99.0;
+/// A configuration the corpus is measured under.
+struct Profile {
+    label: &'static str,
+    modern_tone: bool,
+    auto_restore: bool,
+    /// Type a trailing space so the word-boundary restore path runs.
+    boundary: bool,
+    /// Pinned from the measurement below; lowering one is a bar change.
+    floor: f64,
+}
+
+const PROFILES: &[Profile] = &[
+    Profile {
+        label: "modern, no auto-restore",
+        modern_tone: true,
+        auto_restore: false,
+        boundary: false,
+        floor: 99.0,
+    },
+    Profile {
+        label: "modern, auto-restore, word boundary (shipped)",
+        modern_tone: true,
+        auto_restore: true,
+        boundary: true,
+        floor: 98.5,
+    },
+    Profile {
+        label: "traditional, no auto-restore",
+        modern_tone: false,
+        auto_restore: false,
+        boundary: false,
+        floor: 98.5,
+    },
+];
 
 /// Corpus words that are single, purely alphabetic and lowercase. Casing is
 /// orthogonal to composition: `Vec<u16>` carries no caps flag, and the
@@ -55,8 +91,10 @@ fn keystrokes(word: &str) -> String {
         .collect()
 }
 
-fn type_telex(input: &str) -> String {
+fn type_telex(input: &str, profile: &Profile) -> String {
     let mut engine = common::engine_with_method(0);
+    engine.set_modern_tone(profile.modern_tone);
+    engine.set_english_auto_restore(profile.auto_restore);
     common::type_word(&mut engine, input)
 }
 
@@ -79,7 +117,7 @@ fn converter_samples_reach_the_engine() {
             word
         );
         assert_eq!(
-            type_telex(expected_keys),
+            type_telex(expected_keys, &PROFILES[0]),
             word,
             "'{}' typed as '{}'",
             word,
@@ -91,7 +129,7 @@ fn converter_samples_reach_the_engine() {
     // placed on the first vowel of the open `oa` rhyme, `sắc` on the second.
     // Neither convention is stable across the corpus, which mixes both.
     assert_eq!(keystrokes("hòa"), "hoaf");
-    assert_eq!(type_telex("hoaf"), "hoà");
+    assert_eq!(type_telex("hoaf", &PROFILES[0]), "hoà");
 }
 
 #[test]
@@ -100,40 +138,63 @@ fn vietnamese_corpus_composes_back() {
     let total = words.len();
     assert!(total > 6000, "corpus unexpectedly small: {}", total);
 
-    let mut failures = Vec::new();
-    for word in &words {
-        let output = type_telex(&keystrokes(word));
-        if output != *word {
-            failures.push((word.clone(), output));
+    let dir = Path::new("target");
+    fs::create_dir_all(dir).expect("could not create target/");
+
+    let mut short_falls = Vec::new();
+    for profile in PROFILES {
+        let mut failures = Vec::new();
+        for word in &words {
+            let mut input = keystrokes(word);
+            if profile.boundary {
+                input.push(' ');
+            }
+            let mut expected = word.clone();
+            if profile.boundary {
+                expected.push(' ');
+            }
+            let output = type_telex(&input, profile);
+            if output != expected {
+                failures.push((word.clone(), output));
+            }
+        }
+
+        let pass = total - failures.len();
+        let rate = pass as f64 * 100.0 / total as f64;
+        println!(
+            "[{}] pass {}/{} = {:.2}% (floor {:.2}%)",
+            profile.label, pass, total, rate, profile.floor
+        );
+
+        let slug = profile.label.replace([' ', ','], "_");
+        let mut report = String::new();
+        for (word, output) in &failures {
+            report.push_str(word);
+            report.push('\t');
+            report.push_str(output);
+            report.push('\n');
+        }
+        fs::write(dir.join(format!("corpus_failures_vi_{slug}.txt")), report)
+            .expect("could not write the corpus failure report");
+
+        for (word, output) in failures.iter().take(8) {
+            println!("  '{}' -> '{}'", word, output);
+        }
+
+        if rate < profile.floor {
+            short_falls.push(format!(
+                "[{}] {:.2}% < floor {:.2}% ({} failures)",
+                profile.label,
+                rate,
+                profile.floor,
+                failures.len()
+            ));
         }
     }
 
-    let pass = total - failures.len();
-    let rate = pass as f64 * 100.0 / total as f64;
-    println!("pass {}/{} = {:.2}%", pass, total, rate);
-
-    let dir = Path::new("target");
-    fs::create_dir_all(dir).expect("could not create target/");
-    let mut report = String::new();
-    for (word, output) in &failures {
-        report.push_str(word);
-        report.push('\t');
-        report.push_str(output);
-        report.push('\n');
-    }
-    fs::write(dir.join("corpus_failures_vi.txt"), report)
-        .expect("could not write target/corpus_failures_vi.txt");
-
-    for (word, output) in failures.iter().take(20) {
-        println!("  '{}' -> '{}'", word, output);
-    }
-
     assert!(
-        rate >= FLOOR_PERCENT,
-        "Vietnamese corpus rate {:.2}% below pinned floor {:.2}% \
-         (see target/corpus_failures_vi.txt, {} failures)",
-        rate,
-        FLOOR_PERCENT,
-        failures.len()
+        short_falls.is_empty(),
+        "Vietnamese corpus below its pinned floor:\n{}",
+        short_falls.join("\n")
     );
 }

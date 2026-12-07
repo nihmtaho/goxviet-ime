@@ -67,7 +67,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tự cập nhật qua GitHub Releases | done | | |
 | Khởi động cùng máy, menu bar, onboarding | done | | |
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
-| Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | in progress | T1–T2 xong; T3–T5 theo `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
+| Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | in progress | T1–T3 xong; T4–T5 theo `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
