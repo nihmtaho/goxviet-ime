@@ -1,6 +1,6 @@
 ---
 title: GoxViet
-updated: 2026-11-20
+updated: 2026-12-07
 ---
 # Bộ gõ tiếng Việt Telex/VNI cho người Việt: engine Rust dùng chung, app macOS bằng Swift, Windows mới dừng ở tài liệu.
 
@@ -67,6 +67,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tự cập nhật qua GitHub Releases | done | | |
 | Khởi động cùng máy, menu bar, onboarding | done | | |
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
+| Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | in progress | T1 xong; T2–T5 theo `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
@@ -77,6 +78,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 
 ## Next
 
-1. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
-2. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
-3. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.
+1. Làm tiếp `docs/tasks/2026-12-07-engine-hardening.md`: T2 xoá code chết → T3 lưới test → T4 cổng English → T5 sinh lại 6 file trùng GPL (ADR `docs/adr/0001-relicense-by-rewrite.md`).
+2. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
+3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
+4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.

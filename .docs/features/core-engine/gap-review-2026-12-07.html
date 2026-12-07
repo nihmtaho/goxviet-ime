@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoxViet core — đối chiếu với bản tham chiếu (2026-12-07)</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#e3ded4;
+    --card:#fff; --accent:#8a4b10; --accent-2:#0b6b5b;
+    --s0:#a51c1c; --s1:#b3660b; --s2:#1f6f8b; --s3:#5b5b5b;
+    --ok:#0b6b5b;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:48px 28px 96px}
+  header{border-bottom:3px solid var(--fg);padding-bottom:24px;margin-bottom:36px}
+  .eyebrow{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  h1{font-size:34px;line-height:1.2;margin:10px 0 8px;letter-spacing:-.02em}
+  h2{font-size:23px;margin:56px 0 14px;letter-spacing:-.01em;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:17.5px;margin:30px 0 8px}
+  p{margin:10px 0}
+  .sub{color:var(--muted);font-size:15px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#f0ece3;padding:1px 5px;border-radius:4px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:26px 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card .big{font-size:29px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+  .card .lbl{font-size:13px;color:var(--muted);margin-top:6px}
+  .card.bad .big{color:var(--s0)} .card.warn .big{color:var(--s1)} .card.good .big{color:var(--ok)}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:#f6f2ea}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  .finding{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--s1);border-radius:8px;padding:18px 22px;margin:18px 0}
+  .finding.s0{border-left-color:var(--s0)}
+  .finding.s1{border-left-color:var(--s1)}
+  .finding.s2{border-left-color:var(--s2)}
+  .finding.s3{border-left-color:var(--s3)}
+  .finding h3{margin-top:0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .tag{font-size:11px;letter-spacing:.1em;font-weight:700;padding:2px 7px;border-radius:4px;color:#fff;background:var(--s1);text-transform:uppercase}
+  .tag.s0{background:var(--s0)} .tag.s1{background:var(--s1)} .tag.s2{background:var(--s2)} .tag.s3{background:var(--s3)}
+  .ev{font-size:14px;color:var(--muted);border-left:2px solid var(--line);padding-left:14px;margin:12px 0}
+  .ev b{color:var(--fg)}
+  pre{background:#1e1d1a;color:#f3efe6;padding:15px 17px;border-radius:8px;overflow:auto;font-size:13px;line-height:1.55}
+  pre .c{color:#8f8878}
+  pre .g{color:#8fce9c}
+  pre .r{color:#ef9a9a}
+  ul,ol{margin:10px 0 10px 22px;padding:0}
+  li{margin:6px 0}
+  .ok{color:var(--ok);font-weight:600}
+  .no{color:var(--s0);font-weight:600}
+  .note{background:#fdf7ea;border:1px solid #ecdfbe;border-radius:8px;padding:14px 18px;margin:20px 0;font-size:14.5px}
+  .plan{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 24px 16px;margin:16px 0}
+  .plan h3{display:flex;justify-content:space-between;gap:20px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px}
+  .plan .eff{font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap}
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+  .kbd{font-family:ui-monospace,Menlo,monospace;background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.85em}
+  @media print{body{background:#fff}.wrap{padding:0}.finding,.card,.plan{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Báo cáo kỹ thuật · 2026-12-07</div>
+  <h1>GoxViet core engine — đối chiếu với bản tham chiếu</h1>
+  <p class="sub">So sánh <code>core/</code> của goxviet với <code>.uvasx/gonhanh.org/core/</code>, đo trên HEAD <code>9e88f6c</code>.
+  Mọi con số trong báo cáo này đều đo lại được; không có số nào lấy từ tài liệu cũ.</p>
+</header>
+
+<h2>1. Tóm tắt</h2>
+
+<div class="cards">
+  <div class="card good">
+    <div class="big">3.170 / 3.386</div>
+    <div class="lbl">vector hành vi của bản tham chiếu khớp (93,6%)<br>đợt 20/10: 89,7%</div>
+  </div>
+  <div class="card warn">
+    <div class="big">2.892</div>
+    <div class="lbl">từ tiếng Anh bị biến dạng trên 97.592<br>trong đó <b>601 từ có sẵn trong từ điển của ta</b></div>
+  </div>
+  <div class="card warn">
+    <div class="big">2,9×</div>
+    <div class="lbl">nhanh hơn nếu đổi <code>opt-level</code> từ <code>z</code> sang <code>3</code><br>3.752 → 1.288 ns/phím</div>
+  </div>
+  <div class="card bad">
+    <div class="big">~2.600</div>
+    <div class="lbl">dòng code chết đã xác minh (5,5% crate)<br>+ 43 cảnh báo clippy</div>
+  </div>
+  <div class="card bad">
+    <div class="big">~11.000</div>
+    <div class="lbl">dòng trùng khớp bản tham chiếu <b>GPL-3.0</b><br>trong 6 file ≥95% · repo phát hành BSD-3</div>
+  </div>
+</div>
+
+<p>Engine đã tiến bộ rõ so với đợt quét 20/10: nhóm lỗi nặng nhất (auto-restore bắn quá tay, dấu trên coda tắc, stroke trước phụ âm) đã đóng. Nhưng còn <b>188 vector lệch thật</b> và ba vấn đề không nằm trong code hành vi: <b>giấy phép</b>, <b>cấu hình build</b>, và <b>cổng tiếng Anh quyết định trên sai chuỗi đầu vào</b>. Ba vấn đề đó rẻ để sửa và có tác động lớn hơn bất kỳ nhóm hành vi nào.</p>
+
+<h2>2. Cách đo</h2>
+
+<table>
+  <tr><th>Phép đo</th><th>Cách làm</th><th>Phạm vi</th></tr>
+  <tr>
+    <td>Vector hành vi</td>
+    <td>Trích toàn bộ bảng <code>&amp;[(&amp;str,&amp;str)]</code> từ 11 file test của bản tham chiếu, replay qua engine ta với cùng runner/config</td>
+    <td class="num">3.386 vector</td>
+  </tr>
+  <tr>
+    <td>Cổng corpus</td>
+    <td><code>cargo test --test english_corpus_test --test vietnamese_corpus_test</code>, đọc file failures do test tự ghi</td>
+    <td class="num">97.592 EN · 6.427 VI</td>
+  </tr>
+  <tr>
+    <td>Độ trễ</td>
+    <td>Vòng lặp 200k từ, 9 phím/từ, <code>--release</code>, đo bằng <code>Instant</code></td>
+    <td class="num">8 từ, 2 config</td>
+  </tr>
+  <tr>
+    <td>Trùng lặp giấy phép</td>
+    <td>So từng dòng theo tên file giữa hai <code>src/</code></td>
+    <td class="num">13 file trùng tên</td>
+  </tr>
+  <tr>
+    <td>Code chết</td>
+    <td>Grep mọi <code>pub fn/struct</code> tìm caller ngoài file định nghĩa; xác minh từng cái bằng tay</td>
+    <td class="num">142 file src</td>
+  </tr>
+</table>
+
+<p class="sub">Cảnh báo về cách đọc: cột “bản tham chiếu” là <b>giá trị kỳ vọng trong test của họ</b>, chưa chạy lại engine của họ. Với các nhóm đã đánh dấu “cố ý không port” thì lệch là <i>đúng</i>.</p>
+
+<h2>3. GoxViet đang hơn bản tham chiếu ở đâu</h2>
+
+<p>Bản tham chiếu không phải chuẩn để copy toàn bộ. Có bốn điểm goxviet đã làm tốt hơn và nên giữ:</p>
+
+<table>
+  <tr><th></th><th>goxviet</th><th>bản tham chiếu</th></tr>
+  <tr>
+    <td>Cấu trúc</td>
+    <td>142 file, file lớn nhất 1.338 dòng, có ranh giới layer</td>
+    <td class="no">8.695 dòng trong một <code>engine/mod.rs</code></td>
+  </tr>
+  <tr>
+    <td>FFI</td>
+    <td>v2: out-param + status code, config theo từng engine, <code>catch_unwind</code> ở biên</td>
+    <td>v1: <code>static Mutex&lt;Option&lt;Engine&gt;&gt;</code> toàn cục</td>
+  </tr>
+  <tr>
+    <td>Từ điển</td>
+    <td>phf compile-time (O(1)) + binary search trên slice tĩnh, <code>Cow</code> để khỏi cấp phát</td>
+    <td><code>HashSet</code> + <code>to_lowercase()</code> cấp phát mỗi lần tra</td>
+  </tr>
+  <tr>
+    <td>Kiểm thử</td>
+    <td>839 <code>#[test]</code>, 8 bench criterion, golden snapshot; sàn corpus 99,0% VI / 96,5% EN</td>
+    <td>872 <code>#[test]</code>, 0 bench; sàn corpus 99,5% VI / 97,0% EN</td>
+  </tr>
+  <tr>
+    <td>Tài liệu</td>
+    <td><code>.docs/</code> 7 tài liệu kiến trúc + ADR + spec</td>
+    <td>không có</td>
+  </tr>
+</table>
+
+<p><b>Nhưng</b> bản tham chiếu có 20.076 dòng test so với 2.090 dòng của ta — gấp 9,6 lần — và đó chính là chỗ ta đang thua về độ phủ hành vi. Chênh lệch 188 vector ở mục 5 là hệ quả trực tiếp.</p>
+
+<h2>4. Phát hiện theo mức độ</h2>
+
+<!-- S0 -->
+<div class="finding s0">
+  <h3><span class="tag s0">S0</span> Giấy phép: ~11.000 dòng trùng bản GPL-3.0, repo phát hành BSD-3</h3>
+
+  <p>Bản tham chiếu là <code>GPL-3.0-or-later</code>. Repo này có <code>LICENSE</code> = BSD-3-Clause (và <code>Cargo.toml</code> lại ghi <code>MIT</code> — hai chỗ lệch nhau). So từng dòng:</p>
+
+  <table>
+    <tr><th>File</th><th class="num">Dòng</th><th class="num">Trùng</th><th>Ghi chú</th></tr>
+    <tr><td><code>data/chars.rs</code></td><td class="num">555</td><td class="num">100%</td><td><b>byte-identical</b></td></tr>
+    <tr><td><code>data/telex_doubles.rs</code></td><td class="num">10.066</td><td class="num">99,6%</td><td>10.030 dòng trùng</td></tr>
+    <tr><td><code>input/vni.rs</code></td><td class="num">79</td><td class="num">100%</td><td></td></tr>
+    <tr><td><code>input/mod.rs</code></td><td class="num">73</td><td class="num">100%</td><td></td></tr>
+    <tr><td><code>data/constants.rs</code></td><td class="num">175</td><td class="num">97%</td><td></td></tr>
+    <tr><td><code>input/telex.rs</code></td><td class="num">81</td><td class="num">95%</td><td></td></tr>
+    <tr><td><code>data/vowel.rs</code></td><td class="num">685</td><td class="num">86%</td><td></td></tr>
+    <tr><td><code>utils.rs</code></td><td class="num">579</td><td class="num">72%</td><td>kể cả <code>type_word</code>, runner test</td></tr>
+  </table>
+
+  <p><b>Vì sao nghiêm trọng:</b> <code>.uvasx/</code> nằm trong <code>.gitignore</code> nên mã nguồn tham chiếu không bị phát hành — nhưng phần <i>đã copy</i> thì có, và đang được phát hành dưới BSD-3. GPL là copyleft: một tác phẩm phái sinh phải giữ GPL khi phân phối. Đây là rủi ro pháp lý, không phải rủi ro kỹ thuật, và nó độc lập với việc code có tốt hay không.</p>
+
+  <p><b>Lựa chọn (cần người quyết, không phải agent):</b></p>
+  <ol>
+    <li><b>Đổi giấy phép repo sang GPL-3.0-or-later</b> — trung thực nhất với thực tế hiện tại; hệ quả: app macOS phải phát hành kèm source, không dùng được App Store theo cách thông thường.</li>
+    <li><b>Viết lại 6 file kia từ dữ liệu Unicode gốc</b> — <code>chars.rs</code> là bảng phân rã Unicode (sinh được bằng script), <code>telex_doubles.rs</code> và <code>english_dict_merged.txt</code> là dữ liệu; riêng <code>utils.rs</code> thì phần lớn là harness test, viết lại rẻ.</li>
+    <li><b>Giữ nguyên và ghi nhận rủi ro</b> — chỉ chấp nhận được nếu dự án không bao giờ phân phối binary.</li>
+  </ol>
+  <p class="sub">Tôi không tư vấn pháp lý; đây là quan sát kỹ thuật về mức trùng lặp, cần luật sư xác nhận trước khi chọn.</p>
+</div>
+
+<div class="finding s0">
+  <h3><span class="tag s0">S0</span> <code>panic = "abort"</code> làm mọi <code>catch_unwind</code> ở biên FFI thành code chết</h3>
+
+  <p><code>core/Cargo.toml</code> bật <code>panic = "abort"</code> cho profile <code>release</code> — profile mà <code>libgoxviet_core.a</code> được build từ đó. Với <code>panic = "abort"</code>, panic không unwinding, nên <code>catch_unwind</code> <b>không bắt được gì</b>: nó chỉ chạy closure rồi trả <code>Ok</code>, hoặc process chết.</p>
+
+  <pre><span class="c">// Cargo.toml — profile release</span>
+panic = "abort"          <span class="c">// ← mọi panic = giết app macOS, không có cơ hội phục hồi</span>
+
+<span class="c">// api.rs — 10+ chỗ như thế này, tất cả đều là hàng rào giả</span>
+let result = <span class="r">catch_unwind</span>(AssertUnwindSafe(|| { ... }));</pre>
+
+  <p>AGENTS.md ghi rõ “Never panic across FFI — use <code>catch_unwind</code> + <code>Result</code> at all FFI boundaries”. Hiện tại câu đó <b>không đúng trong bản ship</b>: một <code>unwrap()</code> trong hot path (có 43 cảnh báo clippy, nhiều cái là cast và indexing) sẽ abort cả tiến trình CGEventTap, người dùng mất luôn bộ gõ cho tới khi khởi động lại app.</p>
+
+  <p><b>Sửa:</b> chọn một trong hai và làm cho nó thành sự thật — (a) bỏ <code>panic = "abort"</code>, giữ <code>catch_unwind</code> (mất vài KB, được phục hồi thật), hoặc (b) giữ abort, xoá <code>catch_unwind</code>, và thêm <code>#![deny(clippy::unwrap_used, clippy::indexing_slicing)]</code> cho module hot path để panic không lọt vào bằng đường khác. Không nên để cả hai cùng tồn tại như hiện nay.</p>
+</div>
+
+<!-- S1 -->
+<div class="finding s1">
+  <h3><span class="tag s1">S1</span> Cổng tiếng Anh quyết định trên chuỗi <i>đã render</i>, không phải trên phím đã gõ</h3>
+
+  <p>Đây là nguyên nhân gốc của cả hai chiều sai: <b>không restore</b> từ tiếng Anh thật, và <b>restore oan</b> từ tiếng Việt thật.</p>
+
+  <p>Luồng hiện tại (<code>language_decision.rs</code>) nhận vào <code>output_str</code> = <b>chuỗi đã render</b>, rồi:</p>
+  <ol>
+    <li><code>is_valid_vietnamese_syllable(output)</code> → không phải tiếng Anh, thoát.</li>
+    <li><code>dict.is_english(output)</code> → tiếng Anh, thoát.</li>
+    <li>Còn lại: điểm phonotactic, rồi <b>−70 điểm nếu có dấu</b> (<code>has_diacritics</code>).</li>
+  </ol>
+
+  <p>Đo trực tiếp hai cửa chặn, với raw đã có trong từ điển tiếng Anh:</p>
+
+  <pre>raw "this"  → render "thí" → <span class="r">bước 1: "thí" là âm tiết VN hợp lệ → veto</span>
+raw "keep"  → render "kêp" → bước 1 pass (không hợp lệ)
+                            → bước 2 trượt ("kêp" không có trong từ điển EN)
+                            → bước 3: <span class="r">−70 điểm vì "kêp" có dấu ê</span> → 30 &lt; 80 → không restore</pre>
+
+  <p>Cả hai đều tra từ điển trên <b>chuỗi đã biến đổi</b>, nên một từ tiếng Anh có sẵn trong từ điển chỉ được restore nếu bản render của nó <i>không</i> tình cờ là âm tiết tiếng Việt và <i>không</i> có dấu. Gần như không bao giờ xảy ra.</p>
+
+  <div class="ev">
+    <b>Bằng chứng 1 — chính từ điển của ta:</b> 2.892 từ tiếng Anh bị biến dạng trong cổng corpus; <b>601 từ trong số đó có mặt trong <code>data/english_dict_merged.txt</code></b> (20,8%). Ví dụ: <code>this→thí</code>, <code>there→thể</code>, <code>been→bên</code>, <code>did→đi</code>, <code>keep→kêp</code>, <code>looks→lốk</code>, <code>pair→pải</code>, <code>things→thíng</code>. Đây là những từ phổ biến nhất của tiếng Anh, không phải từ hiếm.
+  </div>
+  <div class="ev">
+    <b>Bằng chứng 2 — chiều ngược lại:</b> <code>hũng</code> gõ <code>hunxg</code> ra <code>hunxg</code> khi auto-restore bật, nhưng ra đúng <code>hũng</code> khi tắt. Nguyên nhân: validator nói <code>"hũng"</code> <b>không phải</b> âm tiết hợp lệ, nên bước 1 không veto và engine restore. Tức là cả hai chiều sai đều quy về cùng một chỗ: chất lượng của phép “cái này có phải tiếng Việt không” đang gánh quyết định mà nó không đủ sức gánh.
+  </div>
+  <div class="ev">
+    <b>Bằng chứng 3 — biên từ:</b> gõ <code>wa</code> ra <code>ưa</code>, nhưng gõ <code>wa&lt;space&gt;</code> ra <code>wa</code>. Cùng một từ, thêm dấu cách thì bị viết lại.
+  </div>
+
+  <p><b>Vì sao code phình:</b> <code>restore/boundary.rs</code> dài 792 dòng và phần lớn là các luật <code>keep</code> chồng lên nhau — <code>duplicate_final_consonant_keep</code>, <code>stroked_initial_keep</code>, <code>ENDS-WITH-DOUBLE-MODIFIER keep</code>, <code>CIRCUMFLEX REVERT keep</code>, <code>EXTENDED VOWEL keep</code>. Mỗi luật vá một trường hợp mà quyết định gốc đoán sai. Đây là dấu hiệu của sai mô hình, không phải thiếu luật.</p>
+
+  <p><b>Sửa (1 buổi, tác động lớn nhất trong báo cáo):</b> đảo chiều bằng chứng — chỉ restore khi <b>phím thô</b> là từ tiếng Anh đã biết, thay vì restore khi output <i>không chứng minh được</i> là tiếng Việt. Cụ thể:</p>
+  <ul>
+    <li>Bước 2 tra <code>raw</code> (chuỗi phím đã gõ) thay vì <code>output</code>, và cho nó <b>quyền phủ quyết</b> trước bước 3.</li>
+    <li>Bỏ hình phạt −70 điểm theo <code>has_diacritics</code>, hoặc chỉ áp dụng khi raw không có trong từ điển.</li>
+    <li>Sau đó xoá dần các luật <code>keep</code> ở <code>boundary.rs</code> — bắt đầu từ những cái có test chứng minh là không cần nữa.</li>
+  </ul>
+  <p class="sub">Rủi ro: <code>as</code>, <code>of</code>, <code>or</code> là từ tiếng Anh thật và cũng là tiếng Việt hợp lệ. Cần một luật ưu tiên rõ cho từ ≤2 ký tự. Bản tham chiếu chọn tiếng Việt; ta đang chọn raw. Đây là quyết định sản phẩm, không phải bug — nhưng phải chọn có ý thức và ghi vào ADR.</p>
+</div>
+
+<div class="finding s1">
+  <h3><span class="tag s1">S1</span> Build release tối ưu cho <i>kích thước</i> trong khi sản phẩm bán bằng <i>độ trễ</i></h3>
+
+  <p><code>opt-level = "z"</code> cho một thư viện IME có mục tiêu “&lt;3ms core / &lt;16ms end-to-end”. Đo thật:</p>
+
+  <pre>opt-level = "z" (đang ship)   <span class="r">3.752 ns/phím</span>   33,8 µs/từ
+opt-level = 3                 <span class="g">1.288 ns/phím</span>   11,6 µs/từ     <span class="g">← nhanh 2,9×</span>
+
+chi phí của auto-restore:   +183 ns/phím (z)   +78 ns/phím (3)</pre>
+
+  <p>Con số tuyệt đối vẫn dưới mục tiêu 3ms, nên đây không phải sự cố — nhưng đổi một dòng lấy 2,9× là món hời hiếm có. Với IME, độ trễ là thứ người dùng <i>cảm nhận</i> được, còn vài chục KB trong file <code>.a</code> thì không ai thấy.</p>
+
+  <p><b>Sửa:</b> <code>opt-level = 3</code>, giữ <code>lto = true</code> + <code>codegen-units = 1</code>. Cân nhắc thêm <code>strip = "symbols"</code> (hiện <code>false</code>) và bỏ <code>panic = "abort"</code> như mục S0 ở trên. Đo lại bằng <code>cargo bench</code> sau khi đổi rồi pin số vào <code>CONSTRAINTS</code>.</p>
+</div>
+
+<div class="finding s1">
+  <h3><span class="tag s1">S1</span> ~2.600 dòng code chết, 43 cảnh báo clippy, dữ liệu rỗng</h3>
+
+  <p>Đã xác minh từng mục bằng grep caller ngoài file định nghĩa:</p>
+
+  <table>
+    <tr><th>Đường dẫn</th><th class="num">Dòng</th><th>Trạng thái</th></tr>
+    <tr><td><code>application/use_cases/</code> (4 file)</td><td class="num">1.045</td><td>Không nơi nào gọi. FFI đi thẳng vào <code>ProcessorService</code>, bỏ qua toàn bộ tầng use case.</td></tr>
+    <tr><td><code>shared/buffer/rebuild.rs</code></td><td class="num">521</td><td>Cả 6 hàm <code>pub</code> có 0 caller. Bản đang dùng là <code>infrastructure/engine/restore/rebuild.rs</code>.</td></tr>
+    <tr><td><code>domain/entities/buffer.rs</code></td><td class="num">453</td><td>Engine dùng <code>infrastructure/engine/buffer/Buffer</code>, không dùng bản domain.</td></tr>
+    <tr><td><code>features/encoding.rs</code></td><td class="num">441</td><td><code>convert_to_encoding</code> 0 caller. Swift có enum riêng nhưng không nối FFI.</td></tr>
+    <tr><td>Helper v1 trong <code>ffi/conversions.rs</code></td><td class="num">~150</td><td><code>to_ffi_string</code>, <code>to_input_method_id</code>, <code>to_tone_style</code>, <code>to_engine_config</code>, <code>from_engine_config</code>, <code>FfiResult</code>, <code>FfiString</code> — toàn bộ 0 caller.</td></tr>
+    <tr><td><code>english/data/*.bin</code> + <code>.docs/.../data/common_*.txt</code></td><td class="num">—</td><td>7 file <code>.bin</code>, 3 file 0 byte; 7 file <code>.txt</code> tổng 11 dòng. Không code nào đọc.</td></tr>
+  </table>
+
+  <p>Cộng thêm: <code>EngineConfigBuilder</code>, <code>SyllableBuilder</code>, <code>DiacriticalType</code>, <code>FfiResult</code> đều 0 tham chiếu.</p>
+
+  <p><b>Vì sao đáng làm:</b> tầng use case chết là lý do chính khiến crate 46.901 dòng cho hành vi mà bản 25.216 dòng đã có. Người đọc code mới sẽ mất thời gian hiểu một tầng không chạy. Xoá là thay đổi rẻ nhất trong báo cáo và không đổi hành vi.</p>
+
+  <p><b>Vệ sinh kèm theo:</b></p>
+  <ul>
+    <li>43 cảnh báo clippy: 12× <code>offset</code> cast sang <code>isize</code>, 4× <code>default</code> cho unit struct, 3× <code>vec!</code> thừa, 3× biến không dùng, 5× <code>clone</code> trên <code>Copy</code>.</li>
+    <li>4 example là file debug tạm: <code>test_trace.rs</code>, <code>test_trace2.rs</code>, <code>test_space.rs</code>, <code>test_received.rs</code>.</li>
+    <li><code>benches/english_detection_bench.rs</code> là placeholder <code>1 + 1</code>; vẫn nằm trong <code>[[bench]]</code>.</li>
+    <li><code>Cargo.toml</code> ghi <code>license = "MIT"</code>, <code>LICENSE</code> là BSD-3-Clause.</li>
+  </ul>
+</div>
+
+<div class="finding s2">
+  <h3><span class="tag s2">S2</span> 188 vector hành vi còn lệch, chia thành 8 nhóm cơ chế</h3>
+
+  <p>216 vector lệch; sau khi loại nhóm đã quyết định “cố ý không port” ở đợt 20/10, còn <b>188 lệch thật</b>:</p>
+
+  <table>
+    <tr><th>Nhóm</th><th class="num">Vector</th><th>Ví dụ (kỳ vọng → thực tế)</th><th>Cơ chế</th></tr>
+    <tr>
+      <td><b>B</b>. Từ điển EN có mà không restore</td>
+      <td class="num">36</td>
+      <td><code>keep→kêp</code>, <code>looks→lốk</code>, <code>this→thí</code>, <code>things→thíng</code></td>
+      <td>Quyết định trên output + phạt dấu (mục S1)</td>
+    </tr>
+    <tr>
+      <td><b>C</b>. Họ <code>aw</code></td>
+      <td class="num">43</td>
+      <td><code>raw→ră</code>, <code>saw→să</code>, <code>aw→ă</code>, <code>awi→awi</code></td>
+      <td>Hai lỗi ngược nhau: <code>aw</code> cuối từ phải giữ raw (nó là từ tiếng Anh), còn <code>aw+vowel</code> thì bản tham chiếu lại chấp nhận breve (giá trị người dùng thấp)</td>
+    </tr>
+    <tr>
+      <td><b>D</b>. <code>w</code> là nguyên âm / vị trí horn trên <code>uo</code></td>
+      <td class="num">37</td>
+      <td><code>wa→wa</code> (phải <code>ưa</code>), <code>wn→wn</code> (phải <code>ưn</code>); <code>tuow→tươ</code> (bản kia ra <code>tuơ</code>)</td>
+      <td><code>w→ư</code> bật đúng khi gõ liền, nhưng dấu cách cuối từ revert về raw (cùng gốc với S1); riêng <code>tuow</code> là khác quy ước — ta đúng hơn</td>
+    </tr>
+    <tr>
+      <td><b>E</b>. Dấu/circumflex gõ trước cặp nguyên âm</td>
+      <td class="num">25</td>
+      <td><code>usee→usee</code> (phải <code>uế</code>), <code>isee</code>, <code>usoo</code>, <code>gifoo</code>, <code>khuysee</code></td>
+      <td><code>e+e</code>/<code>o+o</code> đến <i>sau</i> phím dấu không tạo được <code>ê</code>/<code>ô</code>; engine giữ nguyên chuỗi</td>
+    </tr>
+    <tr>
+      <td><b>A</b>. Viết hoa tự động</td>
+      <td class="num">9</td>
+      <td><code>hay! tuyeetj→hay! tuyệt</code> (phải <code>Tuyệt</code>), <code>v.v. tieeps</code>, <code>ok. (di)</code></td>
+      <td>Thiếu <code>!</code> <code>?</code> <code>(</code> trong bộ ký tự kết câu</td>
+    </tr>
+    <tr>
+      <td><b>F</b>. Lặt vặt</td>
+      <td class="num">11</td>
+      <td><code>ddedicated→ddedicated</code>, <code>maps→maps</code>, <code>a2a→a2a</code>, <code>Ba81c</code></td>
+      <td>Stroke trước phụ âm khi auto-restore bật; chữ số VNI gõ sớm</td>
+    </tr>
+    <tr>
+      <td><b>G</b>. Từ 2 ký tự + auto-restore</td>
+      <td class="num">7</td>
+      <td><code>as→as</code> (bản kia ra <code>á</code>), <code>of</code>, <code>ox</code></td>
+      <td>Quyết định sản phẩm, không phải bug</td>
+    </tr>
+    <tr>
+      <td><b>H</b>. Khác</td>
+      <td class="num">20</td>
+      <td><code>thowifi→thơìi</code>, <code>cuoiwsi→cươii</code>, <code>nangwa→nangwa</code></td>
+      <td>Quirk của bản tham chiếu (nhân đôi <code>i</code>, ăn chữ); cả hai bên đều ra chuỗi lạ, giá trị thấp</td>
+    </tr>
+    <tr>
+      <td><i>Q. Cố ý không port</i></td>
+      <td class="num"><i>28</i></td>
+      <td><code>soffa→soffa</code>, <code>kanjz</code>, <code>giri</code>, <code>lanam</code></td>
+      <td>Đã quyết định ở đợt 20/10 — giữ nguyên</td>
+    </tr>
+  </table>
+
+  <p>Tiến bộ so với đợt 20/10, theo file:</p>
+
+  <table>
+    <tr><th>File vector</th><th class="num">Tổng</th><th class="num">Đạt</th><th class="num">Lệch</th><th class="num">20/10</th></tr>
+    <tr><td><code>typing_test</code></td><td class="num">832</td><td class="num">755</td><td class="num">77</td><td class="num">105</td></tr>
+    <tr><td><code>english_auto_restore_test</code></td><td class="num">666</td><td class="num">615</td><td class="num">51</td><td class="num">65</td></tr>
+    <tr><td><code>auto_restore_dynamic_test</code></td><td class="num">547</td><td class="num">528</td><td class="num">19</td><td class="num">34</td></tr>
+    <tr><td><code>engine_test</code></td><td class="num">528</td><td class="num">504</td><td class="num">24</td><td class="num">17</td></tr>
+    <tr><td><code>unit_test</code></td><td class="num">374</td><td class="num">372</td><td class="num">2</td><td class="num">13</td></tr>
+    <tr><td><code>permutation_test</code></td><td class="num">144</td><td class="num">136</td><td class="num">8</td><td class="num">8</td></tr>
+    <tr><td><code>revert_auto_restore_test</code></td><td class="num">86</td><td class="num">80</td><td class="num">6</td><td class="num">11</td></tr>
+    <tr><td><code>bug_reports_test</code></td><td class="num">85</td><td class="num">65</td><td class="num">20</td><td class="num">27</td></tr>
+    <tr><td><code>checked_tone_stop_final_test</code></td><td class="num">44</td><td class="num">44</td><td class="num">0</td><td class="num">22</td></tr>
+    <tr><td><code>auto_capitalize_test</code></td><td class="num">43</td><td class="num">34</td><td class="num">9</td><td class="num">14</td></tr>
+    <tr><td><code>integration_test</code></td><td class="num">37</td><td class="num">37</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td><b>Tổng</b></td><td class="num"><b>3.386</b></td><td class="num"><b>3.170</b></td><td class="num"><b>216</b></td><td class="num"><b>349</b></td></tr>
+  </table>
+
+  <p>Chỉ <code>engine_test</code> đi lùi (17 → 24), phần lớn là nhóm <code>uow</code> và <code>as/is/of</code>. Đáng xem lại khi sửa mục S1.</p>
+</div>
+
+<div class="finding s2">
+  <h3><span class="tag s2">S2</span> Hai cổng corpus đang che lỗi thay vì bắt lỗi</h3>
+
+  <p><b>Cổng tiếng Việt:</b> 61/6.427 lệch (0,95%), sàn đặt ở 99,0% → chỉ còn <b>3 từ</b> dư địa trước khi đỏ. Nhưng trong 61 lỗi đó:</p>
+  <ul>
+    <li><b>41 lỗi không phải lỗi</b> — chỉ là khác quy ước đặt dấu: <code>khóa</code> (hiện đại) vs <code>khoá</code> (truyền thống), <code>hủy</code> vs <code>huỷ</code>. So phần chữ gốc sau khi bỏ dấu thì giống hệt. Chính comment trong test thừa nhận: <i>“Neither convention is stable across the corpus, which mixes both.”</i></li>
+    <li><b>20 lỗi thật</b> — và gần hết là từ vay: <code>ăngten</code>, <code>xoong</code>, <code>soong</code>, <code>rơle</code>, <code>rơmooc</code>, <code>săngta</code>, <code>băngca</code>, <code>căngtin</code>, <code>kiôt</code>, <code>kroon</code>. Engine từ chối chuỗi <code>oo</code>/<code>aw</code> ở dạng này.</li>
+  </ul>
+
+  <p>Vậy 2/3 ngân sách của cổng bị tiêu vào nhiễu quy ước, chỉ còn chỗ cho 20 lỗi thật — và 20 lỗi đó không bao giờ giảm vì chúng đều là cùng một cơ chế.</p>
+
+  <p><b>Lỗ hổng nghiêm trọng hơn:</b> cổng này gõ từ <b>không có dấu cách kết thúc</b>. Toàn bộ nhánh restore ở biên từ không được đo. Khi tôi thêm một dấu cách vào cuối, <b>7 từ tiếng Việt hợp lệ bị viết lại</b>:</p>
+
+  <pre>há→"ha "   hí→"hi "   á→"a "   ì→"i "   í→"i "   ó→"o "   ú→"u "</pre>
+
+  <p>Và khi bật <code>auto_restore</code> (cấu hình bản ship), thêm <b>8 từ nữa</b>: <code>dăn</code>, <code>dơn</code>, <code>lăn</code>, <code>loán</code>, <code>lớ</code>, <code>rớ</code>, <code>tớn</code>, <code>ớn</code>. Tổng: 76/6.427 (1,18%) so với 61 con số mà cổng báo.</p>
+
+  <p><b>Cổng tiếng Anh:</b> 2.892/97.592 (2,96%), sàn 96,5%. Nhưng 20,8% số lỗi là từ <i>phổ biến nhất</i> của tiếng Anh (<code>this</code>, <code>or</code>, <code>her</code>, <code>there</code>, <code>been</code>…). Một cổng đếm theo <i>loại từ</i> không phân biệt được “hỏng 3.000 từ lóng hiếm” với “hỏng 3.000 từ dùng hàng ngày”.</p>
+
+  <p><b>Sửa:</b> (1) tách corpus VI theo quy ước dấu, hoặc chạy cả hai chế độ và pin riêng — đừng để 41 lỗi giả ăn hết ngân sách; (2) <b>gõ kèm dấu cách</b> trong cổng VI, đây là chỗ 15 từ thật đang hỏng mà test không thấy; (3) đo với <code>auto_restore</code> bật, vì đó là cấu hình ship; (4) thêm trọng số tần suất cho corpus EN, hoặc một danh sách ~500 từ phổ biến phải đạt 100%.</p>
+</div>
+
+<div class="finding s2">
+  <h3><span class="tag s2">S2</span> Thiếu đúng loại test mà bản tham chiếu giỏi nhất: hoán vị thứ tự gõ</h3>
+
+  <p>Bản tham chiếu có <code>typing_order_permutation_test.rs</code> dài 1.708 dòng: sinh <b>mọi thứ tự hợp lệ</b> của phím dấu, circumflex, horn, breve quanh một từ, rồi assert tất cả ra cùng một kết quả. Ta không có file tương đương nào.</p>
+
+  <p>Đây không phải chi tiết nhỏ: <b>nhóm lỗi lớn nhất trong lịch sử engine ta đều là lỗi phụ thuộc thứ tự gõ.</b> Tài liệu 20/10 ghi rõ: “cùng một từ, khác vị trí phím dấu” (<code>cunxg</code> vs <code>cungx</code>), và tự nhận đây là “cùng lớp lỗi phụ thuộc thứ tự gõ đã bị từ chối hai lần ở đợt trước”.</p>
+
+  <p>Test này rẻ vì harness đã có: <code>tests/common/mod.rs</code> đã có <code>vn_word_to_telex</code> (tách từ ra phím) và <code>type_word</code>. Việc cần làm chỉ là sinh hoán vị và assert tính bất biến.</p>
+</div>
+
+<h2>5. Kế hoạch đề xuất</h2>
+
+<div class="plan">
+  <h3>Đợt 1 — Sửa cấu hình build, không đổi hành vi <span class="eff">nửa ngày</span></h3>
+  <ol>
+    <li><code>opt-level = 3</code>; đo lại bằng <code>cargo bench</code>; pin số vào <code>CONSTRAINTS.md</code>. <span class="ok">2,9× / 1 dòng</span></li>
+    <li>Quyết định <code>panic</code>: bỏ <code>abort</code> hoặc bỏ <code>catch_unwind</code>. Đừng để cả hai.</li>
+    <li>Thống nhất <code>license</code> trong <code>Cargo.toml</code> với <code>LICENSE</code>.</li>
+    <li>Xoá 4 example debug, xoá bench placeholder khỏi <code>[[bench]]</code>.</li>
+  </ol>
+</div>
+
+<div class="plan">
+  <h3>Đợt 2 — Xoá code chết <span class="eff">nửa ngày, 0 rủi ro</span></h3>
+  <ol>
+    <li>Xoá <code>application/use_cases/</code> (1.045 dòng) và export của nó. FFI đã đi đường khác.</li>
+    <li>Xoá <code>shared/buffer/rebuild.rs</code>, <code>domain/entities/buffer.rs</code>, helper v1 trong <code>ffi/conversions.rs</code>, <code>FfiResult</code>, <code>FfiString</code>.</li>
+    <li>Xoá <code>features/encoding.rs</code> <b>hoặc</b> nối nó vào FFI + Settings (nó đã có 441 dòng + test, chỉ thiếu 2 đầu dây). Chọn một.</li>
+    <li>Xoá 7 <code>.bin</code> rỗng và 7 <code>.txt</code> rỗng; chạy <code>cargo clippy --fix</code>.</li>
+  </ol>
+</div>
+
+<div class="plan">
+  <h3>Đợt 3 — Đảo chiều cổng tiếng Anh <span class="eff">1–2 ngày, tác động lớn nhất</span></h3>
+  <ol>
+    <li>Tra từ điển trên <code>raw</code>, cho quyền phủ quyết trước phonotactic (mục S1).</li>
+    <li>Đo lại 3 cổng: corpus EN (mục tiêu ≥ 98,5%), corpus VI cả hai chế độ auto-restore, replay 3.386 vector (mục tiêu ≥ 96%).</li>
+    <li>Xoá dần các luật <code>keep</code> trong <code>boundary.rs</code> mà test chứng minh không còn cần.</li>
+    <li>Quyết định + ghi ADR cho từ ≤2 ký tự (<code>as</code>, <code>of</code>, <code>or</code>): ưu tiên tiếng Việt hay raw.</li>
+  </ol>
+</div>
+
+<div class="plan">
+  <h3>Đợt 4 — Trả lại lưới an toàn <span class="eff">1 ngày</span></h3>
+  <ol>
+    <li>Port <code>typing_order_permutation_test</code> (mục S2 thứ ba) — đây là test bắt được lớp lỗi ta hay gặp nhất.</li>
+    <li>Tách corpus VI theo quy ước dấu; thêm danh sách 500 từ EN phổ biến phải đạt 100%.</li>
+    <li>Chuyển replay 3.386 vector thành test báo cáo (không chặn CI) để lần sau đo được ngay, thay vì đọc lại tài liệu.</li>
+  </ol>
+</div>
+
+<div class="plan">
+  <h3>Đợt 5 — Giấy phép <span class="eff">cần quyết định trước khi phát hành</span></h3>
+  <p>Xem mục S0. Không nên trì hoãn: càng nhiều code viết thêm trên nền đã copy thì chi phí viết lại càng cao.</p>
+</div>
+
+<h2>6. Những gì tôi chưa kiểm</h2>
+
+<ul>
+  <li><b>13 file test của bản tham chiếu sinh vector trong vòng lặp</b> (<code>english_100k</code>, <code>vietnamese_22k</code>, <code>english_words</code>, <code>foreign_consonants</code>, <code>paragraph</code>, <code>typing_order_*</code>, <code>vietnamese_dict</code>, …) — bộ trích của tôi chỉ đọc được bảng tĩnh, nên chưa replay được. Có thể còn gap trong đó.</li>
+  <li><b>Chưa chạy engine của bản tham chiếu</b> để so trực tiếp; cột “kỳ vọng” là vector test của họ.</li>
+  <li><b>Không đo phía macOS</b> (CGEventTap, injection, Smart Mode). Báo cáo chỉ nói về <code>core/</code>.</li>
+  <li><b>Không fuzz, không đo bộ nhớ</b> (RSS, peak alloc). Có <code>benches/memory_bench.rs</code> nhưng tôi không chạy.</li>
+  <li><b>Không kiểm updater, encoding, shortcut</b> về hành vi — chỉ kiểm chúng có được gọi hay không.</li>
+  <li><b>Không đánh giá pháp lý</b> về giấy phép; mục S0 là quan sát mức trùng lặp, cần luật sư.</li>
+</ul>
+
+<footer>
+  Đo trên <code>goxviet@9e88f6c</code> · 2026-12-07 · mọi phép đo dùng <code>tempfile</code> ngoài repo, working tree đã trả về nguyên trạng.<br>
+  Tái lập: replay vector = trích bảng <code>&amp;[(&amp;str,&amp;str)]</code> từ <code>.uvasx/gonhanh.org/core/tests/*.rs</code> rồi chạy qua <code>utils::type_word</code> với config tương ứng.
+</footer>
+
+</div>
+</body>
+</html>
