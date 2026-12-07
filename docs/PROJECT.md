@@ -6,16 +6,20 @@ updated: 2026-12-07
 
 ## Run & verify
 
-Test core (chạy 2026-11-20, xanh):
+Test core (chạy 2026-12-07, xanh):
 
 ```bash
 cd core && cargo test
 ```
 
-→ 908 test (766 lib + 24 file `core/tests` + 71 doctest), 0 failed, 44 ignored.
-Hai cổng corpus: tiếng Việt ≥ 99.0% (`core/tests/vietnamese_corpus_test.rs`),
-tiếng Anh ≥ 96.5% (`core/tests/english_corpus_test.rs`); đo 2026-10-17 được
-99.04% và 96.858%, floor trong code đúng hai số đó.
+→ 862 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+Bốn cổng corpus, đo 2026-12-07:
+- tiếng Việt 99,05% (modern, không auto-restore) — floor 99,0%
+- tiếng Việt 98,94% (shipped: auto-restore + dấu cách cuối từ) — floor 98,5%
+- tiếng Việt 98,68% (traditional) — floor 98,5%
+- tiếng Anh 97,43% — floor 97,0%; riêng các từ có trong từ điển Anh của ta: 98,26% — floor 98,0%
+
+Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.599 ns/phím (bar 1.700).
 
 Test app macOS (chạy 2026-11-15, xanh; **chưa** chạy lại 2026-11-20):
 
