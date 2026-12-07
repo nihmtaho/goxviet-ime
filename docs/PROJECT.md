@@ -19,7 +19,8 @@ Bốn cổng corpus, đo 2026-12-07:
 - tiếng Việt 98,68% (traditional) — floor 98,5%
 - tiếng Anh 97,39% — floor 97,0%; riêng các từ có trong từ điển Anh của ta: 98,28% — floor 98,0%
 
-Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.599 ns/phím (bar 1.700).
+Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.634 ns/phím khi bật
+auto-restore, 1.565 khi tắt (bar 1.700; đo 2026-12-07 sau đợt thứ tự gõ).
 
 Test app macOS (chạy 2026-12-07, xanh):
 

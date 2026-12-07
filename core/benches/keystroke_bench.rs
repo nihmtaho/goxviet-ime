@@ -1,6 +1,6 @@
 //! Keystroke latency: ns per key for a fixed Vietnamese word set.
 //!
-//! This is the bar pinned in `docs/CONSTRAINTS.md` (≤ 1.500 ns/key). It types
+//! This is the bar pinned in `docs/CONSTRAINTS.md` (≤ 1.700 ns/key). It types
 //! whole words rather than isolated keys because the English gate and the
 //! restore ladder only run at word boundaries.
 
