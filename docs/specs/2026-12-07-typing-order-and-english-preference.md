@@ -57,11 +57,11 @@ Người chịu: người gõ nhanh tiếng Việt (mục 1) và người viết
   tiên tiếng Anh **tắt** thì `bats ` vẫn ra `bát `.
 
 ## Acceptance criteria
-- [ ] T1: `usee`→`uế`, `husee`→`huế`, `isee`→`iế`, `usoo`→`uố`, `mufaa`→`muầ`,
+- [x] T1: `usee`→`uế`, `husee`→`huế`, `isee`→`iế`, `usoo`→`uố`, `mufaa`→`muầ`,
       `vijeet`→`việt`, `tiseeng`→`tiếng`, `nghijeem`→`nghiệm`, `nguxyeen`→`nguyễn`;
       `tafoo`/`tofaa`/`tofee` giữ dạng chặn; cổng VI không giảm, cổng EN không giảm;
-      5/8 gap trong `KNOWN_ORDER_GAPS` được gỡ.
-- [ ] T2: cờ tắt (mặc định) thì mọi cổng corpus giữ nguyên số hôm nay; cờ bật thì
+      7/8 gap trong `KNOWN_ORDER_GAPS` được gỡ.
+- [x] T2: cờ tắt (mặc định) thì mọi cổng corpus giữ nguyên số hôm nay; cờ bật thì
       `this `, `did `, `was `, `bats ` restore về raw; setting hiện trong app và
       `xcodebuild test` xanh.
 
