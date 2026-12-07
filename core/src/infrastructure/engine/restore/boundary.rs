@@ -45,6 +45,24 @@ impl EngineState {
             }
         }
 
+        // A word cannot end in ă: the breve is always followed by a coda (`ăn`,
+        // `ăm`, `ăng`, `ăc`, `ăp`, `ăt`). A trailing `ă` means a Telex `w` closed
+        // a syllable that does not exist — `raw`, `saw`, `law`, `paw`, `caw` —
+        // so the keystrokes are the only real evidence and go back to the user.
+        if self.instant_restore_enabled
+            && self.method == 0
+            && self
+                .buf
+                .last()
+                .is_some_and(|c| c.key == keys::A && c.tone == tone::HORN)
+        {
+            self.is_english_word = true;
+            let result = self.auto_restore_english_with_space(commit_char);
+            self.sync_buffer_with_raw_input();
+            self.last_transform = None;
+            return Some(result);
+        }
+
         // --- Triple-tone Telex correction ---
         // When the user accidentally types a triple tone-marker consonant (e.g. a-s-s-s-e-t),
         // the raw input contains "assset" but the display shows "asset" (after double-key revert).

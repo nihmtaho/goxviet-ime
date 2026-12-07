@@ -10,7 +10,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-/// Measured 97.43% on 2026-12-07 after T5, rounded down.
+/// Measured 97.45% on 2026-12-07, rounded down.
 const FLOOR_PERCENT: f64 = 97.0;
 
 fn corpus_words() -> Vec<String> {
@@ -115,7 +115,7 @@ fn dictionary_words_stay_english() {
         println!("  '{}' -> '{}'", word, output);
     }
 
-    // Pinned at the measured value (2026-12-07: 97,03% after T4).
+    // Pinned at the measured value (2026-12-07: 98,27%).
     // 100% is not reachable without frequency data: the words still failing
     // (`this`→`thí`, `there`→`thể`, `been`→`bên`) render to *valid* Vietnamese
     // syllables, and preferring English there is a frequency judgement, not a
@@ -146,5 +146,27 @@ fn words_rescued_from_a_vietnamese_render() {
             word,
             "'{word}' must survive auto-restore"
         );
+    }
+}
+
+/// `ă` never closes a Vietnamese syllable, so a `w` that leaves one at the end
+/// of a word is an English keystroke. The Vietnamese rows are the counter-case:
+/// once a coda follows, the breve is real and must stay.
+#[test]
+fn trailing_breve_is_not_vietnamese() {
+    for word in ["raw", "saw", "law", "paw", "caw", "aw"] {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        let output = common::type_word(&mut engine, &format!("{} ", word));
+        assert_eq!(
+            output.strip_suffix(' ').unwrap_or(&output),
+            word,
+            "'{word}' ends in a breve no syllable allows"
+        );
+    }
+    for (typed, expected) in [("awn ", "ăn "), ("awng ", "ăng "), ("tawng ", "tăng ")] {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        assert_eq!(common::type_word(&mut engine, typed), expected, "{typed:?}");
     }
 }
