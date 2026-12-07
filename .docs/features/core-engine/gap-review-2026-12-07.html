@@ -89,8 +89,8 @@
     <div class="lbl">nhanh hơn nếu đổi <code>opt-level</code> từ <code>z</code> sang <code>3</code><br>3.752 → 1.288 ns/phím</div>
   </div>
   <div class="card bad">
-    <div class="big">~2.600</div>
-    <div class="lbl">dòng code chết đã xác minh (5,5% crate)<br>+ 43 cảnh báo clippy</div>
+    <div class="big">~1.500</div>
+    <div class="lbl">dòng code chết đã xác minh (3,2% crate)<br>+ 43 cảnh báo clippy</div>
   </div>
   <div class="card bad">
     <div class="big">~11.000</div>
@@ -274,28 +274,27 @@ chi phí của auto-restore:   +183 ns/phím (z)   +78 ns/phím (3)</pre>
 </div>
 
 <div class="finding s1">
-  <h3><span class="tag s1">S1</span> ~2.600 dòng code chết, 43 cảnh báo clippy, dữ liệu rỗng</h3>
+  <h3><span class="tag s1">S1</span> ~1.500 dòng code chết, 43 cảnh báo clippy, dữ liệu rỗng</h3>
 
-  <p>Đã xác minh từng mục bằng grep caller ngoài file định nghĩa:</p>
+  <p>Đã xác minh từng mục bằng grep caller ngoài file định nghĩa, rồi xác minh lại bằng compiler:</p>
 
   <table>
     <tr><th>Đường dẫn</th><th class="num">Dòng</th><th>Trạng thái</th></tr>
-    <tr><td><code>application/use_cases/</code> (4 file)</td><td class="num">1.045</td><td>Không nơi nào gọi. FFI đi thẳng vào <code>ProcessorService</code>, bỏ qua toàn bộ tầng use case.</td></tr>
-    <tr><td><code>shared/buffer/rebuild.rs</code></td><td class="num">521</td><td>Cả 6 hàm <code>pub</code> có 0 caller. Bản đang dùng là <code>infrastructure/engine/restore/rebuild.rs</code>.</td></tr>
-    <tr><td><code>domain/entities/buffer.rs</code></td><td class="num">453</td><td>Engine dùng <code>infrastructure/engine/buffer/Buffer</code>, không dùng bản domain.</td></tr>
-    <tr><td><code>features/encoding.rs</code></td><td class="num">441</td><td><code>convert_to_encoding</code> 0 caller. Swift có enum riêng nhưng không nối FFI.</td></tr>
-    <tr><td>Helper v1 trong <code>ffi/conversions.rs</code></td><td class="num">~150</td><td><code>to_ffi_string</code>, <code>to_input_method_id</code>, <code>to_tone_style</code>, <code>to_engine_config</code>, <code>from_engine_config</code>, <code>FfiResult</code>, <code>FfiString</code> — toàn bộ 0 caller.</td></tr>
+    <tr><td><code>application/use_cases/</code> (3 trong 4 file)</td><td class="num">744</td><td>Không nơi nào gọi. FFI đi thẳng vào <code>ProcessorService</code>; chỉ <code>manage_shortcuts</code> được DI container dùng.</td></tr>
+    <tr><td><code>shared/buffer/rebuild.rs</code></td><td class="num">521</td><td>Cả 9 hàm <code>pub</code> có 0 caller. Bản đang dùng là <code>infrastructure/engine/restore/rebuild.rs</code>.</td></tr>
+    <tr><td>Helper v1 trong <code>ffi/conversions.rs</code></td><td class="num">162</td><td><code>from_ffi_string</code>, <code>free_ffi_string</code>, <code>to_tone_style</code>, <code>from_tone_style</code>, <code>to_engine_config</code>, <code>from_engine_config</code>. <b>Không</b> gồm <code>to_ffi_string</code> và <code>to_input_method_id</code> — hai hàm này vẫn được đường v2 gọi.</td></tr>
+    <tr><td><code>ffi/types.rs</code>: <code>FfiResult</code>, <code>FfiConfig</code></td><td class="num">83</td><td>Kiểu v1, 0 caller.</td></tr>
     <tr><td><code>english/data/*.bin</code> + <code>.docs/.../data/common_*.txt</code></td><td class="num">—</td><td>7 file <code>.bin</code>, 3 file 0 byte; 7 file <code>.txt</code> tổng 11 dòng. Không code nào đọc.</td></tr>
   </table>
 
-  <p>Cộng thêm: <code>EngineConfigBuilder</code>, <code>SyllableBuilder</code>, <code>DiacriticalType</code>, <code>FfiResult</code> đều 0 tham chiếu.</p>
+  <p><b>Hai thứ trông chết mà không chết</b> — đã bỏ khỏi danh sách xoá sau khi compiler phản đối: <code>domain/entities/buffer.rs</code> là kiểu của port <code>BufferManager</code> (được <code>ProcessorService</code> gọi qua <code>dyn</code>), và <code>to_ffi_string</code> vẫn nằm trên đường <code>to_ffi_process_result_v2</code>. Một phép grep chỉ tìm tên kiểu sẽ bỏ sót cả hai.</p>
 
-  <p><b>Vì sao đáng làm:</b> tầng use case chết là lý do chính khiến crate 46.901 dòng cho hành vi mà bản 25.216 dòng đã có. Người đọc code mới sẽ mất thời gian hiểu một tầng không chạy. Xoá là thay đổi rẻ nhất trong báo cáo và không đổi hành vi.</p>
+  <p><b>Vì sao đáng làm:</b> tầng use case chết là lý do chính khiến crate phình thêm so với hành vi nó có; người đọc code mới sẽ mất thời gian hiểu một tầng không chạy. Xoá là thay đổi rẻ nhất trong báo cáo và không đổi hành vi. <code>features/encoding.rs</code> (441 dòng) <b>không</b> nằm trong nhóm này: nó là feature "in progress" có trong <code>PROJECT.md</code>, thiếu hai đầu dây chứ không phải code chết.</p>
 
   <p><b>Vệ sinh kèm theo:</b></p>
   <ul>
     <li>43 cảnh báo clippy: 12× <code>offset</code> cast sang <code>isize</code>, 4× <code>default</code> cho unit struct, 3× <code>vec!</code> thừa, 3× biến không dùng, 5× <code>clone</code> trên <code>Copy</code>.</li>
-    <li>4 example là file debug tạm: <code>test_trace.rs</code>, <code>test_trace2.rs</code>, <code>test_space.rs</code>, <code>test_received.rs</code>.</li>
+    <li>5 example là file debug tạm: <code>test_trace.rs</code>, <code>test_trace2.rs</code>, <code>test_space.rs</code>, <code>test_received.rs</code>, <code>test_word.rs</code>.</li>
     <li><code>benches/english_detection_bench.rs</code> là placeholder <code>1 + 1</code>; vẫn nằm trong <code>[[bench]]</code>.</li>
     <li><code>Cargo.toml</code> ghi <code>license = "MIT"</code>, <code>LICENSE</code> là BSD-3-Clause.</li>
   </ul>
