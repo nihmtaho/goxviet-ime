@@ -51,7 +51,7 @@ Báo cáo `.docs/features/core-engine/gap-review-2026-12-07.html` đo được: 
 
 ## Out of scope
 - 152 vector lệch còn lại sau nhóm B — thuộc 7 nhóm cơ chế khác (họ `aw`, `w` là nguyên âm, dấu trước cặp nguyên âm…), mỗi nhóm cần quyết định ngôn ngữ học riêng.
-- Mô hình tần suất để phân xử từ hai nghĩa (`this`/`thí`) — cần bảng tần suất tiếng Anh và tiếng Việt, là feature riêng.
+- Mô hình tần suất để phân xử từ hai nghĩa (`this`/`thí`) — **đã đo và loại**, xem `docs/adr/0002-ambiguous-words-not-frequency.md`: mỗi từ Anh cứu được đổi lấy đúng một từ Việt bị mất, ở mọi ngưỡng.
 - Phía macOS (CGEventTap, injection, Smart Mode) — báo cáo chỉ đo `core/`.
 - Nối `features/encoding.rs` vào FFI/Settings: đó là feature "in progress" trong `PROJECT.md`, không phải code chết.
 - Windows TSF.
