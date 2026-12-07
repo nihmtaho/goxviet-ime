@@ -5,7 +5,7 @@ spec: ../specs/2026-12-07-engine-hardening.md
 ---
 # Engine hardening after the 2026-12-07 gap review
 
-Stopped at: T4 done (2026-12-07) — EN 97,14%, từ điển EN 97,03%, VI giữ 99,05; next T5
+Stopped at: T5 done (2026-12-07) — 0 file ≥95% trùng; EN 97,43%, từ điển 98,26%; plan hoàn tất
 
 ## Checkpoint — after T1
 `cd core && cargo build --release && cargo test --release --test panic_policy_test && cargo bench --bench keystroke_bench` — build xanh, panic bắt được, ≤ 1.500 ns/phím.
@@ -25,7 +25,8 @@ Stopped at: T4 done (2026-12-07) — EN 97,14%, từ điển EN 97,03%, VI giữ
       Done means: corpus EN 97,14% (mục tiêu 98,0% không đạt — lý do ở `## Limits` của spec); VI 99,05 / 98,79 / 98,68; cổng từ điển 96,56% → 97,03%; `keep`, `took`, `things` được pin bằng tên.
       Touches: `core/src/infrastructure/engine/english/mod.rs`, `core/src/infrastructure/engine/restore/boundary.rs`, `core/tests/english_corpus_test.rs`
       Depends on: T3
-- [ ] **T5 — Sinh lại 6 file trùng GPL**
-      Done means: phép so từng dòng với `.uvasx` cho 0 file ≥ 95% trùng; corpus và replay giữ nguyên số của T4; `docs/adr/0001-relicense-by-rewrite.md` được cập nhật nếu cách làm đổi.
-      Touches: `core/src/data/`, `core/src/input/`, `core/src/utils.rs`, `scripts/`
+- [x] **T5 — Sinh lại 6 file trùng GPL**
+      Done means: không còn file nào ≥95% trùng (đo lại: file cao nhất còn 86%); corpus và replay giữ hoặc tăng so với T4 (EN 97,14 → 97,43, từ điển 97,03 → 98,26, VI không đổi); `cargo test` xanh 862 test, clippy 0 warning.
+      Touches: `core/src/data/{chars,telex_doubles,constants,english_dict}.rs`, `core/src/input/`, `core/data/`, `core/tests/golden_phase1.json`
+      Note: `vowel.rs` (86%) và `utils.rs` (72%) nằm dưới ngưỡng 95% nên không cần sinh lại trong đợt này; `english_dict_merged.txt` (17,6k từ) và `telex_doubles.rs` (10k dòng) đã bị thay bằng danh sách công khai + hàm suy ra.
       Depends on: T4

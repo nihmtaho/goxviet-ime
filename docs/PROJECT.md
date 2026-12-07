@@ -67,7 +67,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tự cập nhật qua GitHub Releases | done | | |
 | Khởi động cùng máy, menu bar, onboarding | done | | |
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
-| Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | in progress | T1–T4 xong; T5 theo `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
+| Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | done | T1–T5 xong 2026-12-07; EN 97,43%, từ điển 98,26%, 0 file ≥95% trùng `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
@@ -78,7 +78,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 
 ## Next
 
-1. Làm tiếp `docs/tasks/2026-12-07-engine-hardening.md`: T4 cổng English → T5 sinh lại 6 file trùng GPL (ADR `docs/adr/0001-relicense-by-rewrite.md`).
+1. Gia cố engine xong theo `docs/tasks/2026-12-07-engine-hardening.md`; việc tiếp: mô hình tần suất để phân xử từ hai nghĩa (`this`/`thí`), và hai file còn 86%/72% trùng (`data/vowel.rs`, `utils.rs`).
 2. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
 3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
 4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.

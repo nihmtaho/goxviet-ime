@@ -1,0 +1,14 @@
+english_words.txt — English word list used by the auto-restore gate.
+
+Source: https://github.com/dwyl/english-words (words_alpha.txt)
+License: The Unlicense (public domain) — see https://unlicense.org
+Filter: ASCII a-z, lowercase, length 4..=10, deduplicated, sorted.
+
+Why length >= 4: three-letter words with a doubled vowel (`too`, `taa`) collide
+with the Telex circumflex (`tô`, `tâ`), so keeping them turns Vietnamese typing
+into English. The short words the product does need live in english_extra.txt.
+
+Regenerate with:
+  curl -L https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt \
+    | python3 -c "import sys; ws={w.strip() for w in sys.stdin}; print('\n'.join(sorted(w for w in ws if w.isascii() and w.isalpha() and w.islower() and 4<=len(w)<=10)))" \
+    > core/data/english_words.txt

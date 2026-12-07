@@ -1,45 +1,48 @@
-//! Telex Input Method
+//! Telex method table.
 //!
-//! Key mappings:
-//! - Marks: s=sắc, f=huyền, r=hỏi, x=ngã, j=nặng
-//! - Tones: a/e/o=circumflex, w=horn/breve
-//! - Stroke: d
-//! - Remove: z
+//! Marks: s=sắc, f=huyền, r=hỏi, x=ngã, j=nặng.
+//! Modifiers: a/e/o=circumflex, w=horn (which is also breve on `a`).
+//! Stroke: d. Remove: z.
 
-use super::Method;
+use super::{mark_from, targets_from, tone_from, KeyRole, Method, ToneTargets, ToneType};
 use crate::data::keys;
-use crate::input::ToneType;
 
 pub struct Telex;
 
+const MARKS: &[(u16, u8)] = &[
+    (keys::S, 1), // sắc
+    (keys::F, 2), // huyền
+    (keys::R, 3), // hỏi
+    (keys::X, 4), // ngã
+    (keys::J, 5), // nặng
+];
+
+const TONES: &[KeyRole] = &[
+    (keys::A, ToneType::Circumflex),
+    (keys::E, ToneType::Circumflex),
+    (keys::O, ToneType::Circumflex),
+    (keys::W, ToneType::Horn),
+];
+
+/// `w` includes `A` so the same key can produce ă (breve) as well as ơ/ư.
+const TARGETS: &[ToneTargets] = &[
+    (keys::A, &[keys::A]),
+    (keys::E, &[keys::E]),
+    (keys::O, &[keys::O]),
+    (keys::W, &[keys::A, keys::O, keys::U]),
+];
+
 impl Method for Telex {
     fn mark(&self, key: u16) -> Option<u8> {
-        match key {
-            keys::S => Some(1), // sắc
-            keys::F => Some(2), // huyền
-            keys::R => Some(3), // hỏi
-            keys::X => Some(4), // ngã
-            keys::J => Some(5), // nặng
-            _ => None,
-        }
+        mark_from(MARKS, key)
     }
 
     fn tone(&self, key: u16) -> Option<ToneType> {
-        match key {
-            keys::A | keys::E | keys::O => Some(ToneType::Circumflex),
-            keys::W => Some(ToneType::Horn),
-            _ => None,
-        }
+        tone_from(TONES, key)
     }
 
     fn tone_targets(&self, key: u16) -> &'static [u16] {
-        match key {
-            keys::A => &[keys::A],
-            keys::E => &[keys::E],
-            keys::O => &[keys::O],
-            keys::W => &[keys::A, keys::O, keys::U], // Explicitly include A for Breve (ă) support
-            _ => &[],
-        }
+        targets_from(TARGETS, key)
     }
 
     fn stroke(&self, key: u16) -> bool {
@@ -54,10 +57,9 @@ impl Method for Telex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::HORN_TARGETS_TELEX;
 
     #[test]
-    fn test_marks() {
+    fn marks_are_the_five_tone_keys() {
         let t = Telex;
         assert_eq!(t.mark(keys::S), Some(1));
         assert_eq!(t.mark(keys::F), Some(2));
@@ -65,17 +67,29 @@ mod tests {
     }
 
     #[test]
-    fn test_tones() {
+    fn a_e_o_are_circumflex_and_w_is_horn() {
         let t = Telex;
         assert_eq!(t.tone(keys::A), Some(ToneType::Circumflex));
+        assert_eq!(t.tone(keys::E), Some(ToneType::Circumflex));
+        assert_eq!(t.tone(keys::O), Some(ToneType::Circumflex));
         assert_eq!(t.tone(keys::W), Some(ToneType::Horn));
         assert_eq!(t.tone(keys::B), None);
     }
 
     #[test]
-    fn test_tone_targets() {
+    fn w_targets_all_three_horn_vowels() {
         let t = Telex;
         assert_eq!(t.tone_targets(keys::A), &[keys::A]);
-        assert_eq!(t.tone_targets(keys::W), HORN_TARGETS_TELEX);
+        assert_eq!(t.tone_targets(keys::W), &[keys::A, keys::O, keys::U]);
+        assert_eq!(t.tone_targets(keys::B), &[] as &[u16]);
+    }
+
+    #[test]
+    fn stroke_and_remove() {
+        let t = Telex;
+        assert!(t.stroke(keys::D));
+        assert!(!t.stroke(keys::N9));
+        assert!(t.remove(keys::Z));
+        assert!(!t.remove(keys::S));
     }
 }

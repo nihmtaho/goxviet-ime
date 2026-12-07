@@ -10,7 +10,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-/// Measured 97.14% on 2026-12-07 after T4, rounded down.
+/// Measured 97.43% on 2026-12-07 after T5, rounded down.
 const FLOOR_PERCENT: f64 = 97.0;
 
 fn corpus_words() -> Vec<String> {
@@ -120,7 +120,7 @@ fn dictionary_words_stay_english() {
     // (`this`→`thí`, `there`→`thể`, `been`→`bên`) render to *valid* Vietnamese
     // syllables, and preferring English there is a frequency judgement, not a
     // bug fix. See docs/specs/2026-12-07-engine-hardening.md.
-    const DICT_FLOOR_PERCENT: f64 = 97.0;
+    const DICT_FLOOR_PERCENT: f64 = 98.0;
     assert!(
         rate >= DICT_FLOOR_PERCENT,
         "dictionary words below pinned floor: {:.2}% < {:.2}% ({} failures)",

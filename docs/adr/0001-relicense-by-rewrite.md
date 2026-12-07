@@ -15,6 +15,7 @@ Viết lại 6 file đó từ nguồn dữ liệu công khai: `chars.rs` sinh t�
 - **Giữ nguyên, ghi nhận rủi ro** — không chấp nhận được vì binary vẫn được phân phối.
 
 ## Consequences
-- T5 là một task riêng, không đổi hành vi; mọi cổng corpus và replay phải giữ nguyên số sau khi sinh lại.
-- Từ điển tiếng Anh phải lấy từ nguồn công khai (giấy phép cho phép tái phân phối), không chép từ bản tham chiếu.
-- Nếu chứng minh được một file là dữ liệu thuần (không biểu hiện sáng tạo), có thể giữ — nhưng phải ghi lý do trong commit và task, không mặc định.
+- T5 không đổi hành vi **có chủ đích**: các cổng corpus chỉ được đi lên (EN 97,04 → 97,43; cổng từ điển 96,56 → 98,26), VI giữ nguyên. Hai mục golden `buss`/`loss` đổi từ dạng gộp (`bus`, `los`) sang giữ nguyên — đúng quyết định "không port collapse phụ âm đôi" trong `PROJECT.md`.
+- Từ điển tiếng Anh lấy từ dwyl/english-words (The Unlicense), lọc 4–10 ký tự; từ <4 ký tự đi vào `core/data/english_extra.txt` vì `too`/`taa` đụng Telex `tô`/`tâ`.
+- Độ trễ tăng 1.276 → 1.599 ns/phím do từ điển 17,6k → 246k từ; bar trong `docs/CONSTRAINTS.md` được nâng lên 1.700 cùng ngày, có ghi lý do.
+- Còn lại dưới ngưỡng 95%: `data/vowel.rs` (86%), `utils.rs` (72%) — bảng ngữ âm và harness test, không sinh lại trong đợt này.

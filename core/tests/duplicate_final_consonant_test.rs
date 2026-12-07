@@ -78,11 +78,9 @@ fn duplicate_final_consonant_does_not_veto_english_restore() {
 }
 
 /// The keep yields to the English dictionary. These four are a surname and three
-/// abbreviations that the project's own English corpus lists; the runtime dictionary
-/// now carries them so a user typing them gets their literal keystrokes back instead
-/// of `bủtt`/`dítt`/`ẻngg`/`épp`. `burtt`/`burtt ` already restored via the live
-/// modifier-plus-consonant rule and are pinned here only as companions — they are
-/// not evidence for the dictionary change. `distt`/`engrg`/`epsp` are.
+/// abbreviations that the project's own English corpus lists; they come from
+/// `core/data/english_extra.txt` (no general dictionary carries them), so a user
+/// typing them gets the literal keystrokes back instead of `bủtt`/`dítt`/`ẻngg`/`épp`.
 const CORPUS_WORDS_IN_DICTIONARY: &[(&str, &str)] = &[
     ("burtt", "burtt"),
     ("burtt ", "burtt "),
