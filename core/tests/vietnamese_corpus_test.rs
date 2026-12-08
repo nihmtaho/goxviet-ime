@@ -132,6 +132,39 @@ fn converter_samples_reach_the_engine() {
     assert_eq!(type_telex("hoaf", &PROFILES[0]), "hoà");
 }
 
+/// A literal `oo` pair is typed with three `o` (ADR-0003): two `o` are Telex
+/// `ô` (`xông`), so the extra key is what keeps the pair literal. Precomposed
+/// `ô`/`ơ` are not part of the run.
+#[test]
+fn literal_oo_is_typed_with_three_o() {
+    for (word, expected_keys) in [
+        ("xoong", "xooong"),
+        ("soong", "sooong"),
+        ("gioong", "giooong"),
+        ("choòng", "chooongf"),
+        ("goòng", "gooongf"),
+        ("moóc", "mooocs"),
+        ("soóc", "sooocs"),
+        ("kroon", "krooon"),
+    ] {
+        assert_eq!(keystrokes(word), expected_keys, "converter for '{word}'");
+        assert_eq!(
+            type_telex(expected_keys, &PROFILES[0]),
+            word,
+            "'{expected_keys}' must render '{word}'"
+        );
+    }
+
+    // Circumflex/horn `o` is a different vowel and keeps its two-key spelling.
+    assert_eq!(keystrokes("kiôt"), "kioot");
+    assert_eq!(keystrokes("nêông"), "neeoong");
+
+    // A later vowel run is a second syllable: the engine already keeps its
+    // literal `oo`, and an extra `o` would leave three on screen.
+    assert_eq!(keystrokes("kilooat"), "kilooat");
+    assert_eq!(keystrokes("lacooc"), "lacooc");
+}
+
 #[test]
 fn vietnamese_corpus_composes_back() {
     let words = corpus_words();

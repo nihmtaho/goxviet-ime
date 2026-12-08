@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T0 done (2026-12-08) — bảng phân loại xong, nhóm A là lỗi converter thuần; T1 chưa bắt đầu
+Stopped at: T1 done (2026-12-08) — nhóm A xong (converter, chỉ vowel run đầu); T2 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -49,7 +49,7 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
 - [x] **T0 — Chốt baseline và bảng phân loại bằng chứng**
       Done means: bảng 20 dòng có đủ `từ → input converter đang sinh → input đúng → render hiện tại → nhóm`; input đúng của nhóm A khớp bằng chứng `ooo` (ADR-0003); không file code nào đổi.
       Touches: `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md`
-- [ ] **T1 — Converter corpus sinh `ooo` cho literal `oo`**
+- [x] **T1 — Converter corpus sinh `ooo` cho literal `oo`**
       Done means: `vn_word_to_telex` cho `xooong`, `chooongf`, `mooocs`, `giooong`, `krooon`; test converter xanh; corpus nhóm A pass nếu engine đã hỗ trợ `ooo`, từ còn hỏng được ghi là gap engine; không dòng nào trong engine đổi luật `oo`.
       Touches: `core/tests/common/mod.rs`, `core/tests/vietnamese_corpus_test.rs`
       Depends on: T0
