@@ -5,19 +5,38 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: chưa bắt đầu
+Stopped at: T0 done (2026-12-08) — bảng phân loại xong, nhóm A là lỗi converter thuần; T1 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
 ## Baseline đo 2026-12-08
 
-Render hiện tại của 20 từ vay (profile modern, không auto-restore):
+Input là chuỗi phím `vn_word_to_telex` đang sinh; input đúng của nhóm A theo ADR-0003 (`ooo` cho literal `oo`).
 
-| Nhóm | Word | Render hiện tại |
-|---|---|---|
-| A | `xoong`, `soong`, `gioong`, `choòng`, `goòng`, `moóc`, `soóc`, `kroon` | `xông`, `sông`, `giông`, `chồng`, `gồng`, `mốc`, `sốc`, `krôn` |
-| B | `ăngten`, `đăngten`, `băngca`, `căngtin`, `săngta`, `rơle`, `rơmooc`, `rơnghen`, `rôcket`, `rôngđen` | `awngten`, `ddawngten`, `bawngca`, `cawngtin`, `sawngta`, `rowle`, `rowmooc`, `rownghen`, `roocket`, `roongdden` |
-| C | `kiôt`, `nêông` | `kioot`, `nêoong` |
+| Nhóm | Word | Input hiện tại | Input đúng | Render hiện tại |
+|---|---|---|---|---|
+| A | `xoong` | `xoong` | `xooong` | `xông` |
+| A | `soong` | `soong` | `sooong` | `sông` |
+| A | `gioong` | `gioong` | `giooong` | `giông` |
+| A | `choòng` | `choongf` | `chooongf` | `chồng` |
+| A | `goòng` | `goongf` | `gooongf` | `gồng` |
+| A | `moóc` | `moocs` | `mooocs` | `mốc` |
+| A | `soóc` | `soocs` | `sooocs` | `sốc` |
+| A | `kroon` | `kroon` | `krooon` | `krôn` |
+| B | `ăngten` | `awngten` | `awngten` | `awngten` |
+| B | `đăngten` | `ddawngten` | `ddawngten` | `ddawngten` |
+| B | `băngca` | `bawngca` | `bawngca` | `bawngca` |
+| B | `căngtin` | `cawngtin` | `cawngtin` | `cawngtin` |
+| B | `săngta` | `sawngta` | `sawngta` | `sawngta` |
+| B | `rơle` | `rowle` | `rowle` | `rowle` |
+| B | `rơmooc` | `rowmooc` | `rowmooc` | `rowmooc` |
+| B | `rơnghen` | `rownghen` | `rownghen` | `rownghen` |
+| B | `rôcket` | `roocket` | `roocket` | `roocket` |
+| B | `rôngđen` | `roongdden` | `roongdden` | `roongdden` |
+| C | `kiôt` | `kioot` | `kioot` | `kioot` |
+| C | `nêông` | `neeoong` | `neeoong` | `nêoong` |
+
+Đo thêm: **cả 8 input đúng của nhóm A đã render đúng** trên engine hiện tại (`xooong→xoong`, `chooongf→choòng`, `mooocs→moóc`, `krooon→kroon`). Vậy nhóm A là lỗi converter 100%, không có gap engine; T1 không được mở task engine cho nhóm này.
 
 Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ phổ biến 100% khi bật ưu tiên. Test 869 xanh; clippy 0; bench 1.606 / 1.660 ns.
 
@@ -27,7 +46,7 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
 ## Checkpoint — after T7
 `cd core && cargo test && cargo test --test vietnamese_corpus_test --test english_corpus_test --test typing_order_test --test golden_corpus_test -- --nocapture` — các cổng xanh với số mới, replay có kết quả hoặc quyết định dừng.
 
-- [ ] **T0 — Chốt baseline và bảng phân loại bằng chứng**
+- [x] **T0 — Chốt baseline và bảng phân loại bằng chứng**
       Done means: bảng 20 dòng có đủ `từ → input converter đang sinh → input đúng → render hiện tại → nhóm`; input đúng của nhóm A khớp bằng chứng `ooo` (ADR-0003); không file code nào đổi.
       Touches: `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md`
 - [ ] **T1 — Converter corpus sinh `ooo` cho literal `oo`**
