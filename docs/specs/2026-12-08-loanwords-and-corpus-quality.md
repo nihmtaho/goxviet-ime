@@ -29,13 +29,13 @@ Theo lối hiện có: luật mới là một khối nhỏ trong file đang gi�
 - Failure path: `xoong` vẫn phải ra `xông`; `tafoo`/`tofaa` vẫn bị chặn; `import`/`express` vẫn restore tiếng Anh.
 
 ## Acceptance criteria
-- [ ] T1: converter sinh `xooong`, `chooongf`, `mooocs`, `giooong`; corpus nhóm A pass khi engine đã hỗ trợ `ooo`; không dòng nào trong engine đổi luật `oo`.
-- [ ] T2: cổng VI in `real_failures` và `convention_only`; floor không đổi; `cargo test` xanh.
-- [ ] T3: 10 từ nhóm B pass ở cả ba profile; EN không giảm quá 0,1 điểm; cổng từ điển không giảm.
-- [ ] T4: `kiôt` và `nêông` có kết luận (sửa được với test, hoặc lý do); group E không hồi quy.
-- [ ] T5: `hũng` có kết luận; 9 từ mất vì 4.11 không bị cứu bằng cách phá English restore; từ một ký tự giữ nguyên mặc định.
-- [ ] T6: có hoặc không có nguồn bảng mã đều được ghi; không đoán byte, không thêm dependency.
-- [ ] T7: replay report-only có số mới, hoặc quyết định dừng vì chi phí vượt giá trị; không commit vector GPL.
+- [x] T1: converter sinh `xooong`, `chooongf`, `mooocs`, `giooong`; corpus nhóm A pass khi engine đã hỗ trợ `ooo`; không dòng nào trong engine đổi luật `oo`.
+- [x] T2: cổng VI in `real_failures` và `convention_only`; floor không đổi; `cargo test` xanh.
+- [x] T3: 10 từ nhóm B pass ở cả ba profile; EN không giảm quá 0,1 điểm; cổng từ điển không giảm.
+- [x] T4: `kiôt` và `nêông` có kết luận (sửa được với test, hoặc lý do); group E không hồi quy.
+- [x] T5: `hũng` có kết luận; 9 từ mất vì 4.11 không bị cứu bằng cách phá English restore; từ một ký tự giữ nguyên mặc định.
+- [x] T6: có hoặc không có nguồn bảng mã đều được ghi; không đoán byte, không thêm dependency.
+- [x] T7: replay report-only có số mới, hoặc quyết định dừng vì chi phí vượt giá trị; không commit vector GPL.
 
 ## Limits
 - **T1 làm số corpus tăng bằng cách sửa phép ghi phím của test, không phải engine.** Báo cáo phải ghi riêng số từ được cứu bởi converter; từ còn hỏng sau đó là gap engine thật.
