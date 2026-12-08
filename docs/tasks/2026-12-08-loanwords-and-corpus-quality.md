@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T3 done (2026-12-08) — 10 từ nhóm B xong; T4 chưa bắt đầu
+Stopped at: T4 done (2026-12-08) — `kiôt`/`nêông` kết luận là từ ghép có gạch nối, không sửa engine; T5 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -64,8 +64,9 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Touches: `core/src/infrastructure/engine/validation/mod.rs`, `core/tests/`
       Depends on: T2
       Stop if: probe cho thấy cần thiết kế lại buffer toàn cục — ghi lý do, không làm tràn.
-- [ ] **T4 — `kiôt` và `nêông`**
+- [x] **T4 — `kiôt` và `nêông`**
       Done means: mỗi ca có kết luận rõ (sửa kèm test, hoặc lý do không sửa); nếu cùng cơ chế ranh giới âm tiết thì gộp vào T3, không thêm luật; group E và corpus không hồi quy.
+      Kết luận: `kiôt` = `ki-ốt`, `nêông` = `nê-ông` — từ ghép có gạch nối bị corpus 69k nén thành một token. Chúng không có trong TuDien, không có trong corpus 22k của bản tham chiếu, và `iô`/`êô` không phải cụm nguyên âm Việt; thêm luật sẽ chấp nhận chuỗi sai ở chỗ khác. Không sửa engine; 2 ca ở lại là lỗi thật đã biết của corpus.
       Touches: validator/transform liên quan sau khi trace, `core/tests/`
       Depends on: T3
 - [ ] **T5 — `hũng`, 9 từ mất vì 4.11, và từ một ký tự**

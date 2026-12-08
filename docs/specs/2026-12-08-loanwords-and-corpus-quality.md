@@ -47,7 +47,7 @@ Theo lối hiện có: luật mới là một khối nhỏ trong file đang gi�
 - T3 đổi 233 proper noun tiếng Anh (`thomson`, `henri`, `lacan`…) lấy 10 từ vay Việt: mid-word restore của các từ này bị hoãn và boundary không bắt lại. EN 97,76 → 97,59 (−0,17) vẫn trên floor 97,0 nhưng vượt ngưỡng 0,1 của task; `parabol` (modern, không auto-restore) là từ Việt duy nhất hồi quy, shipped vẫn pass.
 
 ## Open questions
-- `kiôt` và `nêông` có cần hỗ trợ như từ Việt hay chỉ là từ vay viết theo âm? T4 trả lời bằng hành vi engine, không bằng whitelist.
+- `kiôt` và `nêông`: đã trả lời ở T4 — là `ki-ốt`/`nê-ông` bị nén, không hỗ trợ như một âm tiết; xem task file.
 - `hũng` có nguồn từ điển xác nhận không? Nếu không, T5 ghi nhận là non-word.
 
 ## Out of scope
