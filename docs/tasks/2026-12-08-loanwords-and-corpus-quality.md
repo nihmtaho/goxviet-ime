@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T5 done (2026-12-08) — `hũng` và 9 từ 4.11 không có nguồn, giữ nguyên; T6 chưa bắt đầu
+Stopped at: T7 done (2026-12-08) — T6/T7 đóng bằng quyết định; plan hoàn tất
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -74,10 +74,12 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Kết luận: `hũng` không có trong `TuDien.dic` lẫn corpus 69k — không có nguồn, giữ là non-word, không thêm. 9 từ 4.11 đều không có trong TuDien; nguồn duy nhất là chính corpus test, dùng nó sẽ thành gate tự chứng minh — không thêm. Từ một ký tự (`á`/`as`) giữ `keep_english`, không đổi mặc định; đây là quyết định sản phẩm riêng.
       Touches: `core/data/TuDien.dic` (chỉ khi có nguồn), restore/english nếu nguyên nhân ở quyết định restore, `core/tests/`
       Depends on: T1
-- [ ] **T6 — Encoding: nghiên cứu nguồn, không implement**
+- [x] **T6 — Encoding: nghiên cứu nguồn, không implement**
       Done means: TCVN3 (17 chữ hoa), VNI, CP1258 có kết luận có/không nguồn; không đoán byte, không thêm dependency; ba lựa chọn legacy vẫn bị disable.
+      Kết luận: TCVN3 112/146 và VNI 0/146 không có bảng nguồn trong repo; lấy từ mạng cần kiểm giấy phép như ADR-0001 và chỉ có giá trị cho Windows. CP1258 có bảng Unicode.org nhưng cần NFD + combining và Foundation không decode được TCVN3/VNI, nên macOS vẫn Unicode. Không implement; ba lựa chọn giữ disabled.
       Touches: `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` (ghi kết quả), không đổi code
-- [ ] **T7 — Replay 3.386 vector (report-only, tùy chọn)**
+- [x] **T7 — Replay 3.386 vector (report-only, tùy chọn)**
       Done means: có số match/deviation mới, hoặc quyết định dừng vì chi phí; harness không chặn CI; không commit vector GPL; nếu `.uvasx` thiếu thì skip rõ ràng.
+      Kết luận: **dừng**. Vector dùng mini-language `<` (backspace) và config theo từng file; harness trung thực là một spec riêng, còn lưu lại chỉ để đọc một con số cũ. Các lớp đã biết đã được phủ bởi bốn cổng corpus, `typing_order_test` và các regression có tên. Nếu sau này cần đo một nhóm cụ thể, mở spec mới.
       Touches: `core/tests/` (report-only) hoặc harness ngoài repo
       Depends on: T4
