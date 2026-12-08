@@ -82,6 +82,8 @@ pub struct EngineConfig {
 
     /// Enable backspace-after-space word history restore
     pub word_history_enabled: bool,
+    /// Byte encoding of the processed text (0 Unicode, 1 TCVN3, 2 VNI, 3 CP1258)
+    pub output_encoding: u8,
 
     /// Enable free tone placement (skip spelling validation)
     /// When true, allows placing diacritics anywhere (e.g. "Zìa" is accepted)
@@ -112,6 +114,7 @@ impl Default for EngineConfig {
             foreign_consonants_enabled: false,
             auto_capitalise_enabled: false,
             word_history_enabled: false,
+            output_encoding: 0,
             free_tone_enabled: false,
             skip_w_shortcut: false,
         }

@@ -13,9 +13,15 @@ use std::ffi::CString;
 /// # Safety
 /// Caller must free the returned pointer using `ime_free_string_v2()`
 pub fn to_ffi_string(s: &str) -> FfiString {
-    match CString::new(s) {
+    to_ffi_bytes(s.as_bytes())
+}
+
+/// C string from raw bytes. Legacy encodings are not UTF-8, so the caller owns
+/// the charset and must decode accordingly.
+pub fn to_ffi_bytes(bytes: &[u8]) -> FfiString {
+    match CString::new(bytes) {
         Ok(c_str) => c_str.into_raw(),
-        Err(_) => std::ptr::null_mut(), // String contains null byte
+        Err(_) => std::ptr::null_mut(), // contains a null byte
     }
 }
 
@@ -58,6 +64,7 @@ pub fn to_engine_config_v2(config: &FfiConfig_v2) -> EngineConfig {
         word_history_enabled: config.word_history_enabled,
         free_tone_enabled: config.free_tone_enabled,
         skip_w_shortcut: config.skip_w_shortcut,
+        output_encoding: config.output_encoding,
     }
 }
 
@@ -81,6 +88,7 @@ pub fn from_engine_config_v2(config: &EngineConfig) -> FfiConfig_v2 {
         word_history_enabled: config.word_history_enabled,
         free_tone_enabled: config.free_tone_enabled,
         skip_w_shortcut: config.skip_w_shortcut,
+        output_encoding: config.output_encoding,
     }
 }
 
@@ -111,9 +119,19 @@ pub(crate) const FFI_KEY_CONSUMED_DEFAULT: bool = false;
 /// overwrite `key_consumed` afterwards; paths without that state
 /// (e.g. `ime_restore_to_raw_v2`) must still write the default explicitly —
 /// never rely on the caller's pre-initialized value.
-pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 {
+pub fn to_ffi_process_result_v2(
+    result: TransformResult,
+    encoding: crate::features::encoding::OutputEncoding,
+) -> FfiProcessResult_v2 {
     let text_seq = result.new_text();
     let backspace_count = result.backspace_count();
+    let encoded;
+    let text: &[u8] = if encoding == crate::features::encoding::OutputEncoding::Unicode {
+        text_seq.as_str().as_bytes()
+    } else {
+        encoded = crate::features::encoding::convert_to_encoding(text_seq.as_str(), encoding);
+        &encoded
+    };
 
     if text_seq.is_empty() && backspace_count == 0 {
         FfiProcessResult_v2 {
@@ -123,7 +141,7 @@ pub fn to_ffi_process_result_v2(result: TransformResult) -> FfiProcessResult_v2 
             key_consumed: FFI_KEY_CONSUMED_DEFAULT,
         }
     } else {
-        let ffi_str = to_ffi_string(text_seq.as_str());
+        let ffi_str = to_ffi_bytes(text);
         FfiProcessResult_v2 {
             text: ffi_str,
             backspace_count,
@@ -182,7 +200,10 @@ mod tests {
             crate::domain::value_objects::char_sequence::CharSequence::from("việt".to_string()),
         );
 
-        let ffi_result = to_ffi_process_result_v2(transform);
+        let ffi_result = to_ffi_process_result_v2(
+            transform,
+            crate::features::encoding::OutputEncoding::Unicode,
+        );
         assert!(!ffi_result.text.is_null());
         assert!(ffi_result.consumed);
 
@@ -199,7 +220,10 @@ mod tests {
             crate::domain::entities::key_event::Action::None,
             crate::domain::value_objects::char_sequence::CharSequence::empty(),
         );
-        let ffi_result = to_ffi_process_result_v2(transform);
+        let ffi_result = to_ffi_process_result_v2(
+            transform,
+            crate::features::encoding::OutputEncoding::Unicode,
+        );
 
         assert!(ffi_result.text.is_null());
         assert_eq!(ffi_result.backspace_count, 0);

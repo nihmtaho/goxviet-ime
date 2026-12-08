@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-remaining-gaps-and-encoding.md
 ---
 # Đóng 4.11, lưới hoán vị, và nối encoding vào app
 
-Stopped at: T2 done (2026-12-08) — 4.11 xong; lưới hoán vị phủ thêm `w`; T3 chưa bắt đầu
+Stopped at: T5 done (2026-12-08) — 4.11, lưới hoán vị, encoding plumbing xong; T3/T4 chưa bắt đầu
 
 ## Checkpoint — after T1
 `cd core && cargo test --test english_corpus_test --test vietnamese_corpus_test --test golden_corpus_test -- --nocapture` — 4.11 xong, bốn cổng và snapshot xanh.
@@ -45,7 +45,7 @@ Stopped at: T2 done (2026-12-08) — 4.11 xong; lưới hoán vị phủ thêm `
       `cargo test` xanh.
       Touches: `core/tests/typing_order_test.rs`, `core/tests/english_corpus_test.rs`
       Depends on: T1
-- [ ] **T5 — Nối `features/encoding.rs` vào FFI + Settings**
+- [x] **T5 — Nối `features/encoding.rs` vào FFI + Settings**
       Done means: chọn TCVN3/VNI/CP1258 trong Settings đổi chữ chèn ra; Unicode
       vẫn mặc định; FFI có test cho cả ba bảng mã; `xcodebuild test` xanh.
       Touches: `core/src/presentation/ffi/`, `core/src/application/`,

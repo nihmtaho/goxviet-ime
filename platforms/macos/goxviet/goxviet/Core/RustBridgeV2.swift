@@ -61,6 +61,7 @@ struct FfiConfig_v2 {
     var word_history_enabled: Bool
     var free_tone_enabled: Bool
     var skip_w_shortcut: Bool
+    var output_encoding: UInt8
 }
 
 struct FfiProcessResult_v2 {
@@ -197,7 +198,8 @@ final class RustBridgeV2 {
             auto_capitalise_enabled: false,
             word_history_enabled: false,
             free_tone_enabled: false,
-            skip_w_shortcut: false
+            skip_w_shortcut: false,
+            output_encoding: 0
         )
     }
 
@@ -404,7 +406,7 @@ final class RustBridgeV2 {
             throw RustBridgeV2Error.invalidEngine
         }
         
-        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, english_priority_enabled: false, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false)
+        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, english_priority_enabled: false, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false, output_encoding: 0)
         let status = ime_get_config_v2(ptr, &config)
         
         guard status == FfiStatusCode.success.rawValue else {

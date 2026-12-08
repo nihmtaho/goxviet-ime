@@ -28,6 +28,7 @@ final class RustEngineV2 {
     private var freeToneEnabled: Bool = false
     private var instantRestoreEnabled: Bool = false
     private var englishPriorityEnabled: Bool = false
+    private var outputEncoding: OutputEncoding = .unicode
     private var bracketShortcutsEnabled: Bool = false
     private var foreignConsonantsEnabled: Bool = false
     private var autoCapitaliseEnabled: Bool = false
@@ -50,7 +51,8 @@ final class RustEngineV2 {
             auto_capitalise_enabled: false,
             word_history_enabled: false,
             free_tone_enabled: false,
-            skip_w_shortcut: false
+            skip_w_shortcut: false,
+            output_encoding: 0
         )
     }
     
@@ -254,6 +256,18 @@ final class RustEngineV2 {
         currentConfig.english_priority_enabled = enabled
         applyConfig()
         Log.info("English priority \(enabled ? "enabled" : "disabled")")
+    }
+
+    /// Set the byte encoding the core returns text in. Only Unicode is offered
+    /// today; the legacy tables are incomplete (see the output encoding guide).
+    func setOutputEncoding(_ encoding: OutputEncoding) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        outputEncoding = encoding
+        currentConfig.output_encoding = UInt8(encoding.rawValue)
+        applyConfig()
+        Log.info("Output encoding \(encoding.shortName)")
     }
 
     /// Set word history backspace-after-space restore
@@ -558,6 +572,11 @@ func ime_foreign_consonants_v2(_ enabled: Bool) {
 /// Set auto-capitalise after sentence-ending punctuation
 func ime_auto_capitalise_v2(_ enabled: Bool) {
     RustEngineV2.shared.setAutoCapitalise(enabled)
+}
+
+/// Set the byte encoding the core returns text in
+func ime_output_encoding_v2(_ raw: Int) {
+    RustEngineV2.shared.setOutputEncoding(OutputEncoding(rawValue: raw) ?? .unicode)
 }
 
 /// Set whether an English dictionary word wins over a valid Vietnamese render

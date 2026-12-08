@@ -12,7 +12,7 @@ Test core (chạy 2026-12-07, xanh):
 cd core && cargo test
 ```
 
-→ 866 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+→ 868 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
 Bốn cổng corpus, đo 2026-12-07:
 - tiếng Việt 99,05% (modern, không auto-restore) — floor 99,0%
 - tiếng Việt 98,94% (shipped: auto-restore + dấu cách cuối từ) — floor 98,5%
@@ -70,7 +70,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Khôi phục từ gốc bằng phím tự chọn (Key Restore) | done | | `.docs/specs/2026-10-23-key-restore-design.md` |
 | Chế độ theo ứng dụng (Smart Mode) | done | | |
 | Chèn chữ theo app: Accessibility / clipboard / selection + delay | done | | |
-| Bảng mã đầu ra TCVN3 / VNI / CP1258 | in progress | converter + unit test trong `core/src/features/encoding.rs` đã xong; không nơi nào gọi, FFI và Settings chưa nối | `.docs/guides/output-encoding-guide.md` |
+| Bảng mã đầu ra TCVN3 / VNI / CP1258 | in progress | FFI + Settings đã nối 2026-12-08; chỉ Unicode chọn được vì TCVN3 thiếu 17 chữ hoa, VNI là placeholder, CP1258 thiếu ký tự có dấu | `.docs/guides/output-encoding-guide.md` |
 | Tự cập nhật qua GitHub Releases | done | | |
 | Khởi động cùng máy, menu bar, onboarding | done | | |
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |

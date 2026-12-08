@@ -167,6 +167,7 @@ final class SettingsManager: ObservableObject {
             guard wordHistoryEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
         saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
+        saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
             postNotification(.wordHistoryChanged, value: wordHistoryEnabled)
         }
     }
@@ -179,6 +180,16 @@ final class SettingsManager: ObservableObject {
             guard englishPriorityEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
             postNotification(.englishPriorityChanged, value: englishPriorityEnabled)
+        }
+    }
+
+    /// Byte encoding of the text the core returns. Only Unicode is selectable
+    /// today: TCVN3/VNI/CP1258 tables are incomplete (output encoding guide).
+    @Published var outputEncoding: OutputEncoding = .unicode {
+        didSet {
+            guard outputEncoding != oldValue else { return }
+            saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
+            postNotification(.outputEncodingChanged, value: outputEncoding.rawValue)
         }
     }
     
@@ -385,6 +396,7 @@ final class SettingsManager: ObservableObject {
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
         englishPriorityEnabled = false
+        outputEncoding = .unicode
         soundEnabled = false
         
         // Save to defaults
@@ -724,6 +736,7 @@ final class SettingsManager: ObservableObject {
         autoCapitaliseEnabled = userDefaults.bool(forKey: SettingsKey.autoCapitaliseEnabled)
         wordHistoryEnabled = userDefaults.bool(forKey: SettingsKey.wordHistoryEnabled)
         englishPriorityEnabled = userDefaults.bool(forKey: SettingsKey.englishPriorityEnabled)
+        outputEncoding = OutputEncoding(rawValue: userDefaults.integer(forKey: SettingsKey.outputEncoding)) ?? .unicode
         soundEnabled = userDefaults.bool(forKey: SettingsKey.soundEnabled)
 
         loadShortcutsFromDefaults()

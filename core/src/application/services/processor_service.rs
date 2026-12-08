@@ -199,6 +199,10 @@ impl ProcessorService {
             .set_auto_capitalise(config.auto_capitalise_enabled);
         self.engine
             .set_word_history_enabled(config.word_history_enabled);
+        self.engine
+            .set_output_encoding(crate::features::encoding::OutputEncoding::from_u8(
+                config.output_encoding,
+            ));
         self.engine.set_free_tone(config.free_tone_enabled);
         self.engine.set_skip_w_shortcut(config.skip_w_shortcut);
         self.engine.set_shortcuts_enabled(config.enable_shortcuts);
@@ -351,6 +355,11 @@ impl ProcessorService {
     /// Process keystroke, also returning whether the trigger key was consumed.
     /// Used by FFI layer for ime_process_key_v2, ime_process_key_ext_v2 and
     /// ime_key_with_char_v2.
+    /// Byte encoding the FFI boundary applies to the returned text.
+    pub fn output_encoding(&self) -> crate::features::encoding::OutputEncoding {
+        self.engine.output_encoding()
+    }
+
     pub fn process_key_ext(
         &mut self,
         key_event: crate::domain::entities::key_event::KeyEvent,

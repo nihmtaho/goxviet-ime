@@ -191,7 +191,7 @@ pub extern "C" fn ime_process_key_v2(
         };
 
         // Convert to FFI result (v2)
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         // Write to out parameter
         unsafe {
@@ -265,7 +265,7 @@ pub extern "C" fn ime_process_key_ext_v2(
             Err(_) => return FfiStatusCode::ErrorProcessingFailed,
         };
 
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
             (*out).text = ffi_result.text;
@@ -345,7 +345,7 @@ pub extern "C" fn ime_key_with_char_v2(
             Err(_) => return FfiStatusCode::ErrorProcessingFailed,
         };
 
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
             (*out).text = ffi_result.text;
@@ -788,7 +788,7 @@ pub extern "C" fn ime_restore_to_raw_v2(
         let processor = container.processor_service();
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
         let transform_result = locked.restore_to_raw();
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
             // Invariant: ALL FOUR out-fields are written unconditionally.

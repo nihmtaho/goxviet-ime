@@ -165,7 +165,8 @@ struct GeneralSettingsTab: View {
             foreignConsonantsEnabled: $settingsManager.foreignConsonantsEnabled,
             autoCapitaliseEnabled: $settingsManager.autoCapitaliseEnabled,
             wordHistoryEnabled: $settingsManager.wordHistoryEnabled,
-            englishPriorityEnabled: $settingsManager.englishPriorityEnabled
+            englishPriorityEnabled: $settingsManager.englishPriorityEnabled,
+            outputEncoding: $settingsManager.outputEncoding
         )
         .tabItem {
             Label("General", systemImage: "gearshape")

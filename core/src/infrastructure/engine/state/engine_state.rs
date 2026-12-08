@@ -53,6 +53,10 @@ pub(crate) struct EngineState {
     pub(in crate::infrastructure::engine) auto_capitalise_enabled: bool,
     /// Enable backspace-after-space word history restore
     pub(in crate::infrastructure::engine) word_history_enabled: bool,
+    /// Byte encoding of the text the FFI returns (Unicode by default). The
+    /// legacy tables are incomplete, so the app only offers Unicode for now.
+    pub(in crate::infrastructure::engine) output_encoding:
+        crate::features::encoding::OutputEncoding,
     /// Word history for backspace-after-space feature
     pub(in crate::infrastructure::engine) word_history: WordHistory,
     /// Number of spaces typed after committing a word (for backspace tracking)
@@ -141,6 +145,7 @@ impl EngineState {
             foreign_consonants_enabled: false,
             auto_capitalise_enabled: false,
             word_history_enabled: false,
+            output_encoding: crate::features::encoding::OutputEncoding::Unicode,
             word_history: WordHistory::new(),
             spaces_after_commit: 0,
             restored_pending_clear: false,

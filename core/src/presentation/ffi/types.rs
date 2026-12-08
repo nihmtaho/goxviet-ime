@@ -173,6 +173,8 @@ pub struct FfiConfig_v2 {
     pub free_tone_enabled: bool,
     /// Skip w→ư shortcut at word start in Telex mode
     pub skip_w_shortcut: bool,
+    /// Byte encoding of the returned text (0 Unicode, 1 TCVN3, 2 VNI, 3 CP1258)
+    pub output_encoding: u8,
 }
 
 impl Default for FfiConfig_v2 {
@@ -191,6 +193,7 @@ impl Default for FfiConfig_v2 {
             word_history_enabled: false,
             free_tone_enabled: false,
             skip_w_shortcut: false,
+            output_encoding: 0,
         }
     }
 }

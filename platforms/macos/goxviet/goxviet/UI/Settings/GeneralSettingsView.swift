@@ -21,6 +21,7 @@ struct GeneralSettingsView: View {
     @Binding var autoCapitaliseEnabled: Bool
     @Binding var wordHistoryEnabled: Bool
     @Binding var englishPriorityEnabled: Bool
+    @Binding var outputEncoding: OutputEncoding
     
     @State private var showResetConfirmation = false
     
@@ -308,6 +309,33 @@ struct GeneralSettingsView: View {
                     .padding(8)
                 } label: {
                     Label("Tone Settings", systemImage: "textformat.alt")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+
+                // Output Encoding Section
+                GroupBox {
+                    VStack(spacing: 6) {
+                        SettingRow(
+                            title: "Character Encoding",
+                            description: "Unicode is the only complete table today; TCVN3, VNI and CP1258 unlock when their mappings are finished.",
+                            systemImage: "textformat.abc.dottedunderline"
+                        ) {
+                            Menu {
+                                Button("Unicode (UTF-8)") { outputEncoding = .unicode }
+                                Divider()
+                                Button("TCVN3 — chưa hỗ trợ") {}.disabled(true)
+                                Button("VNI Windows — chưa hỗ trợ") {}.disabled(true)
+                                Button("CP1258 — chưa hỗ trợ") {}.disabled(true)
+                            } label: {
+                                Text(outputEncoding.displayName)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                        }
+                    }
+                    .padding(8)
+                } label: {
+                    Label("Output Encoding", systemImage: "textformat.abc.dottedunderline")
                         .font(.system(size: 14, weight: .semibold))
                 }
 
@@ -601,6 +629,7 @@ struct GeneralSettingsView: View {
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
         englishPriorityEnabled = false
+        outputEncoding = .unicode
         settingsManager.soundEnabled = false
         settingsManager.setHideFromDock(true)
 
@@ -635,6 +664,7 @@ extension Notification.Name {
     static let autoCapitaliseChanged = Notification.Name("com.goxviet.autoCapitaliseChanged")
     static let wordHistoryChanged = Notification.Name("com.goxviet.wordHistoryChanged")
     static let englishPriorityChanged = Notification.Name("com.goxviet.englishPriorityChanged")
+    static let outputEncodingChanged = Notification.Name("com.goxviet.outputEncodingChanged")
 }
 
 #Preview {
@@ -651,7 +681,8 @@ extension Notification.Name {
         foreignConsonantsEnabled: .constant(false),
         autoCapitaliseEnabled: .constant(false),
         wordHistoryEnabled: .constant(false),
-        englishPriorityEnabled: .constant(false)
+        englishPriorityEnabled: .constant(false),
+        outputEncoding: .constant(.unicode)
     )
     .frame(width: 700, height: 600)
 }

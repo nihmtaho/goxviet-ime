@@ -237,6 +237,7 @@ mod tests {
             word_history_enabled: false,
             free_tone_enabled: false,
             skip_w_shortcut: false,
+            output_encoding: 0,
         };
 
         let container = Container::with_config(custom_config.clone());
@@ -270,6 +271,7 @@ mod tests {
             word_history_enabled: false,
             free_tone_enabled: false,
             skip_w_shortcut: false,
+            output_encoding: 0,
         };
 
         container.update_config(new_config.clone());

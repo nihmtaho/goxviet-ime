@@ -68,6 +68,7 @@ enum SettingsKey {
     static let autoCapitaliseEnabled    = "com.goxviet.ime.autoCapitaliseEnabled"
     static let wordHistoryEnabled       = "com.goxviet.ime.wordHistoryEnabled"
     static let englishPriorityEnabled   = "com.goxviet.ime.englishPriorityEnabled"
+    static let outputEncoding           = "com.goxviet.ime.outputEncoding"
 
     // MARK: - Feedback & Onboarding
     static let soundEnabled             = "com.goxviet.ime.soundEnabled"

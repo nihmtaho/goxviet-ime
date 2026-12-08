@@ -76,6 +76,16 @@ impl EngineState {
         self.word_history_enabled = enabled;
     }
 
+    /// Set the byte encoding the FFI returns the text in.
+    pub fn set_output_encoding(&mut self, encoding: crate::features::encoding::OutputEncoding) {
+        self.output_encoding = encoding;
+    }
+
+    /// Current output encoding.
+    pub fn output_encoding(&self) -> crate::features::encoding::OutputEncoding {
+        self.output_encoding
+    }
+
     /// Return the number of words currently stored in the word history ring buffer.
     ///
     /// Exposed for integration-test assertions (e.g. verifying capacity = 10).
@@ -142,6 +152,14 @@ impl Engine {
     /// Set whether word history backspace-after-space restore is enabled
     pub fn set_word_history_enabled(&mut self, enabled: bool) {
         self.state.set_word_history_enabled(enabled)
+    }
+    /// Set the byte encoding the FFI returns the text in
+    pub fn set_output_encoding(&mut self, encoding: crate::features::encoding::OutputEncoding) {
+        self.state.set_output_encoding(encoding)
+    }
+    /// Current output encoding
+    pub fn output_encoding(&self) -> crate::features::encoding::OutputEncoding {
+        self.state.output_encoding()
     }
     /// Return the number of words currently stored in the word history ring buffer.
     ///
