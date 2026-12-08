@@ -1,6 +1,6 @@
 ---
 title: GoxViet core constraints
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 # Constraints
 
@@ -11,6 +11,9 @@ updated: 2026-12-07
 | Tests | Không xoá, không `#[ignore]`, không nới ngưỡng để lấy xanh; hành vi mới có test đỏ trước | `git diff` + `cd core && cargo test` | human |
 | Performance | ≤ 1.700 ns/phím ở release trên bộ 8 từ cố định (`opt-level = 3`). Trước 2026-12-07 là 1.500; nâng lên 1.700 khi từ điển tiếng Anh đổi từ 17,6k sang 246k từ công khai (đo 1.276 → 1.599 ns/phím, +25%) | `cd core && cargo bench --bench keystroke_bench` | human |
 | Security | n/a — engine chạy trong bộ nhớ tiến trình, không log keystroke, không I/O mạng | đọc `presentation/ffi/api.rs` | human |
+
+## Measurement notes
+- Từ 2026-12-08, cổng corpus VI chấp nhận cả hai quy ước đặt dấu cho rhyme mở `oa`/`oe`/`uy` và in riêng `real_failures` / `convention_only`. Đây là sửa phép đo cho đúng chính tả, không đổi hành vi engine; floor giữ nguyên.
 
 ## Never
 - Xoá hay comment một test, thêm `#[ignore]`, hạ ngưỡng corpus, tắt một rule clippy để build xanh.

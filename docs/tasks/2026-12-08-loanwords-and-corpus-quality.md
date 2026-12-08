@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T1 done (2026-12-08) — nhóm A xong (converter, chỉ vowel run đầu); T2 chưa bắt đầu
+Stopped at: T2 done (2026-12-08) — nhóm A xong, cổng VI tách lỗi quy ước; T3 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -53,8 +53,9 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Done means: `vn_word_to_telex` cho `xooong`, `chooongf`, `mooocs`, `giooong`, `krooon`; test converter xanh; corpus nhóm A pass nếu engine đã hỗ trợ `ooo`, từ còn hỏng được ghi là gap engine; không dòng nào trong engine đổi luật `oo`.
       Touches: `core/tests/common/mod.rs`, `core/tests/vietnamese_corpus_test.rs`
       Depends on: T0
-- [ ] **T2 — Tách nhiễu quy ước khỏi cổng VI**
+- [x] **T2 — Tách nhiễu quy ước khỏi cổng VI**
       Done means: cổng in `real_failures` và `convention_only`; chỉ rhyme mở có hai quy ước được chấp nhận hai dạng, lấy từ quy tắc chính tả; floor không đổi; `docs/CONSTRAINTS.md` ghi ngày và lý do; `cargo test` xanh.
+      Kết quả: modern 99,81% (real 12, convention 41); shipped 99,53% (real 30, convention 41); traditional 99,81% (real 12, convention 65).
       Touches: `core/tests/vietnamese_corpus_test.rs`, `docs/CONSTRAINTS.md`
       Depends on: T1
 - [ ] **T3 — Không restore cả từ khi phụ âm mở âm tiết tiếp theo**

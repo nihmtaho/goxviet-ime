@@ -6,8 +6,11 @@
 //! modifier, `đ`'s stroke, then the tone key at the end of the word.
 //!
 //! The corpus mixes both tone-placement conventions (`khóa` modern, `khoá`
-//! traditional) and the shipped config picks one of them, so each convention is
-//! measured on its own instead of spending the whole budget on that mismatch.
+//! traditional). Each profile still compares exactly, but an open `oa`/`oe`/`uy`
+//! rhyme may come back in the other convention without counting as a real
+//! failure: both spellings are correct. The gate prints the real failures and
+//! the convention-only ones apart, so 41 correct words do not eat the budget of
+//! the 20 real ones.
 //! Each profile also runs with a trailing space: the word-boundary path is where
 //! auto-restore rewrites a finished word, and a gate that never types a boundary
 //! cannot see it.
@@ -165,6 +168,103 @@ fn literal_oo_is_typed_with_three_o() {
     assert_eq!(keystrokes("lacooc"), "lacooc");
 }
 
+/// The other accepted spelling of an open `oa`/`oe`/`uy` rhyme: modern puts
+/// the tone on the second vowel (`hoà`), traditional on the first (`hòa`).
+/// Closed rhymes and every other nucleus have one convention, so they return
+/// `None` and stay exact.
+fn alternate_tone_convention(word: &str) -> Option<String> {
+    use goxviet_core::data::chars::{mark, parse_char, to_char};
+    use goxviet_core::data::keys;
+
+    let parsed: Vec<_> = word.chars().map(parse_char).collect::<Option<Vec<_>>>()?;
+    let vowels: Vec<usize> = parsed
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| keys::is_vowel(p.key))
+        .map(|(i, _)| i)
+        .collect();
+    if vowels.len() != 2 || vowels[1] != vowels[0] + 1 {
+        return None;
+    }
+    if !matches!(
+        (parsed[vowels[0]].key, parsed[vowels[1]].key),
+        (keys::O, keys::A) | (keys::O, keys::E) | (keys::U, keys::Y)
+    ) {
+        return None;
+    }
+    // Open syllable only: a coda makes the position conventional.
+    if parsed[vowels[1] + 1..]
+        .iter()
+        .any(|p| !keys::is_vowel(p.key))
+    {
+        return None;
+    }
+    let marked: Vec<usize> = vowels
+        .iter()
+        .copied()
+        .filter(|&i| parsed[i].mark != mark::NONE)
+        .collect();
+    let [at] = marked.as_slice() else {
+        return None; // no tone or two marks: nothing to move
+    };
+    let to = if *at == vowels[0] {
+        vowels[1]
+    } else {
+        vowels[0]
+    };
+    let mut out = String::with_capacity(word.len());
+    for (i, p) in parsed.iter().enumerate() {
+        let mark_value = if i == *at {
+            mark::NONE
+        } else if i == to {
+            parsed[*at].mark
+        } else {
+            p.mark
+        };
+        let ch = if p.stroke && p.key == keys::D {
+            if p.caps {
+                'Đ'
+            } else {
+                'đ'
+            }
+        } else if keys::is_vowel(p.key) {
+            to_char(p.key, p.caps, p.tone, mark_value)?
+        } else {
+            goxviet_core::utils::key_to_char_ext(p.key, p.caps, false)?
+        };
+        out.push(ch);
+    }
+    Some(out)
+}
+
+/// The helper above is the measurement, so pin it: both spellings of an open
+/// rhyme, and `None` for a closed one or a `u` glide after `q`.
+#[test]
+fn tone_convention_alternate_is_open_rhyme_only() {
+    assert_eq!(
+        alternate_tone_convention("khóa").as_deref(),
+        Some("khoá"),
+        "modern spelling gets the traditional alternate"
+    );
+    assert_eq!(
+        alternate_tone_convention("khoá").as_deref(),
+        Some("khóa"),
+        "and the reverse"
+    );
+    assert_eq!(alternate_tone_convention("khỏe").as_deref(), Some("khoẻ"));
+    assert_eq!(
+        alternate_tone_convention("hoàn"),
+        None,
+        "closed rhyme is exact"
+    );
+    assert_eq!(
+        alternate_tone_convention("quá"),
+        None,
+        "q glide is not a pair"
+    );
+    assert_eq!(alternate_tone_convention("hoa"), None, "no tone, same form");
+}
+
 #[test]
 fn vietnamese_corpus_composes_back() {
     let words = corpus_words();
@@ -177,6 +277,7 @@ fn vietnamese_corpus_composes_back() {
     let mut short_falls = Vec::new();
     for profile in PROFILES {
         let mut failures = Vec::new();
+        let mut convention_only = 0usize;
         for word in &words {
             let mut input = keystrokes(word);
             if profile.boundary {
@@ -187,7 +288,18 @@ fn vietnamese_corpus_composes_back() {
                 expected.push(' ');
             }
             let output = type_telex(&input, profile);
-            if output != expected {
+            if output == expected {
+                continue;
+            }
+            let alternate = alternate_tone_convention(word).map(|mut w| {
+                if profile.boundary {
+                    w.push(' ');
+                }
+                w
+            });
+            if alternate.as_deref() == Some(output.as_str()) {
+                convention_only += 1;
+            } else {
                 failures.push((word.clone(), output));
             }
         }
@@ -195,8 +307,14 @@ fn vietnamese_corpus_composes_back() {
         let pass = total - failures.len();
         let rate = pass as f64 * 100.0 / total as f64;
         println!(
-            "[{}] pass {}/{} = {:.2}% (floor {:.2}%)",
-            profile.label, pass, total, rate, profile.floor
+            "[{}] pass {}/{} = {:.2}% (real failures {}, convention-only {}, floor {:.2}%)",
+            profile.label,
+            pass,
+            total,
+            rate,
+            failures.len(),
+            convention_only,
+            profile.floor
         );
 
         let slug = profile.label.replace([' ', ','], "_");
