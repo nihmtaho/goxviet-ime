@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T4 done (2026-12-08) — `kiôt`/`nêông` kết luận là từ ghép có gạch nối, không sửa engine; T5 chưa bắt đầu
+Stopped at: T5 done (2026-12-08) — `hũng` và 9 từ 4.11 không có nguồn, giữ nguyên; T6 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -69,8 +69,9 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Kết luận: `kiôt` = `ki-ốt`, `nêông` = `nê-ông` — từ ghép có gạch nối bị corpus 69k nén thành một token. Chúng không có trong TuDien, không có trong corpus 22k của bản tham chiếu, và `iô`/`êô` không phải cụm nguyên âm Việt; thêm luật sẽ chấp nhận chuỗi sai ở chỗ khác. Không sửa engine; 2 ca ở lại là lỗi thật đã biết của corpus.
       Touches: validator/transform liên quan sau khi trace, `core/tests/`
       Depends on: T3
-- [ ] **T5 — `hũng`, 9 từ mất vì 4.11, và từ một ký tự**
+- [x] **T5 — `hũng`, 9 từ mất vì 4.11, và từ một ký tự**
       Done means: `hunxg` có kết luận (sửa đúng chỗ, hoặc ghi non-word); từ nào thêm vào `TuDien.dic` đều có nguồn; 9 từ mất vì 4.11 không bị cứu bằng cách phá English restore; mặc định từ một ký tự không đổi nếu chưa có quyết định sản phẩm.
+      Kết luận: `hũng` không có trong `TuDien.dic` lẫn corpus 69k — không có nguồn, giữ là non-word, không thêm. 9 từ 4.11 đều không có trong TuDien; nguồn duy nhất là chính corpus test, dùng nó sẽ thành gate tự chứng minh — không thêm. Từ một ký tự (`á`/`as`) giữ `keep_english`, không đổi mặc định; đây là quyết định sản phẩm riêng.
       Touches: `core/data/TuDien.dic` (chỉ khi có nguồn), restore/english nếu nguyên nhân ở quyết định restore, `core/tests/`
       Depends on: T1
 - [ ] **T6 — Encoding: nghiên cứu nguồn, không implement**
