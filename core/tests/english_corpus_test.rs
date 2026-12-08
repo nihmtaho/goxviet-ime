@@ -192,3 +192,20 @@ fn english_priority_prefers_the_dictionary_word() {
         );
     }
 }
+
+/// Gap-sweep 4.11: a dictionary word whose render is structurally possible but
+/// not a Vietnamese word (`pải`, `lốk`) is English. A render that *is* a real
+/// word keeps winning, so `bats` stays `bát`.
+#[test]
+fn dictionary_word_beats_an_unreal_render() {
+    for word in ["pair", "looks", "goes", "queue"] {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        let output = common::type_word(&mut engine, &format!("{word} "));
+        assert_eq!(output, format!("{word} "), "'{word}' renders a non-word");
+    }
+
+    let mut engine = common::engine_with_method(0);
+    engine.set_english_auto_restore(true);
+    assert_eq!(common::type_word(&mut engine, "bats "), "bát ");
+}

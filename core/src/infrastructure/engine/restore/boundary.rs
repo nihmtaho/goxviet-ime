@@ -45,6 +45,25 @@ impl EngineState {
             }
         }
 
+        // A dictionary hit on the completed raw word outranks the structural
+        // check: `pải` passes the syllable validator (P is a loanword initial,
+        // `k` is a coda) but is not a Vietnamese word; `pair` is English. Real
+        // words are protected by the TuDien check above (`bats` → `bát`).
+        if self.instant_restore_enabled
+            && self.has_vietnamese_transforms()
+            && self.raw_input_is_english_word()
+            && !crate::data::viet_syllables::is_valid_vietnamese_syllable(
+                &self.buf.to_full_string(),
+            )
+        {
+            if let Some(result) = self.restore_english_exact(commit_char) {
+                self.is_english_word = true;
+                self.sync_buffer_with_raw_input();
+                self.last_transform = None;
+                return Some(result);
+            }
+        }
+
         // keep_english: short common English words ("as", "is", "of", "has"...) that Telex
         // tone modifiers corrupt. Restore immediately if raw input matches.
         {
