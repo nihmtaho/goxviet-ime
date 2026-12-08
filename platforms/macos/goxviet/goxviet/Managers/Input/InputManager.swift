@@ -802,9 +802,10 @@ class InputManager: LifecycleManaged {
         // Clear engine buffer on non-DELETE keys
         
         // Call Rust engine for other keys (use extended API to preserve Shift state)
-        // Respect SettingsManager: only treat Shift as special for engine when user enabled Shift+Backspace
-        // Only let the Rust engine treat Shift specially when the user enabled Shift+Backspace.
-        let useShiftForEngine = (shift && settings.shiftBackspaceEnabled)
+        // Letters already carry uppercase intent in `caps`; Shift matters for symbols
+        // (Shift+9 → "(") so the engine can break the word there.
+        // Shift+Backspace has its own setting-gated path in handleDeleteKey.
+        let useShiftForEngine = shift && !KeyCodeSets.letters.contains(CGKeyCode(keyCode))
         let (text, backspace, consumed, keyConsumed) = engine.processKeyExt(UInt16(keyCode), caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed the key

@@ -30,7 +30,11 @@ impl EngineState {
             // Break char — check for immediate shortcut (uses try_break_char_shortcut from Task 7)
             let is_modifier = {
                 let m = crate::input::get(self.method);
-                m.stroke(key) || m.remove(key) || m.tone(key).is_some() || m.mark(key).is_some()
+                !(shift && crate::data::keys::is_number(key))
+                    && (m.stroke(key)
+                        || m.remove(key)
+                        || m.tone(key).is_some()
+                        || m.mark(key).is_some())
             };
             if !is_modifier && crate::data::keys::is_break(key) {
                 if let Some(break_char) = crate::utils::key_to_char_ext(key, caps, shift) {
@@ -258,10 +262,13 @@ impl EngineState {
         // Other break keys (punctuation, arrows, numbers, etc.) just clear buffer
         // Only if NOT a modifier key (to allow VNI number-based modifiers)
         let m = input::get(self.method);
-        let is_modifier =
-            m.stroke(key) || m.remove(key) || m.tone(key).is_some() || m.mark(key).is_some();
+        // Shift+digit types a symbol ("(" from Shift+9): break the word like any
+        // punctuation instead of buffering it as a digit or VNI modifier.
+        let shifted_symbol = shift && keys::is_number(key);
+        let is_modifier = !shifted_symbol
+            && (m.stroke(key) || m.remove(key) || m.tone(key).is_some() || m.mark(key).is_some());
 
-        if !is_modifier && keys::is_break(key) && !keys::is_number(key) {
+        if !is_modifier && keys::is_break(key) && (!keys::is_number(key) || shifted_symbol) {
             // Auto-capitalise: detect sentence-ending punctuation before committing.
             if self.auto_capitalise_enabled {
                 if key == keys::DOT && !shift {
