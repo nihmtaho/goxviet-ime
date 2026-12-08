@@ -169,3 +169,74 @@ fn single_letter_vietnamese_wins_until_restore() {
     ime_destroy_engine_v2(engine);
     ime_destroy_engine_v2(engine2);
 }
+
+/// A boundary restore replaces the displayed word but the break key itself is
+/// left to the platform (`key_consumed == false`), which types it after the
+/// payload. If the key were consumed, `dxc.com` would lose its dot.
+#[test]
+fn break_restore_leaves_the_punctuation_key_to_the_platform() {
+    let engine = ime_create_engine_v2(std::ptr::null());
+    assert!(!engine.is_null());
+
+    for key in b"dxc" {
+        let mut out = FfiProcessResult_v2::default();
+        assert_eq!(
+            ime_process_key_v2(engine, *key as c_char, &mut out),
+            FfiStatusCode::Success.to_c_int()
+        );
+        ime_free_string_v2(out.text);
+    }
+
+    let mut out = FfiProcessResult_v2::default();
+    assert_eq!(
+        ime_process_key_v2(engine, b'.' as c_char, &mut out),
+        FfiStatusCode::Success.to_c_int()
+    );
+    assert!(out.consumed, "the restore payload must be applied");
+    assert!(
+        !out.key_consumed,
+        "the dot must still reach the app after the restored word"
+    );
+    assert_eq!(out.backspace_count, 3);
+    assert_eq!(unsafe { CStr::from_ptr(out.text) }.to_str().unwrap(), "dxc");
+    ime_free_string_v2(out.text);
+
+    ime_destroy_engine_v2(engine);
+}
+
+/// Bracket shortcuts emit `ơ`/`ư` (or the literal bracket on double press) in
+/// place of the key, so the platform must swallow the raw bracket.
+#[test]
+fn bracket_shortcuts_consume_their_key() {
+    let engine = ime_create_engine_v2(std::ptr::null());
+    assert!(!engine.is_null());
+
+    let config = FfiConfig_v2 {
+        bracket_shortcuts_enabled: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        ime_set_config_v2(engine, &config),
+        FfiStatusCode::Success.to_c_int()
+    );
+
+    let mut out = FfiProcessResult_v2::default();
+    assert_eq!(
+        ime_process_key_v2(engine, b'[' as c_char, &mut out),
+        FfiStatusCode::Success.to_c_int()
+    );
+    assert!(out.consumed && out.key_consumed);
+    assert_eq!(unsafe { CStr::from_ptr(out.text) }.to_str().unwrap(), "ơ");
+    ime_free_string_v2(out.text);
+
+    let mut out = FfiProcessResult_v2::default();
+    assert_eq!(
+        ime_process_key_v2(engine, b'[' as c_char, &mut out),
+        FfiStatusCode::Success.to_c_int()
+    );
+    assert!(out.consumed && out.key_consumed);
+    assert_eq!(unsafe { CStr::from_ptr(out.text) }.to_str().unwrap(), "[");
+    ime_free_string_v2(out.text);
+
+    ime_destroy_engine_v2(engine);
+}

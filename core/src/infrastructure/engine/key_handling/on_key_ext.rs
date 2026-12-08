@@ -200,8 +200,11 @@ impl EngineState {
                     self.buf.pop();
                 }
                 let literal = if key == keys::LBRACKET { '[' } else { ']' };
-                // Backspace = 1 to delete the ơ/ư emitted on the first press
-                return Result::send(1, &[literal]);
+                // Backspace = 1 to delete the ơ/ư emitted on the first press.
+                // The literal replaces the key: the platform must not type it again.
+                let mut result = Result::send(1, &[literal]);
+                result.flags |= 0x01; // FLAG_KEY_CONSUMED
+                return result;
             }
 
             // Commit the current buffer first (if any).
@@ -242,7 +245,11 @@ impl EngineState {
             self.buf.push(c);
             // Record this bracket for potential double-press escape
             self.last_bracket_key = Some(key);
-            return Result::send(0, &[vowel_char]);
+            // The engine emits the ơ/ư in place of the bracket: consume the key
+            // so the platform does not type the raw `[`/`]` as well.
+            let mut result = Result::send(0, &[vowel_char]);
+            result.flags |= 0x01; // FLAG_KEY_CONSUMED
+            return result;
         }
 
         // Any key that reaches here is not a bracket shortcut — clear the escape state

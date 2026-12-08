@@ -6,14 +6,14 @@ updated: 2026-12-08
 
 ## Run & verify
 
-Test core (chạy 2026-12-07, xanh):
+Test core (chạy 2026-12-08, xanh):
 
 ```bash
 cd core && cargo test
 ```
 
-→ 872 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
-Bốn cổng corpus, đo 2026-12-07:
+→ 874 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+Bốn cổng corpus, đo 2026-12-08:
 - tiếng Việt 99,95% (modern, không auto-restore; real failures 3, convention-only 41) — floor 99,0%
 - tiếng Việt 99,78% (shipped: auto-restore + dấu cách cuối từ; real 14, convention 41) — floor 98,5%
 - tiếng Việt 99,95% (traditional; real 3, convention 65) — floor 98,5%
@@ -22,15 +22,15 @@ Bốn cổng corpus, đo 2026-12-07:
 Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.642 ns/phím khi bật
 auto-restore, 1.600 khi tắt (bar 1.700; đo 2026-12-08 sau đợt từ một ký tự).
 
-Test app macOS (chạy 2026-12-07, xanh):
+Test app macOS (chạy 2026-12-08, xanh):
 
 ```bash
 cd platforms/macos/goxviet
 xcodebuild test -project goxviet.xcodeproj -scheme goxviet -destination 'platform=macOS'
 ```
 
-→ 172 test, `** TEST SUCCEEDED **`, 1 test skip (`SecureInputMonitorTests`: máy
-đang bật Secure Input — môi trường, không phải lỗi). Chạy 2026-12-07 cùng core
+→ 173 test, `** TEST SUCCEEDED **`, 1 test skip (`SecureInputMonitorTests`: máy
+đang bật Secure Input — môi trường, không phải lỗi). Chạy 2026-12-08 cùng core
 mới và cả diff chưa commit của `InputManager`/`InputSourceMonitor`.
 
 Kiểm tài liệu này: `bash scripts/check-docs.sh docs/PROJECT.md` → không in gì, exit 0.
@@ -68,6 +68,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tự viết hoa sau dấu câu (mặc định tắt) | done | | |
 | Ưu tiên tiếng Anh khi từ có hai nghĩa (mặc định tắt) | done | setting + FFI, `this`/`did`/`bats` giữ nguyên khi bật | `docs/adr/0002-ambiguous-words-not-frequency.md` |
 | Khôi phục từ gốc bằng phím tự chọn (Key Restore) | done | | `.docs/specs/2026-10-23-key-restore-design.md` |
+| Dấu câu/Enter sau auto-restore (`dxc.com` giữ dấu) | done | app đọc `key_consumed`, chèn lại phím ngắt từ sau payload | `docs/specs/2026-12-08-punctuation-after-restore.md` |
 | Chế độ theo ứng dụng (Smart Mode) | done | | |
 | Chèn chữ theo app: Accessibility / clipboard / selection + delay | done | | |
 | Bảng mã đầu ra TCVN3 / VNI / CP1258 | in progress | FFI + Settings đã nối 2026-12-08; chỉ Unicode chọn được vì TCVN3 thiếu 17 chữ hoa, VNI là placeholder, CP1258 thiếu ký tự có dấu | `.docs/guides/output-encoding-guide.md` |

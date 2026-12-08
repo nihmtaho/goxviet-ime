@@ -25,6 +25,16 @@ private func isBreakKey(_ keyCode: CGKeyCode, shift: Bool) -> Bool {
     return false
 }
 
+/// A boundary restore replaces the displayed word but deliberately leaves the
+/// break key out of its payload (the platform types it). A shortcut's trigger
+/// key sets `key_consumed` and must not be typed again. SPACE and ESC are
+/// excluded: SPACE is already in the restore payload, ESC is not a character.
+func shouldPostBreakKey(_ keyCode: UInt16, shift: Bool, keyConsumed: Bool) -> Bool {
+    let code = CGKeyCode(keyCode)
+    guard !keyConsumed, code != KeyCodes.space, code != KeyCodes.esc else { return false }
+    return isBreakKey(code, shift: shift)
+}
+
 // MARK: - Input Manager
 
 class InputManager: LifecycleManaged {
@@ -795,7 +805,7 @@ class InputManager: LifecycleManaged {
         // Respect SettingsManager: only treat Shift as special for engine when user enabled Shift+Backspace
         // Only let the Rust engine treat Shift specially when the user enabled Shift+Backspace.
         let useShiftForEngine = (shift && settings.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = engine.processKeyExt(UInt16(keyCode), caps: caps, ctrl: ctrl, shift: useShiftForEngine)
+        let (text, backspace, consumed, keyConsumed) = engine.processKeyExt(UInt16(keyCode), caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed the key
         if !consumed {
@@ -821,6 +831,12 @@ class InputManager: LifecycleManaged {
         // Inject replacement text using per-app injection dispatch
         Log.info("DEBUG: injecting bs=\(backspace), text='\(text)'")
         injectText(text, backspaces: backspace, proxy: proxy)
+
+        // A boundary restore (e.g. "dxc" + ".") returns the restored word without
+        // the punctuation; post it after the replacement so it still lands, in order.
+        if shouldPostBreakKey(keyCode, shift: useShiftForEngine, keyConsumed: keyConsumed) {
+            TextInjector.shared.postBreakKey(keyCode: CGKeyCode(keyCode), shift: useShiftForEngine)
+        }
         
         // FIX: Clear buffer after break keys (punctuation) to prevent issues like "d-d" -> "dđ"
         // Break keys reset composition context, so buffer should be cleared.
@@ -877,7 +893,7 @@ class InputManager: LifecycleManaged {
         // Process DELETE through Rust engine (use extended API to preserve Shift state)
         // When processing DELETE, ensure engine sees Shift only if feature enabled
         let useShiftForEngine = (shiftActive && settings.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = engine.processKeyExt(51, caps: caps, ctrl: ctrl, shift: useShiftForEngine)
+        let (text, backspace, consumed, _) = engine.processKeyExt(51, caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed and has content to replace
         if consumed {

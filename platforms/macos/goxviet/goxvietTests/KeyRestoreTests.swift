@@ -55,6 +55,20 @@ final class KeyRestoreTests: XCTestCase {
         XCTAssertFalse(matchesKeyRestore(cmdF1, keyCode: 122, flags: []))
     }
 
+    /// Boundary restores leave the break key to the platform; shortcuts consume it.
+    func testBreakKeyPostedOnlyForUnconsumedRestore() {
+        XCTAssertTrue(shouldPostBreakKey(KeyCodes.dot, shift: false, keyConsumed: false))
+        XCTAssertTrue(shouldPostBreakKey(KeyCodes.comma, shift: false, keyConsumed: false))
+        XCTAssertTrue(shouldPostBreakKey(KeyCodes.n9, shift: true, keyConsumed: false)) // "("
+        XCTAssertTrue(shouldPostBreakKey(KeyCodes.returnKey, shift: false, keyConsumed: false))
+        XCTAssertTrue(shouldPostBreakKey(KeyCodes.tab, shift: false, keyConsumed: false))
+
+        XCTAssertFalse(shouldPostBreakKey(KeyCodes.dot, shift: false, keyConsumed: true))
+        XCTAssertFalse(shouldPostBreakKey(KeyCodes.space, shift: false, keyConsumed: false))
+        XCTAssertFalse(shouldPostBreakKey(KeyCodes.esc, shift: false, keyConsumed: false))
+        XCTAssertFalse(shouldPostBreakKey(KeyCodes.a, shift: false, keyConsumed: false))
+    }
+
     func testAttemptOnlyWhenEnabledAndMatched() {
         let esc = KeyboardShortcut.keyRestoreDefault
         XCTAssertTrue(keyRestoreShouldAttempt(enabled: true, shortcut: esc,

@@ -130,30 +130,30 @@ final class RustEngineV2 {
     ///   - caps: CapsLock state
     ///   - ctrl: Cmd/Ctrl/Alt pressed
     ///   - shift: Shift pressed
-    /// - Returns: (text, backspace, consumed)
-    func processKeyExt(_ key: UInt8, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool) {
+    /// - Returns: (text, backspace, consumed, keyConsumed)
+    func processKeyExt(_ key: UInt8, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool) {
         // For VNI: if shift+number, pass through (user wants symbols @#$%^&*())
         if shift && currentConfig.input_method == .vni {
             let numberKeys: Set<UInt8> = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29] // 1-9,0
             if numberKeys.contains(key) {
-                return ("", 0, false)
+                return ("", 0, false, false)
             }
         }
         
         guard let bridge = bridge else {
             Log.error("processKeyExt: bridge is nil, engine not initialized!")
-            return ("", 0, false)
+            return ("", 0, false, false)
         }
         
         do {
             let charStr = key >= 32 && key <= 126 ? String(Character(UnicodeScalar(key))) : "\(key)"
             Log.info("processKeyExt: processing ASCII \(key) ('\(charStr)') caps=\(caps) shift=\(shift) ctrl=\(ctrl)")
             let result = try bridge.processKeyExt(key, caps: caps, shift: shift, ctrl: ctrl)
-            Log.info("processKeyExt: result text='\(result.text)', bs=\(result.backspaceCount), consumed=\(result.consumed)")
-            return (result.text, result.backspaceCount, result.consumed)
+            Log.info("processKeyExt: result text='\(result.text)', bs=\(result.backspaceCount), consumed=\(result.consumed), keyConsumed=\(result.key_consumed)")
+            return (result.text, result.backspaceCount, result.consumed, result.key_consumed)
         } catch {
             Log.error("Failed to process key ext: \(error)")
-            return ("", 0, false)
+            return ("", 0, false, false)
         }
     }
     
@@ -518,18 +518,18 @@ func ime_key_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool) -> (text: String, bac
     return RustEngineV2.shared.processKey(ascii, caps: caps, ctrl: ctrl)
 }
 
-/// Process key extended - Returns tuple (text, backspace, consumed)
+/// Process key extended - Returns tuple (text, backspace, consumed, keyConsumed)
 /// - Parameters:
 ///   - key: macOS keycode
 ///   - caps: CapsLock state
 ///   - ctrl: Cmd/Ctrl/Alt pressed
 ///   - shift: Shift pressed
-/// - Returns: (text: String, backspace: Int, consumed: Bool)
-func ime_key_ext_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool, _ shift: Bool) -> (text: String, backspace: Int, consumed: Bool) {
+/// - Returns: (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool)
+func ime_key_ext_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool, _ shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool) {
     guard let ascii = keycodeToAsciiChar(key, caps: caps) else {
         // Unmapped key → word boundary, clear engine buffer
         RustEngineV2.shared.clearAll()
-        return ("", 0, false)
+        return ("", 0, false, false)
     }
     return RustEngineV2.shared.processKeyExt(ascii, caps: caps, ctrl: ctrl, shift: shift)
 }

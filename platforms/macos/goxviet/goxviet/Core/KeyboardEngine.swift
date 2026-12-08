@@ -10,7 +10,7 @@
 /// Key-processing + buffer surface InputManager exercises per keystroke.
 protocol KeyboardEngine {
     func processKey(_ keyCode: UInt16, caps: Bool, ctrl: Bool) -> (text: String, backspace: Int, consumed: Bool)
-    func processKeyExt(_ keyCode: UInt16, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool)
+    func processKeyExt(_ keyCode: UInt16, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool)
     func clearBuffer()
     func clearAll()
 }
@@ -21,7 +21,7 @@ struct DefaultKeyboardEngine: KeyboardEngine {
         ime_key_v2(keyCode, caps, ctrl)
     }
 
-    func processKeyExt(_ keyCode: UInt16, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool) {
+    func processKeyExt(_ keyCode: UInt16, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool) {
         ime_key_ext_v2(keyCode, caps, ctrl, shift)
     }
 
