@@ -209,3 +209,29 @@ fn dictionary_word_beats_an_unreal_render() {
     engine.set_english_auto_restore(true);
     assert_eq!(common::type_word(&mut engine, "bats "), "bát ");
 }
+
+/// The 500 most common English words are the ones a user notices. With the
+/// opt-in preference on they must keep their spelling; the floor is strict so a
+/// table change cannot silently drop one without review.
+#[test]
+fn common_english_words_keep_their_spelling() {
+    let data = std::fs::read_to_string("tests/data/english_100k.txt").expect("english corpus");
+    let words: Vec<&str> = data.lines().take(500).collect();
+    let mut failed = Vec::new();
+    for word in &words {
+        let mut engine = common::engine_with_method(0);
+        engine.set_english_auto_restore(true);
+        engine.set_english_priority(true);
+        let output = common::type_word(&mut engine, &format!("{word} "));
+        if output != format!("{word} ") {
+            failed.push(format!("{word}->{}", output.trim_end()));
+        }
+    }
+    assert!(
+        failed.len() <= 2,
+        "{} of {} common words lose their spelling: {:?}",
+        failed.len(),
+        words.len(),
+        &failed[..failed.len().min(10)]
+    );
+}

@@ -47,9 +47,10 @@ pub fn is_english_word(text: &str) -> bool {
 /// then require `did` to beat `đi`, exactly the one-for-one trade ADR-0002 keeps
 /// off by default. Only the opt-in English preference reads this list.
 const SHORT_WORDS: &[&str] = &[
-    "all", "and", "any", "are", "but", "can", "day", "did", "for", "get", "had", "has", "her",
-    "him", "his", "how", "its", "man", "may", "new", "not", "now", "old", "one", "our", "out",
-    "see", "she", "the", "two", "use", "was", "way", "who", "you",
+    "air", "all", "and", "any", "are", "but", "can", "day", "did", "for", "get", "had", "has",
+    "her", "him", "his", "how", "its", "low", "man", "may", "new", "not", "now", "off", "old",
+    "one", "or", "our", "out", "own", "per", "see", "she", "the", "too", "two", "use", "was",
+    "way", "who", "you",
 ];
 
 /// `is_english_word`, plus the short function words above. Used only by the
@@ -58,7 +59,7 @@ pub fn is_english_priority_word(text: &str) -> bool {
     if is_english_word(text) {
         return true;
     }
-    if text.len() != 3 {
+    if text.len() > 3 {
         return false;
     }
     let lower = text.to_ascii_lowercase();

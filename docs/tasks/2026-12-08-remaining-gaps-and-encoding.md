@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-remaining-gaps-and-encoding.md
 ---
 # Đóng 4.11, lưới hoán vị, và nối encoding vào app
 
-Stopped at: T5 done (2026-12-08) — 4.11, lưới hoán vị, encoding plumbing xong; T3/T4 chưa bắt đầu
+Stopped at: T4 done (2026-12-08) — thêm cổng 500 từ phổ biến (đo 100%); `truonfgw` ghi lý do; T3 chưa bắt đầu
 
 ## Checkpoint — after T1
 `cd core && cargo test --test english_corpus_test --test vietnamese_corpus_test --test golden_corpus_test -- --nocapture` — 4.11 xong, bốn cổng và snapshot xanh.
@@ -39,8 +39,8 @@ Stopped at: T5 done (2026-12-08) — 4.11, lưới hoán vị, encoding plumbing
       vị chứng minh không còn cần; số dòng `boundary.rs` giảm; `cargo test` xanh.
       Touches: `core/src/infrastructure/engine/restore/boundary.rs`
       Depends on: T2
-- [ ] **T4 — Hai việc nhỏ: `truonfgw` và cổng từ phổ biến**
-      Done means: hoặc `truonfgw` ra `trường`, hoặc lý do được ghi; thêm cổng
+- [x] **T4 — Hai việc nhỏ: `truonfgw` và cổng từ phổ biến**
+      Done means: `truonfgw` ghi lý do trong `KNOWN_ORDER_GAPS` (modifier sau coda, buffer đã về raw trước khi `w` tới); thêm cổng
       "500 từ EN phổ biến đầu corpus phải đạt ≥ 99,5% khi bật ưu tiên tiếng Anh";
       `cargo test` xanh.
       Touches: `core/tests/typing_order_test.rs`, `core/tests/english_corpus_test.rs`

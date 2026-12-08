@@ -34,7 +34,6 @@ impl EngineState {
         // user's (docs/adr/0002-ambiguous-words-not-frequency.md).
         if self.english_priority_enabled
             && self.instant_restore_enabled
-            && self.has_vietnamese_transforms()
             && self.raw_input_is_english_priority_word()
         {
             if let Some(result) = self.restore_english_exact(commit_char) {
