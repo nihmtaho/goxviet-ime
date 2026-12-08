@@ -12,15 +12,15 @@ Test core (chạy 2026-12-07, xanh):
 cd core && cargo test
 ```
 
-→ 868 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+→ 869 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
 Bốn cổng corpus, đo 2026-12-07:
 - tiếng Việt 99,05% (modern, không auto-restore) — floor 99,0%
 - tiếng Việt 98,94% (shipped: auto-restore + dấu cách cuối từ) — floor 98,5%
 - tiếng Việt 98,68% (traditional) — floor 98,5%
-- tiếng Anh 97,39% — floor 97,0%; riêng các từ có trong từ điển Anh của ta: 98,28% — floor 98,0%
+- tiếng Anh 97,76% — floor 97,0%; từ điển Anh 98,95% — floor 98,0%; 500 từ phổ biến nhất đạt 100% khi bật ưu tiên tiếng Anh
 
-Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.634 ns/phím khi bật
-auto-restore, 1.565 khi tắt (bar 1.700; đo 2026-12-07 sau đợt thứ tự gõ).
+Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.660 ns/phím khi bật
+auto-restore, 1.606 khi tắt (bar 1.700; đo 2026-12-08 sau đợt 4.11).
 
 Test app macOS (chạy 2026-12-07, xanh):
 
@@ -85,7 +85,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 
 ## Next
 
-1. Setting "ưu tiên tiếng Anh khi từ có hai nghĩa" đã xong (`docs/specs/2026-12-07-typing-order-and-english-preference.md`). Còn mở: quyết định `core/src/features/encoding.rs` (nối hay xoá). Thứ tự gõ còn 1 gap (`truonfgw`).
+1. Đợt 2026-12-08 xong (`docs/specs/2026-12-08-remaining-gaps-and-encoding.md`): 4.11, lưới hoán vị, cổng 500 từ, encoding plumbing, dọn 1 luật keep. Còn mở: bảng mã TCVN3 (17 chữ hoa) / VNI / CP1258; 2 gap thứ tự gõ (`truonfgw`, `thuonwg`).
 2. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
 3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
 4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.
