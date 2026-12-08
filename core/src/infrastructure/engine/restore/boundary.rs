@@ -546,20 +546,10 @@ impl EngineState {
             return None;
         }
 
-        // ENDS-WITH-DOUBLE-MODIFIER + VALID VN keep:
-        // When a revert left a clean buffer that is structurally valid Vietnamese, keep it.
-        let has_marks_or_tones = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
-        let has_stroke = self.buf.iter().any(|c| c.stroke);
-        if !has_marks_or_tones && !has_stroke && self.ends_with_double_modifier() {
-            let buffer_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
-            let buffer_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
-            if crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&buffer_keys, &buffer_tones).is_valid {
-                return None;
-            }
-        }
-
         // CIRCUMFLEX REVERT keep:
         // Double vowel revert produced a clean buffer (toto, mama, etc.) → keep.
+        let has_marks_or_tones = self.buf.iter().any(|c| c.tone != 0 || c.mark != 0);
+        let has_stroke = self.buf.iter().any(|c| c.stroke);
         if self.had_circumflex_revert && !has_marks_or_tones && !has_stroke {
             return None;
         }

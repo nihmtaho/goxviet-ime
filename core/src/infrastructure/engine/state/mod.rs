@@ -377,47 +377,6 @@ impl EngineState {
 
         cleaned
     }
-
-    /// Returns true if the last two raw keystrokes are the same Telex modifier
-    /// (tone key or vowel-doubling key), indicating an intentional revert.
-    /// Runs on the break-key path; reads directly from the raw-input slice.
-    pub(super) fn ends_with_double_modifier(&self) -> bool {
-        if self.raw_input.len() < 2 {
-            return false;
-        }
-        let raw = self.raw_input.as_slice_ref();
-        let (last_key, _, _) = raw[raw.len() - 1];
-        let (second_last_key, _, _) = raw[raw.len() - 2];
-        if last_key != second_last_key {
-            return false;
-        }
-        if self.method == 0 {
-            matches!(
-                last_key,
-                keys::A
-                    | keys::E
-                    | keys::O
-                    | keys::W
-                    | keys::S
-                    | keys::F
-                    | keys::R
-                    | keys::X
-                    | keys::J
-            )
-        } else {
-            matches!(
-                last_key,
-                keys::N1
-                    | keys::N2
-                    | keys::N3
-                    | keys::N4
-                    | keys::N5
-                    | keys::N6
-                    | keys::N7
-                    | keys::N8
-            )
-        }
-    }
 }
 
 impl Engine {

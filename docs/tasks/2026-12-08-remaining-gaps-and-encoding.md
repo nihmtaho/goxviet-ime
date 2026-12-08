@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-remaining-gaps-and-encoding.md
 ---
 # Đóng 4.11, lưới hoán vị, và nối encoding vào app
 
-Stopped at: T4 done (2026-12-08) — thêm cổng 500 từ phổ biến (đo 100%); `truonfgw` ghi lý do; T3 chưa bắt đầu
+Stopped at: T3 done (2026-12-08) — xoá 1 luật keep + helper không còn đường chạy; plan hoàn tất
 
 ## Checkpoint — after T1
 `cd core && cargo test --test english_corpus_test --test vietnamese_corpus_test --test golden_corpus_test -- --nocapture` — 4.11 xong, bốn cổng và snapshot xanh.
@@ -34,9 +34,12 @@ Stopped at: T4 done (2026-12-08) — thêm cổng 500 từ phổ biến (đo 100
       tên; `cargo test` xanh.
       Touches: `core/tests/typing_order_test.rs`
       Depends on: T1
-- [ ] **T3 — Dọn `boundary.rs` bằng lưới vừa dựng**
+- [x] **T3 — Dọn `boundary.rs` bằng lưới vừa dựng**
       Done means: xoá được ít nhất một luật `keep` mà bốn cổng corpus + test hoán
       vị chứng minh không còn cần; số dòng `boundary.rs` giảm; `cargo test` xanh.
+      Kết quả: xoá khối "ENDS-WITH-DOUBLE-MODIFIER + VALID VN keep" và
+      `ends_with_double_modifier()` (không còn caller); 889 → 879 dòng; bốn cổng
+      và 869 test không đổi. Các keep còn lại đều có test/cổng canh, không xoá được.
       Touches: `core/src/infrastructure/engine/restore/boundary.rs`
       Depends on: T2
 - [x] **T4 — Hai việc nhỏ: `truonfgw` và cổng từ phổ biến**
