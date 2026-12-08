@@ -1,6 +1,6 @@
 ---
 title: GoxViet
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 # Bộ gõ tiếng Việt Telex/VNI cho người Việt: engine Rust dùng chung, app macOS bằng Swift, Windows mới dừng ở tài liệu.
 
@@ -75,6 +75,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Khởi động cùng máy, menu bar, onboarding | done | | |
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
 | Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | done | T1–T5 xong 2026-12-07; EN 97,43%, từ điển 98,26%, 0 file ≥95% trùng `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
+| Từ vay `oo/aw` + cổng corpus theo quy ước dấu | in progress | chia task 2026-12-08, T0–T7; chưa sửa code | `docs/specs/2026-12-08-loanwords-and-corpus-quality.md` · `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions

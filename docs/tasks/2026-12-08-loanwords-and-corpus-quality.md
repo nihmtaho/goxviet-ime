@@ -1,0 +1,60 @@
+---
+title: Từ vay, cổng corpus theo quy ước, và các gap còn lại
+updated: 2026-12-08
+spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
+---
+# Từ vay, cổng corpus theo quy ước, và các gap còn lại
+
+Stopped at: chưa bắt đầu
+
+T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
+
+## Baseline đo 2026-12-08
+
+Render hiện tại của 20 từ vay (profile modern, không auto-restore):
+
+| Nhóm | Word | Render hiện tại |
+|---|---|---|
+| A | `xoong`, `soong`, `gioong`, `choòng`, `goòng`, `moóc`, `soóc`, `kroon` | `xông`, `sông`, `giông`, `chồng`, `gồng`, `mốc`, `sốc`, `krôn` |
+| B | `ăngten`, `đăngten`, `băngca`, `căngtin`, `săngta`, `rơle`, `rơmooc`, `rơnghen`, `rôcket`, `rôngđen` | `awngten`, `ddawngten`, `bawngca`, `cawngtin`, `sawngta`, `rowle`, `rowmooc`, `rownghen`, `roocket`, `roongdden` |
+| C | `kiôt`, `nêông` | `kioot`, `nêoong` |
+
+Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ phổ biến 100% khi bật ưu tiên. Test 869 xanh; clippy 0; bench 1.606 / 1.660 ns.
+
+## Checkpoint — after T0
+`cd core && cargo test` — baseline xanh, bảng phân loại đầy đủ, không đổi hành vi.
+
+## Checkpoint — after T7
+`cd core && cargo test && cargo test --test vietnamese_corpus_test --test english_corpus_test --test typing_order_test --test golden_corpus_test -- --nocapture` — các cổng xanh với số mới, replay có kết quả hoặc quyết định dừng.
+
+- [ ] **T0 — Chốt baseline và bảng phân loại bằng chứng**
+      Done means: bảng 20 dòng có đủ `từ → input converter đang sinh → input đúng → render hiện tại → nhóm`; input đúng của nhóm A khớp bằng chứng `ooo` (ADR-0003); không file code nào đổi.
+      Touches: `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md`
+- [ ] **T1 — Converter corpus sinh `ooo` cho literal `oo`**
+      Done means: `vn_word_to_telex` cho `xooong`, `chooongf`, `mooocs`, `giooong`, `krooon`; test converter xanh; corpus nhóm A pass nếu engine đã hỗ trợ `ooo`, từ còn hỏng được ghi là gap engine; không dòng nào trong engine đổi luật `oo`.
+      Touches: `core/tests/common/mod.rs`, `core/tests/vietnamese_corpus_test.rs`
+      Depends on: T0
+- [ ] **T2 — Tách nhiễu quy ước khỏi cổng VI**
+      Done means: cổng in `real_failures` và `convention_only`; chỉ rhyme mở có hai quy ước được chấp nhận hai dạng, lấy từ quy tắc chính tả; floor không đổi; `docs/CONSTRAINTS.md` ghi ngày và lý do; `cargo test` xanh.
+      Touches: `core/tests/vietnamese_corpus_test.rs`, `docs/CONSTRAINTS.md`
+      Depends on: T1
+- [ ] **T3 — Không restore cả từ khi phụ âm mở âm tiết tiếp theo**
+      Done means: 10 từ nhóm B pass ở cả ba profile; `rowle`→`rơle` pass; EN không giảm quá 0,1 điểm; cổng từ điển không giảm; `tafoo`/`tofaa` vẫn chặn; `import`/`express` vẫn restore; clippy 0.
+      Touches: `core/src/infrastructure/engine/validation/mod.rs`, `core/tests/`
+      Depends on: T2
+      Stop if: probe cho thấy cần thiết kế lại buffer toàn cục — ghi lý do, không làm tràn.
+- [ ] **T4 — `kiôt` và `nêông`**
+      Done means: mỗi ca có kết luận rõ (sửa kèm test, hoặc lý do không sửa); nếu cùng cơ chế ranh giới âm tiết thì gộp vào T3, không thêm luật; group E và corpus không hồi quy.
+      Touches: validator/transform liên quan sau khi trace, `core/tests/`
+      Depends on: T3
+- [ ] **T5 — `hũng`, 9 từ mất vì 4.11, và từ một ký tự**
+      Done means: `hunxg` có kết luận (sửa đúng chỗ, hoặc ghi non-word); từ nào thêm vào `TuDien.dic` đều có nguồn; 9 từ mất vì 4.11 không bị cứu bằng cách phá English restore; mặc định từ một ký tự không đổi nếu chưa có quyết định sản phẩm.
+      Touches: `core/data/TuDien.dic` (chỉ khi có nguồn), restore/english nếu nguyên nhân ở quyết định restore, `core/tests/`
+      Depends on: T1
+- [ ] **T6 — Encoding: nghiên cứu nguồn, không implement**
+      Done means: TCVN3 (17 chữ hoa), VNI, CP1258 có kết luận có/không nguồn; không đoán byte, không thêm dependency; ba lựa chọn legacy vẫn bị disable.
+      Touches: `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` (ghi kết quả), không đổi code
+- [ ] **T7 — Replay 3.386 vector (report-only, tùy chọn)**
+      Done means: có số match/deviation mới, hoặc quyết định dừng vì chi phí; harness không chặn CI; không commit vector GPL; nếu `.uvasx` thiếu thì skip rõ ràng.
+      Touches: `core/tests/` (report-only) hoặc harness ngoài repo
+      Depends on: T4
