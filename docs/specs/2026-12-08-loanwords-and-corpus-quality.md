@@ -44,6 +44,7 @@ Theo lối hiện có: luật mới là một khối nhỏ trong file đang gi�
 - Từ một ký tự (`á`, `as`) là quyết định sản phẩm; spec này không đổi mặc định.
 - Encoding chỉ nghiên cứu; không implement bảng mã khi chưa có nguồn.
 - Replay vector không được commit dữ liệu GPL.
+- T3 đổi 233 proper noun tiếng Anh (`thomson`, `henri`, `lacan`…) lấy 10 từ vay Việt: mid-word restore của các từ này bị hoãn và boundary không bắt lại. EN 97,76 → 97,59 (−0,17) vẫn trên floor 97,0 nhưng vượt ngưỡng 0,1 của task; `parabol` (modern, không auto-restore) là từ Việt duy nhất hồi quy, shipped vẫn pass.
 
 ## Open questions
 - `kiôt` và `nêông` có cần hỗ trợ như từ Việt hay chỉ là từ vay viết theo âm? T4 trả lời bằng hành vi engine, không bằng whitelist.

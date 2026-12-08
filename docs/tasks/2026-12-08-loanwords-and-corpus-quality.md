@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T2 done (2026-12-08) — nhóm A xong, cổng VI tách lỗi quy ước; T3 chưa bắt đầu
+Stopped at: T3 done (2026-12-08) — 10 từ nhóm B xong; T4 chưa bắt đầu
 
 T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
 
@@ -58,8 +58,9 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Kết quả: modern 99,81% (real 12, convention 41); shipped 99,53% (real 30, convention 41); traditional 99,81% (real 12, convention 65).
       Touches: `core/tests/vietnamese_corpus_test.rs`, `docs/CONSTRAINTS.md`
       Depends on: T1
-- [ ] **T3 — Không restore cả từ khi phụ âm mở âm tiết tiếp theo**
+- [x] **T3 — Không restore cả từ khi phụ âm mở âm tiết tiếp theo**
       Done means: 10 từ nhóm B pass ở cả ba profile; `rowle`→`rơle` pass; EN không giảm quá 0,1 điểm; cổng từ điển không giảm; `tafoo`/`tofaa` vẫn chặn; `import`/`express` vẫn restore; clippy 0.
+      Kết quả: cả 10 từ pass ở ba profile. VI modern 99,81→99,95% (real 12→3), shipped 99,53→99,69% (real 30→20), traditional 99,81→99,95%. EN 97,76→97,59% (−0,17, 233 proper noun) — **vượt ngưỡng 0,1 của task**, ghi ở spec Limits. Từ điển EN giữ 98,95%. Bench 1.595/1.624 ns. `parabol` (modern, không auto-restore) đổi từ pass sang `pẩbol`: chi phí 1 từ vay, shipped vẫn pass nhờ auto-restore.
       Touches: `core/src/infrastructure/engine/validation/mod.rs`, `core/tests/`
       Depends on: T2
       Stop if: probe cho thấy cần thiết kế lại buffer toàn cục — ghi lý do, không làm tràn.

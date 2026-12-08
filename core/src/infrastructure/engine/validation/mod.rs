@@ -137,7 +137,21 @@ impl EngineState {
             return None;
         }
 
-        // Find the last vowel in buffer
+        // A consonant between the last vowel and the new key is a syllable
+        // boundary only when the vowel carries a shape diacritic (`rơ` + `l` +
+        // `e` is `rơ-le`). A tone-marked plain vowel (`hẻn` + `i`) keeps the
+        // old cross-consonant check, which is what restores English words.
+        if !self.buf.last().is_some_and(|c| keys::is_vowel(c.key)) {
+            let shape_diacritic = self
+                .buf
+                .iter()
+                .rev()
+                .find(|c| keys::is_vowel(c.key))
+                .is_some_and(|c| c.tone != tone::NONE);
+            if shape_diacritic {
+                return None;
+            }
+        }
         let last_vowel = self.buf.iter().rev().find(|c| keys::is_vowel(c.key))?;
 
         let has_mark = last_vowel.mark != 0;
@@ -321,6 +335,22 @@ impl EngineState {
         let last = self.buf.last()?;
         if keys::is_vowel(last.key) {
             return None;
+        }
+
+        // A complete syllable before the new consonant may be the end of the
+        // word so far (`băng`, `căng`, `rơ`), with the consonant starting the
+        // next syllable (`băng-ca`, `căng-tin`). Restoring here would erase the
+        // first syllable before the user types the second. The check fires
+        // again if the next key makes an invalid digraph.
+        // Shape diacritics (`ă`, `ơ`, `ô`, `đ` via a vowel) are the Vietnamese
+        // signal; a plain-vowel run like `thom` is more likely an English word
+        // whose mid-word restore must keep firing.
+        if self.buf.iter().any(|c| c.tone != tone::NONE) {
+            let complete_keys: Vec<u16> = self.buf.iter().map(|c| c.key).collect();
+            let complete_tones: Vec<u8> = self.buf.iter().map(|c| c.tone).collect();
+            if crate::infrastructure::external::vietnamese_validator::VietnameseSyllableValidator::validate_with_tones(&complete_keys, &complete_tones).is_valid {
+                return None;
+            }
         }
 
         // A buffer that begins with a stroked `đ` is an explicit Vietnamese
