@@ -34,15 +34,16 @@ const WORDS: &[&str] = &[
     "dduwowcj", // được
 ];
 
-/// Words where a moved tone key is known to change the result today. Each entry
+/// Words where a moved modifier is known to change the result today. Each entry
 /// is a real gap; remove one when it starts passing.
 ///
-/// One mechanism is left: the tone key arrives before the coda that closes the
-/// syllable (`truonfgw`), so the intermediate render is invalid and is restored
-/// to raw before `w` can add the horn. The 25-vector group E in
-/// `.docs/features/core-engine/gap-review-2026-12-07.html` — tone before the
-/// vowel pair — is fixed: `vijeet`, `tiseeng`, `usee` now render correctly.
-const KNOWN_ORDER_GAPS: &[&str] = &["truonfgw"];
+/// One mechanism is left, in two shapes: the modifier arrives after the
+/// consonant that already closes the render — the tone before the coda
+/// (`truonfgw`) or the horn `w` after it (`thuonwg`) — so the intermediate shape
+/// is invalid and is restored to raw before the modifier can apply. The
+/// 25-vector group E in `.docs/features/core-engine/gap-review-2026-12-07.html`
+/// — tone before the vowel pair — is fixed: `vijeet`, `tiseeng`, `usee` render.
+const KNOWN_ORDER_GAPS: &[&str] = &["truonfgw", "thuonwg"];
 
 fn tone_positions(word: &str) -> Option<usize> {
     const TONE_KEYS: [char; 5] = ['s', 'f', 'r', 'x', 'j'];
@@ -77,6 +78,25 @@ fn moved_variants(word: &str) -> Vec<String> {
     (vowel + 1..body.len())
         .filter(|&at| body.is_char_boundary(at))
         .map(|at| format!("{}{}{}", &body[..at], &word[tone_at..], &body[at..]))
+        .collect()
+}
+
+/// Move the `w` key to every position after the first vowel. Telex writes the
+/// horn/breve modifier in any order relative to the vowel it lands on
+/// (`truongwf` / `truowngf`), and the render must not change.
+fn w_moved_variants(word: &str) -> Vec<String> {
+    let Some(w_at) = word.rfind('w') else {
+        return Vec::new();
+    };
+    let body = format!("{}{}", &word[..w_at], &word[w_at + 1..]);
+    let Some(vowel) = first_vowel_byte(&body) else {
+        return Vec::new();
+    };
+    (vowel + 1..body.len())
+        .filter(|&at| body.is_char_boundary(at))
+        // Two `w` keys in a row are not a Telex order for horn/breve.
+        .filter(|&at| !body[..at].ends_with('w') && !body[at..].starts_with('w'))
+        .map(|at| format!("{}{}w{}", &body[..at], "", &body[at..]))
         .collect()
 }
 
@@ -119,7 +139,10 @@ fn tone_key_position_does_not_change_the_word() {
 
     for word in WORDS {
         let expected = render(word);
-        for variant in moved_variants(word) {
+        for variant in moved_variants(word)
+            .into_iter()
+            .chain(w_moved_variants(word))
+        {
             checked += 1;
             let got = render(&variant);
             if got != expected {

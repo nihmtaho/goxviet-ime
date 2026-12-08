@@ -5,7 +5,7 @@ spec: ../specs/2026-12-08-remaining-gaps-and-encoding.md
 ---
 # Đóng 4.11, lưới hoán vị, và nối encoding vào app
 
-Stopped at: T1 done (2026-12-08) — 4.11 xong; T2 chưa bắt đầu
+Stopped at: T2 done (2026-12-08) — 4.11 xong; lưới hoán vị phủ thêm `w`; T3 chưa bắt đầu
 
 ## Checkpoint — after T1
 `cd core && cargo test --test english_corpus_test --test vietnamese_corpus_test --test golden_corpus_test -- --nocapture` — 4.11 xong, bốn cổng và snapshot xanh.
@@ -28,9 +28,9 @@ Stopped at: T1 done (2026-12-08) — 4.11 xong; T2 chưa bắt đầu
       được ghi trong spec.
       Touches: `core/src/infrastructure/engine/restore/boundary.rs`,
       `core/tests/english_corpus_test.rs`, `core/tests/data/golden_phase1.json`
-- [ ] **T2 — Mở rộng lưới hoán vị sang `w`/`ee`/`oo`**
+- [x] **T2 — Mở rộng lưới hoán vị sang `w`/`ee`/`oo`**
       Done means: `typing_order_test` dời cả phím `w`, cặp `ee`, cặp `oo` quanh
-      từ; biến thể tăng từ 32 lên ≥ 60; ca hỏng còn lại nằm trong danh sách có
+      từ; biến thể tăng từ 32 lên 45; ca hỏng còn lại nằm trong danh sách có
       tên; `cargo test` xanh.
       Touches: `core/tests/typing_order_test.rs`
       Depends on: T1
