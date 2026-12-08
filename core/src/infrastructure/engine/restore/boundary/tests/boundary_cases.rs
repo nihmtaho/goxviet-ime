@@ -114,42 +114,19 @@ fn test_restore_does_not_eat_space() {
 }
 
 #[test]
-fn test_keep_english_as_restored_at_space() {
-    use crate::data::keys;
-
+fn test_keep_english_as_is_vietnamese_at_space() {
+    // A single Vietnamese letter wins by default (`as` → `á`); the restore key
+    // is the escape to English.
     let mut e = Engine::new();
     e.set_method(0); // Telex
-                     // 'a' then 's' — Telex 's' applies sắc tone → 'á'. At SPACE should restore to "as"
-    e.on_key_ext(keys::A, false, false, false);
-    e.on_key_ext(keys::S, false, false, false);
-    let r = e.on_key_ext(keys::SPACE, false, false, false);
-    let text: String = (0..r.count as usize)
-        .filter_map(|i| char::from_u32(r.as_slice()[i]))
-        .collect();
-    assert!(
-        text.contains("as"),
-        "Expected 'as' in result but got '{}'",
-        text
-    );
+    assert_eq!(type_word(&mut e, "as "), "á ");
 }
 
 #[test]
-fn test_keep_english_is_restored_at_space() {
-    use crate::data::keys;
-
+fn test_keep_english_is_is_vietnamese_at_space() {
     let mut e = Engine::new();
     e.set_method(0); // Telex
-    e.on_key_ext(keys::I, false, false, false);
-    e.on_key_ext(keys::S, false, false, false);
-    let r = e.on_key_ext(keys::SPACE, false, false, false);
-    let text: String = (0..r.count as usize)
-        .filter_map(|i| char::from_u32(r.as_slice()[i]))
-        .collect();
-    assert!(
-        text.contains("is"),
-        "Expected 'is' in result but got '{}'",
-        text
-    );
+    assert_eq!(type_word(&mut e, "is "), "í ");
 }
 
 #[test]

@@ -5,9 +5,9 @@ spec: ../specs/2026-12-08-loanwords-and-corpus-quality.md
 ---
 # Từ vay, cổng corpus theo quy ước, và các gap còn lại
 
-Stopped at: T7 done (2026-12-08) — T6/T7 đóng bằng quyết định; plan hoàn tất
+Stopped at: T8 done (2026-12-08) — từ một ký tự ưu tiên tiếng Việt; plan hoàn tất
 
-T0 và T7 là bước đo, không phải lát code; sáu lát triển khai là T1–T6.
+T0 và T7 là bước đo; các lát triển khai là T1–T6 và T8.
 
 ## Baseline đo 2026-12-08
 
@@ -83,3 +83,11 @@ Bốn cổng: VI 99,05 / 98,79 / 98,68; EN 97,76; từ điển 98,95; 500 từ p
       Kết luận: **dừng**. Vector dùng mini-language `<` (backspace) và config theo từng file; harness trung thực là một spec riêng, còn lưu lại chỉ để đọc một con số cũ. Các lớp đã biết đã được phủ bởi bốn cổng corpus, `typing_order_test` và các regression có tên. Nếu sau này cần đo một nhóm cụ thể, mở spec mới.
       Touches: `core/tests/` (report-only) hoặc harness ngoài repo
       Depends on: T4
+- [x] **T8 — Từ một ký tự ưu tiên tiếng Việt, restore key là cửa sang tiếng Anh**
+      Done means: `as/is/os/us/if/aw ` ra `á/í/ó/ú/ì/ă`; `of ` vẫn "of"; phím restore
+      trên `as` trả "as"; EN không xuống dưới floor; cổng 500 từ vẫn xanh.
+      Kết quả: bỏ 5 mục `as/if/is/os/us` khỏi `keep_english.dic`; `aw` trần không còn
+      bị luật trailing-breve restore (raw dài hơn 2 mới restore). VI shipped real
+      20→14 (99,69→99,78%); EN 97,59→97,58%; 872 test; bench 1.600/1.642 ns.
+      Touches: `core/data/keep_english.dic`, `core/src/data/english_dict.rs`,
+      `core/src/infrastructure/engine/restore/boundary.rs`, `core/tests/`

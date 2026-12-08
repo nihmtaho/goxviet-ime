@@ -154,7 +154,7 @@ fn words_rescued_from_a_vietnamese_render() {
 /// once a coda follows, the breve is real and must stay.
 #[test]
 fn trailing_breve_is_not_vietnamese() {
-    for word in ["raw", "saw", "law", "paw", "caw", "aw"] {
+    for word in ["raw", "saw", "law", "paw", "caw"] {
         let mut engine = common::engine_with_method(0);
         engine.set_english_auto_restore(true);
         let output = common::type_word(&mut engine, &format!("{} ", word));
@@ -164,6 +164,10 @@ fn trailing_breve_is_not_vietnamese() {
             "'{word}' ends in a breve no syllable allows"
         );
     }
+    let mut engine = common::engine_with_method(0);
+    engine.set_english_auto_restore(true);
+    assert_eq!(common::type_word(&mut engine, "aw "), "ă ");
+
     for (typed, expected) in [("awn ", "ăn "), ("awng ", "ăng "), ("tawng ", "tăng ")] {
         let mut engine = common::engine_with_method(0);
         engine.set_english_auto_restore(true);

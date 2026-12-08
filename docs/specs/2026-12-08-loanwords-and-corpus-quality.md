@@ -41,7 +41,7 @@ Theo lối hiện có: luật mới là một khối nhỏ trong file đang gi�
 - **T1 làm số corpus tăng bằng cách sửa phép ghi phím của test, không phải engine.** Báo cáo phải ghi riêng số từ được cứu bởi converter; từ còn hỏng sau đó là gap engine thật.
 - **T2 nới phép chấm cho đúng chính tả**, không phải nới engine. Chỉ chấp nhận hai dạng của cùng một rhyme mở, lấy từ quy tắc chính tả, không lấy output engine làm expected.
 - `hũng` có thể kết thúc là "không có nguồn → giữ là non-word"; 515 từ corpus khác cũng không có trong `TuDien.dic`, nên không bulk-add.
-- Từ một ký tự (`á`, `as`) là quyết định sản phẩm; spec này không đổi mặc định.
+- **Từ một ký tự: đã chốt 2026-12-08 — ưu tiên tiếng Việt.** `as`/`is`/`os`/`us`/`if`/`aw` ra `á/í/ó/ú/ì/ă`; phím restore (Key Restore) trả về chuỗi phím gốc. `of`/`ox` giữ tiếng Anh vì không nằm trong quyết định. Khi bật "ưu tiên tiếng Anh", các từ này nằm trong danh sách ngắn nên restore lại được.
 - Encoding chỉ nghiên cứu; không implement bảng mã khi chưa có nguồn.
 - Replay vector không được commit dữ liệu GPL.
 - T3 đổi 233 proper noun tiếng Anh (`thomson`, `henri`, `lacan`…) lấy 10 từ vay Việt: mid-word restore của các từ này bị hoãn và boundary không bắt lại. EN 97,76 → 97,59 (−0,17) vẫn trên floor 97,0 nhưng vượt ngưỡng 0,1 của task; `parabol` (modern, không auto-restore) là từ Việt duy nhất hồi quy, shipped vẫn pass.
@@ -53,7 +53,7 @@ Theo lối hiện có: luật mới là một khối nhỏ trong file đang gi�
 ## Out of scope
 - Nhóm H (quirk của bản tham chiếu) và nhóm F (lặt vặt).
 - Windows TSF và app macOS ngoài phần Settings đã có.
-- Thay đổi mặc định cho từ một ký tự (`as`/`á`) — cần quyết định sản phẩm riêng.
+
 - Triển khai bảng mã TCVN3/VNI/CP1258.
 
 ## Biggest risk

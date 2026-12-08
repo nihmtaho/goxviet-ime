@@ -7,7 +7,7 @@ mod common;
 
 use goxviet_core::{
     ime_create_engine_v2, ime_destroy_engine_v2, ime_free_string_v2, ime_process_key_v2,
-    ime_set_config_v2, FfiConfig_v2, FfiProcessResult_v2, FfiStatusCode,
+    ime_restore_to_raw_v2, ime_set_config_v2, FfiConfig_v2, FfiProcessResult_v2, FfiStatusCode,
 };
 use std::ffi::{c_void, CStr};
 use std::os::raw::c_char;
@@ -101,4 +101,71 @@ fn output_encoding_is_applied_at_the_ffi_boundary() {
     assert_eq!(cfg.output_encoding, 1, "config must round-trip");
 
     ime_destroy_engine_v2(engine);
+}
+
+/// A single Vietnamese letter beats the keep-English list; the restore key is
+/// the escape back to the raw keystrokes before the word is committed.
+#[test]
+fn single_letter_vietnamese_wins_until_restore() {
+    let engine = ime_create_engine_v2(std::ptr::null());
+    assert!(!engine.is_null());
+
+    for (raw, expected) in [
+        ("as", "á "),
+        ("is", "í "),
+        ("os", "ó "),
+        ("us", "ú "),
+        ("if", "ì "),
+        ("aw", "ă "),
+    ] {
+        assert_eq!(
+            type_word(engine, raw),
+            expected,
+            "'{raw} ' must stay Vietnamese"
+        );
+    }
+    // Deliberately still English: `of`/`ox` were not in the decision.
+    assert_eq!(type_word(engine, "of"), "of ");
+
+    // Restore key before the boundary: `á` goes back to `as`.
+    let engine2 = ime_create_engine_v2(std::ptr::null());
+    assert!(!engine2.is_null());
+    let mut screen = String::new();
+    for key in b"as" {
+        let mut out = FfiProcessResult_v2::default();
+        assert_eq!(
+            ime_process_key_v2(engine2, *key as c_char, &mut out),
+            FfiStatusCode::Success.to_c_int()
+        );
+        if out.consumed {
+            for _ in 0..out.backspace_count {
+                screen.pop();
+            }
+            if !out.text.is_null() {
+                screen.push_str(&unsafe { CStr::from_ptr(out.text) }.to_string_lossy());
+            }
+        } else {
+            screen.push(*key as char);
+        }
+        ime_free_string_v2(out.text);
+    }
+    assert_eq!(screen, "á");
+
+    let mut restored = FfiProcessResult_v2::default();
+    assert_eq!(
+        ime_restore_to_raw_v2(engine2, &mut restored),
+        FfiStatusCode::Success.to_c_int()
+    );
+    let mut back = screen.clone();
+    for _ in 0..restored.backspace_count {
+        back.pop();
+    }
+    if !restored.text.is_null() {
+        back.push_str(&unsafe { CStr::from_ptr(restored.text) }.to_string_lossy());
+    }
+    ime_free_string_v2(restored.text);
+    assert_eq!(back, "as", "restore key must give the English keystrokes");
+
+    ime_destroy_engine_v2(engine);
+    ime_destroy_engine_v2(engine2);
 }

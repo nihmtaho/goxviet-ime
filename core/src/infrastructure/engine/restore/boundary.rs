@@ -86,6 +86,8 @@ impl EngineState {
         // so the keystrokes are the only real evidence and go back to the user.
         if self.instant_restore_enabled
             && self.method == 0
+            // Bare `aw` is the letter `ă`; `raw`/`saw`/`law` stay English.
+            && self.raw_input.len() > 2
             && self
                 .buf
                 .last()
