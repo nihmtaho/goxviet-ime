@@ -182,6 +182,29 @@ final class InputSourceMonitorTests: XCTestCase {
         XCTAssertFalse(InputSourceMonitor.shared.isLatinInputSource(Self.nonLatinID))
     }
 
+    // MARK: - Menu bar indicator
+
+    func testMenuBarDisplayForSupportedKeyboards() {
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", language: "ja"), "あ")
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese.Katakana", language: "ja"), "ア")
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.inputmethod.Korean", language: "ko"), "한")
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.keylayout.390Hangul", language: ""), "한")
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.keylayout.Thai", language: "th"), "ก")
+        XCTAssertEqual(InputSourceMonitor.menuBarDisplay(
+            inputSourceId: "com.apple.keylayout.Spanish", language: "es"), "ñ")
+    }
+
+    func testMenuBarDisplayNilForLatin() {
+        XCTAssertNil(InputSourceMonitor.menuBarDisplay(inputSourceId: "com.apple.keylayout.US", language: "en"))
+        XCTAssertNil(InputSourceMonitor.menuBarDisplay(inputSourceId: "com.apple.keylayout.ABC", language: "en"))
+        XCTAssertNil(InputSourceMonitor.menuBarDisplay(inputSourceId: nil, language: nil))
+    }
+
     // MARK: - Helpers
 
     private func restore(settings: SettingsManager,

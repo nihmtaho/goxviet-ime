@@ -38,6 +38,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         static let accessibilityRevoked = "AppDelegate.accessibilityRevokedObserver"
         static let showOnboarding = "AppDelegate.showOnboardingObserver"
         static let secureInput = "AppDelegate.secureInputObserver"
+        static let inputSource = "AppDelegate.inputSourceObserver"
         static let hideFromDock = "AppDelegate.hideFromDockObserver"
     }
     
@@ -672,6 +673,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ResourceManager.shared.register(observer: secureInputToken, identifier: ObserverKey.secureInput, center: notificationCenter)
 
+        // Listen for macOS input source changes (menu bar keyboard character)
+        let inputSourceToken = notificationCenter.addObserver(
+            forName: .inputSourceChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateStatusIcon()
+            }
+        }
+        ResourceManager.shared.register(observer: inputSourceToken, identifier: ObserverKey.inputSource, center: notificationCenter)
+
         // Listen for Dock visibility preference changes (apply policy immediately)
         let hideFromDockToken = notificationCenter.addObserver(
             forName: NSNotification.Name("hideFromDockChanged"),
@@ -699,6 +712,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ObserverKey.accessibilityRevoked,
             ObserverKey.showOnboarding,
             ObserverKey.secureInput,
+            ObserverKey.inputSource,
             ObserverKey.hideFromDock
         ]
         identifiers.forEach { identifier in
@@ -746,8 +760,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     func updateStatusIcon() {
         if let button = statusItem.button {
-            button.title = isEnabled ? "VI" : "EN"
-            button.toolTip = isEnabled ? "Gõ Việt (Enabled)" : "Gõ Việt (Disabled)"
+            if let keyboard = InputSourceMonitor.shared.menuBarDisplay {
+                button.title = keyboard
+                button.toolTip = "Bàn phím: \(keyboard)"
+            } else {
+                button.title = isEnabled ? "VI" : "EN"
+                button.toolTip = isEnabled ? "Gõ Việt (Enabled)" : "Gõ Việt (Disabled)"
+            }
         }
         applySecureInputIcon()
     }

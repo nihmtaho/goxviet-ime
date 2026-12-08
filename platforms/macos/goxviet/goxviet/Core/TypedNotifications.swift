@@ -366,6 +366,9 @@ extension Notification.Name {
     // Secure input (object: Bool — true while blocked)
     static let secureInputChanged = Notification.Name("com.goxviet.secureInputChanged")
 
+    // macOS input source changed (menu bar indicator)
+    static let inputSourceChanged = Notification.Name("com.goxviet.inputSourceChanged")
+
     // Debugging
     static let didSaveShortcuts = Notification.Name("com.goxviet.ime.didSaveShortcuts")
 

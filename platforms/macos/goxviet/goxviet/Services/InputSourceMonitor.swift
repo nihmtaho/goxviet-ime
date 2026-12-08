@@ -31,6 +31,10 @@ class InputSourceMonitor: LifecycleManaged {
     /// Current input source ID
     private(set) var currentInputSourceId: String?
     
+    /// Character shown on the menu bar for supported non-Vietnamese keyboards.
+    /// Nil for Latin sources, where the status menu keeps showing VI/EN.
+    private(set) var menuBarDisplay: String?
+    
     // MARK: - Input Source Categories
     
     /// Input source IDs that should trigger auto-disable
@@ -155,6 +159,7 @@ class InputSourceMonitor: LifecycleManaged {
         // Get initial input source
         updateCurrentInputSource()
         applyInitialInputSource(currentInputSourceId)
+        NotificationCenter.default.post(name: .inputSourceChanged, object: nil)
         
         // Register for input source change notifications
         // Using DistributedNotificationCenter to receive system-wide notifications
@@ -204,7 +209,7 @@ class InputSourceMonitor: LifecycleManaged {
     
     // MARK: - Input Source Detection
     
-    /// Update the current input source ID
+    /// Update the current input source ID and its menu bar character
     private func updateCurrentInputSource() {
         guard let inputSource = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
             Log.warning("Failed to get current keyboard input source")
@@ -214,6 +219,37 @@ class InputSourceMonitor: LifecycleManaged {
         if let inputSourceIdPtr = TISGetInputSourceProperty(inputSource, kTISPropertyInputSourceID) {
             let inputSourceId = Unmanaged<CFString>.fromOpaque(inputSourceIdPtr).takeUnretainedValue() as String
             currentInputSourceId = inputSourceId
+            let language = TISGetInputSourceProperty(inputSource, kTISPropertyInputSourceLanguages)
+                .flatMap { Unmanaged<CFArray>.fromOpaque($0).takeUnretainedValue() as? [String] }?
+                .first
+            menuBarDisplay = Self.menuBarDisplay(inputSourceId: inputSourceId, language: language)
+        }
+    }
+    
+    /// Character for the menu bar: Japanese, Korean, Thai and Spanish keyboards.
+    /// Nil for Latin sources, which keep the VI/EN indicator.
+    static func menuBarDisplay(inputSourceId: String?, language: String?) -> String? {
+        let id = inputSourceId ?? ""
+        if id.contains("Katakana") || id.contains("HalfWidthKana") {
+            return "ア"
+        }
+        if id.contains("Korean") || id.contains("Hangul") {
+            return "한"
+        }
+        if id.contains("Thai") {
+            return "ก"
+        }
+        if id.contains("Spanish") {
+            return "ñ"
+        }
+        
+        let base = (language ?? "").split(separator: "-").first.map(String.init) ?? ""
+        switch base {
+        case "ja": return "あ"
+        case "ko": return "한"
+        case "th": return "ก"
+        case "es": return "ñ"
+        default: return nil
         }
     }
     
@@ -234,6 +270,7 @@ class InputSourceMonitor: LifecycleManaged {
         Log.info("Input source changed: \(inputSourceId)")
         
         applyInputSourceChange(to: inputSourceId)
+        NotificationCenter.default.post(name: .inputSourceChanged, object: nil)
     }
     
     /// Apply the source found at launch (or at re-enable).
