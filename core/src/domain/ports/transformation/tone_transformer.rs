@@ -32,20 +32,15 @@ use crate::domain::{
 /// - `Modern`: Modern style (tone on main vowel) - e.g., "hoà", "thuỷ"
 /// - `Traditional`: Traditional style (tone on first vowel) - e.g., "hòa", "thùy"
 /// - `Auto`: Automatically choose based on context
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ToneStrategy {
     /// Modern style (follows Bộ GD&ĐT 2018 rules)
+    #[default]
     Modern,
     /// Traditional style (pre-2018)
     Traditional,
     /// Auto-detect based on context
     Auto,
-}
-
-impl Default for ToneStrategy {
-    fn default() -> Self {
-        Self::Modern
-    }
 }
 
 /// Tone transformer port (interface)
@@ -191,12 +186,8 @@ pub mod quick {
             }
         }
 
-        // Default: second vowel for double, middle for triple
-        if chars.len() == 2 {
-            1
-        } else {
-            1 // Middle vowel for triple
-        }
+        // Default: second vowel for double, middle for triple (both resolve to index 1)
+        1
     }
 
     /// Checks if vowel cluster has special positioning rules
@@ -236,7 +227,7 @@ mod tests {
 
     #[test]
     fn test_tone_strategy_variants() {
-        let strategies = vec![
+        let strategies = [
             ToneStrategy::Modern,
             ToneStrategy::Traditional,
             ToneStrategy::Auto,

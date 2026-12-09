@@ -10,15 +10,13 @@ use crate::domain::entities::input_method_config::InputMethodConfig;
 use crate::domain::ports::input::{InputMethod, InputMethodId};
 use crate::domain::ports::state::BufferManager;
 use crate::domain::ports::transformation::{MarkTransformer, ToneTransformer};
-use crate::domain::ports::validation::{LanguageDetector, SyllableValidator};
+use crate::domain::ports::validation::SyllableValidator;
 use crate::infrastructure::adapters::input::{TelexAdapter, VniAdapter};
 use crate::infrastructure::adapters::state::MemoryBufferAdapter;
 use crate::infrastructure::adapters::transformation::{
     VietnameseMarkAdapter, VietnameseToneAdapter,
 };
-use crate::infrastructure::adapters::validation::{
-    LanguageDetectorAdapter, SyllableStructureValidator,
-};
+use crate::infrastructure::adapters::validation::SyllableStructureValidator;
 use std::sync::{Arc, Mutex};
 
 /// IoC Container holding all dependencies
@@ -71,14 +69,16 @@ impl Container {
             Self::create_tone_transformer(),
             Self::create_mark_transformer(),
             Self::create_buffer_manager(),
-            Self::create_language_detector(),
             &config_snapshot,
         )
     }
 
     /// Create input method based on configuration
     fn create_input_method(config: &Arc<Mutex<EngineConfig>>) -> Box<dyn InputMethod> {
-        let method_id = config.lock().unwrap_or_else(|e| e.into_inner()).input_method;
+        let method_id = config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .input_method;
         match method_id {
             InputMethodId::Telex => Box::new(TelexAdapter::new()),
             InputMethodId::Vni => Box::new(VniAdapter::new()),
@@ -89,11 +89,6 @@ impl Container {
     /// Create syllable validator (PAD/NA/PAC structure-based)
     fn create_syllable_validator() -> Box<dyn SyllableValidator> {
         Box::new(SyllableStructureValidator::new())
-    }
-
-    /// Create language detector
-    fn create_language_detector() -> Box<dyn LanguageDetector> {
-        Box::new(LanguageDetectorAdapter::new())
     }
 
     /// Create tone transformer
@@ -128,17 +123,22 @@ impl Container {
         self.shortcut_manager.clone()
     }
 
-    /// Update configuration (recreates processor service)
+    /// Update configuration in place (preserves typing buffer and shortcuts)
     pub fn update_config(&mut self, new_config: EngineConfig) {
-        *self.config.lock().unwrap_or_else(|e| e.into_inner()) = new_config;
-        self.processor_service = Arc::new(Mutex::new(Self::create_processor_service(
-            self.config.clone(),
-        )));
+        *self.config.lock().unwrap_or_else(|e| e.into_inner()) = new_config.clone();
+        let mut processor = self
+            .processor_service
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        processor.apply_config(&new_config);
     }
 
     /// Get current configuration
     pub fn get_config(&self) -> EngineConfig {
-        self.config.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Load data-driven InputMethodConfig (T6.2)
@@ -158,12 +158,18 @@ impl Container {
         self.update_config(engine_config);
 
         // Cache the full config
-        *self.input_method_config.lock().unwrap_or_else(|e| e.into_inner()) = Some(config);
+        *self
+            .input_method_config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(config);
     }
 
     /// Get the last loaded InputMethodConfig (T6.2)
     pub fn get_input_method_config(&self) -> Option<InputMethodConfig> {
-        self.input_method_config.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.input_method_config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Returns the current displayed buffer as a Vec<char>.
@@ -215,6 +221,7 @@ mod tests {
             use_modern_tone_placement: false,
             enable_shortcuts: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             bracket_shortcuts_enabled: false,
             foreign_consonants_enabled: false,
@@ -222,6 +229,7 @@ mod tests {
             word_history_enabled: false,
             free_tone_enabled: false,
             skip_w_shortcut: false,
+            output_encoding: 0,
         };
 
         let container = Container::with_config(custom_config.clone());
@@ -247,6 +255,7 @@ mod tests {
             use_modern_tone_placement: true,
             enable_shortcuts: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             bracket_shortcuts_enabled: false,
             foreign_consonants_enabled: false,
@@ -254,6 +263,7 @@ mod tests {
             word_history_enabled: false,
             free_tone_enabled: false,
             skip_w_shortcut: false,
+            output_encoding: 0,
         };
 
         container.update_config(new_config.clone());

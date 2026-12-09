@@ -4,7 +4,6 @@
 
 pub use crate::shared::buffer::buffer;
 pub use crate::shared::buffer::raw_input_buffer;
-pub use crate::shared::buffer::rebuild;
 
 pub use crate::shared::buffer::RawInputBuffer;
 pub use crate::shared::buffer::{Buffer, Char, MAX};

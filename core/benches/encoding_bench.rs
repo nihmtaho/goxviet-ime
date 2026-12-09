@@ -5,10 +5,11 @@
 //! - TCVN3 (ABC)
 //! - VNI
 //! - CP1258
+//!
 //! Target: < 1ms for typical sentences.
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use goxviet_core::engine::features::encoding::{convert_to_encoding, Encoding};
+use goxviet_core::features::encoding::{convert_to_encoding, Encoding};
 
 const SAMPLE_TEXT: &str = "Trăm năm trong cõi người ta, chữ tài chữ mệnh khéo là ghét nhau.";
 

@@ -1,63 +1,55 @@
 //! Memory efficiency benchmarks for Vietnamese IME Core
 //!
-//! Measures memory usage and allocation patterns for RawInputBuffer
-//! compared to the old Vec-based approach.
+//! Measures memory usage and allocation patterns during typing compared to
+//! the old Vec-based approach.
 //!
-//! Uses FFI interface since Engine is not publicly exported.
+//! Uses the v2 FFI interface (out-parameter + status codes) since the engine
+//! is an opaque handle to the platform layer.
 
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use goxviet_core::*;
+use goxviet_core::{
+    ime_create_engine_v2, ime_destroy_engine_v2, ime_free_string_v2, ime_process_key_v2,
+    FfiConfig_v2, FfiProcessResult_v2, FfiStatusCode,
+};
+use std::ffi::c_void;
+use std::os::raw::c_char;
 
-// Key codes for common keys
-const KEY_A: u16 = 0;
-const KEY_B: u16 = 11;
-const KEY_C: u16 = 8;
-const KEY_D: u16 = 2;
-const KEY_E: u16 = 14;
-const KEY_F: u16 = 3;
-const KEY_G: u16 = 5;
-const KEY_H: u16 = 4;
-const KEY_I: u16 = 34;
-const KEY_M: u16 = 46;
-const KEY_N: u16 = 45;
-const KEY_O: u16 = 31;
-const KEY_S: u16 = 1;
-const KEY_T: u16 = 17;
-const KEY_V: u16 = 9;
-const KEY_X: u16 = 7;
-const KEY_SPACE: u16 = 49;
-const KEY_BACKSPACE: u16 = 51;
-const KEY_ESC: u16 = 53;
+/// ASCII codes for the keys used below (the v2 API maps ASCII → virtual key).
+const KEY_BACKSPACE: u8 = 0x7F;
+const KEY_ESC: u8 = 0x1B;
+const KEY_SPACE: u8 = b' ';
+
+/// Send one ASCII key through the v2 FFI and free the returned string.
+///
+/// Returns whether the call succeeded, so callers can `black_box` the result
+/// and keep the work from being optimised away.
+fn send_key(engine: *mut c_void, key: u8) -> bool {
+    let mut result = FfiProcessResult_v2::default();
+    let status = ime_process_key_v2(engine, key as c_char, &mut result);
+    let success = status == FfiStatusCode::Success.to_c_int();
+    if success && !result.text.is_null() {
+        ime_free_string_v2(result.text);
+    }
+    success
+}
 
 /// Helper to type a string character by character
-fn type_string(word: &str) {
+fn type_string(engine: *mut c_void, word: &str) -> bool {
+    let mut success = true;
     for ch in word.chars() {
-        let key = match ch {
-            'a' => KEY_A,
-            'b' => KEY_B,
-            'c' => KEY_C,
-            'd' => KEY_D,
-            'e' => KEY_E,
-            'f' => KEY_F,
-            'g' => KEY_G,
-            'h' => KEY_H,
-            'i' => KEY_I,
-            'm' => KEY_M,
-            'n' => KEY_N,
-            'o' => KEY_O,
-            's' => KEY_S,
-            't' => KEY_T,
-            'v' => KEY_V,
-            'x' => KEY_X,
-            _ => continue,
-        };
-        let result = ime_key(key, false, false);
-        unsafe {
-            if !result.is_null() {
-                ime_free(result);
-            }
-        }
+        success &= send_key(engine, ch as u8);
     }
+    success
+}
+
+/// Create a fresh default-configured engine (equivalent to the old `ime_init`).
+fn new_engine() -> *mut c_void {
+    ime_create_engine_v2(std::ptr::null())
+}
+
+/// Create an engine with a custom config.
+fn new_engine_with(config: &FfiConfig_v2) -> *mut c_void {
+    ime_create_engine_v2(config)
 }
 
 /// Benchmark: Memory allocation patterns during normal typing
@@ -77,24 +69,17 @@ fn bench_memory_normal_typing(c: &mut Criterion) {
 
     group.bench_function("typing_with_spaces", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_method(0); // Telex
+            let engine = new_engine();
 
             for word in &words {
                 // Type each word
-                black_box(type_string(word));
+                black_box(type_string(engine, word));
 
                 // Type space (triggers buffer clear)
-                let result = ime_key(KEY_SPACE, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        ime_free(result);
-                    }
-                }
+                send_key(engine, KEY_SPACE);
             }
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 
@@ -115,34 +100,20 @@ fn bench_memory_buffer_operations(c: &mut Criterion) {
             size,
             |b, &size| {
                 b.iter(|| {
-                    ime_init();
-                    ime_enabled(true);
-                    ime_method(0); // Telex
+                    let engine = new_engine();
 
                     // Push N characters
                     for i in 0..size {
-                        let key = KEY_A + (i % 26) as u16;
-                        let result = ime_key(key, false, false);
-                        unsafe {
-                            if !result.is_null() {
-                                black_box(result);
-                                ime_free(result);
-                            }
-                        }
+                        let key = b'a' + (i % 26) as u8;
+                        black_box(send_key(engine, key));
                     }
 
                     // Pop all characters via backspace
                     for _ in 0..size {
-                        let result = ime_key(KEY_BACKSPACE, false, false);
-                        unsafe {
-                            if !result.is_null() {
-                                black_box(result);
-                                ime_free(result);
-                            }
-                        }
+                        black_box(send_key(engine, KEY_BACKSPACE));
                     }
 
-                    ime_clear();
+                    ime_destroy_engine_v2(engine);
                 });
             },
         );
@@ -160,35 +131,21 @@ fn bench_memory_capacity_overflow(c: &mut Criterion) {
 
     group.bench_function("overflow_64_to_80", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_method(0); // Telex
+            let engine = new_engine();
 
             // Fill to capacity (64 chars)
             for i in 0..64 {
-                let key = KEY_A + (i % 26) as u16;
-                let result = ime_key(key, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        black_box(result);
-                        ime_free(result);
-                    }
-                }
+                let key = b'a' + (i % 26) as u8;
+                black_box(send_key(engine, key));
             }
 
             // Push 16 more (triggers shift behavior)
             for i in 0..16 {
-                let key = KEY_A + (i % 26) as u16;
-                let result = ime_key(key, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        black_box(result);
-                        ime_free(result);
-                    }
-                }
+                let key = b'a' + (i % 26) as u8;
+                black_box(send_key(engine, key));
             }
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 
@@ -204,37 +161,25 @@ fn bench_memory_long_session(c: &mut Criterion) {
 
     group.bench_function("100_words_with_edits", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_method(0); // Telex
+            let engine = new_engine();
 
             for _ in 0..100 {
                 // Type "vietnam"
-                black_box(type_string("vietnam"));
+                black_box(type_string(engine, "vietnam"));
 
                 // Do some backspaces (simulate corrections)
                 for _ in 0..2 {
-                    let result = ime_key(KEY_BACKSPACE, false, false);
-                    unsafe {
-                        if !result.is_null() {
-                            ime_free(result);
-                        }
-                    }
+                    send_key(engine, KEY_BACKSPACE);
                 }
 
                 // Type "ese"
-                black_box(type_string("ese"));
+                black_box(type_string(engine, "ese"));
 
                 // Space to commit word (clears buffer)
-                let result = ime_key(KEY_SPACE, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        ime_free(result);
-                    }
-                }
+                send_key(engine, KEY_SPACE);
             }
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 
@@ -248,26 +193,22 @@ fn bench_memory_long_session(c: &mut Criterion) {
 fn bench_memory_esc_restore(c: &mut Criterion) {
     let mut group = c.benchmark_group("memory_esc_restore");
 
+    let config = FfiConfig_v2 {
+        esc_restore_enabled: true,
+        ..FfiConfig_v2::default()
+    };
+
     group.bench_function("restore_after_transforms", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_esc_restore(true);
-            ime_method(0); // Telex
+            let engine = new_engine_with(&config);
 
             // Type "tooi" -> "tôi" (with transforms)
-            black_box(type_string("tooi"));
+            black_box(type_string(engine, "tooi"));
 
             // ESC to restore (uses raw_input iteration)
-            let result = ime_key(KEY_ESC, false, false);
-            unsafe {
-                if !result.is_null() {
-                    black_box(result);
-                    ime_free(result);
-                }
-            }
+            black_box(send_key(engine, KEY_ESC));
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 
@@ -283,34 +224,21 @@ fn bench_memory_word_restoration(c: &mut Criterion) {
 
     group.bench_function("restore_after_backspace", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_method(0); // Telex
+            let engine = new_engine();
 
             // Type "xin"
-            black_box(type_string("xin"));
+            black_box(type_string(engine, "xin"));
 
             // Type space
-            let result = ime_key(KEY_SPACE, false, false);
-            unsafe {
-                if !result.is_null() {
-                    ime_free(result);
-                }
-            }
+            send_key(engine, KEY_SPACE);
 
             // Delete space to restore word
-            let result = ime_key(KEY_BACKSPACE, false, false);
-            unsafe {
-                if !result.is_null() {
-                    black_box(result);
-                    ime_free(result);
-                }
-            }
+            black_box(send_key(engine, KEY_BACKSPACE));
 
             // Type "chao"
-            black_box(type_string("chao"));
+            black_box(type_string(engine, "chao"));
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 
@@ -326,33 +254,20 @@ fn bench_memory_rapid_backspace(c: &mut Criterion) {
 
     group.bench_function("type_and_delete_50_chars", |b| {
         b.iter(|| {
-            ime_init();
-            ime_enabled(true);
-            ime_method(0); // Telex
+            let engine = new_engine();
 
             // Type 50 characters
             for i in 0..50 {
-                let key = KEY_A + (i % 26) as u16;
-                let result = ime_key(key, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        ime_free(result);
-                    }
-                }
+                let key = b'a' + (i % 26) as u8;
+                send_key(engine, key);
             }
 
             // Delete all 50 characters rapidly
             for _ in 0..50 {
-                let result = ime_key(KEY_BACKSPACE, false, false);
-                unsafe {
-                    if !result.is_null() {
-                        black_box(result);
-                        ime_free(result);
-                    }
-                }
+                black_box(send_key(engine, KEY_BACKSPACE));
             }
 
-            ime_clear();
+            ime_destroy_engine_v2(engine);
         });
     });
 

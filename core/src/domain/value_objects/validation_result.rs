@@ -8,9 +8,10 @@ use std::fmt;
 ///
 /// Indicates whether input is valid Vietnamese, with details about
 /// why it might be invalid.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub enum ValidationResult {
     /// Input is valid Vietnamese
+    #[default]
     Valid,
 
     /// Input is invalid Vietnamese with reason
@@ -108,12 +109,6 @@ impl ValidationResult {
             ValidationResult::Ambiguous { message } => Err(ValidationError::Ambiguous { message }),
             ValidationResult::NonVietnamese => Err(ValidationError::NonVietnamese),
         }
-    }
-}
-
-impl Default for ValidationResult {
-    fn default() -> Self {
-        ValidationResult::Valid
     }
 }
 

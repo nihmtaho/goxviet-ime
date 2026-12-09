@@ -12,16 +12,14 @@ GoxViet is a high-performance Vietnamese input method editor (IME) with a hybrid
 
 ```
 goxviet/
-├── .agent/                    # AI agent skills and automation (consolidated)
+├── .agent/                    # AI agent reference documents
 ├── .github/                   # GitHub configuration (workflows, templates)
-├── .planning/                 # Project roadmaps and planning documents
-├── .vscode/                   # VSCode settings
-├── .temp/                     # Temporary working files (gitignored)
 ├── core/                      # Rust core engine
-├── .docs/                     # All documentation (internal + guides)
+├── docs/                      # State, specs, tasks, ADRs, git/release rules
+├── .docs/                     # Architecture docs and guides
 ├── platforms/                 # Platform-specific implementations
 │   ├── macos/                 # macOS app (Swift/SwiftUI)
-│   └── windows/               # Windows app (placeholder)
+│   └── windows/               # Windows port (planned; agent override file only today)
 ├── scripts/                   # Build scripts and utilities
 ├── CHANGELOG.md               # Release history
 ├── LICENSE                    # License file
@@ -31,18 +29,15 @@ goxviet/
 
 ## Directory Details
 
+Each top-level directory has one purpose; keep new files in the matching one.
+
 ### `.agent/`
-**Purpose:** AI agent skills and automation workflows
+**Purpose:** Shared reference documents for AI agents
 
-Contains 20+ skill modules for AI assistants:
-- `skills/skill-git/` - Git workflow automation
-- `skills/macos-development/` - macOS development guides
-- `skills/pr-creator/` - Pull request creation
-- `skills/issue-creator/` - Issue management
-- `skills/planning/` - Project planning tools
-- And more...
+- `skills/references/` - Vietnamese IME, Rust, release and dictionary notes
 
-**Note:** Previously scattered across `.agent/`, `.claude/`, and `.temp/`. Now consolidated here.
+Tool-specific skills live in `.claude/skills/`; `.agent/` holds reference
+documents only.
 
 ---
 
@@ -50,20 +45,7 @@ Contains 20+ skill modules for AI assistants:
 **Purpose:** GitHub-specific configuration
 
 - `workflows/` - GitHub Actions CI/CD workflows
-- `instructions/` - Agent instruction templates
 - `ISSUE_TEMPLATE/` - Issue templates
-- `prompts/` - AI prompt templates
-- `commands/` - Command configurations
-
----
-
-### `.planning/`
-**Purpose:** Project planning and roadmaps
-
-Contains:
-- Roadmap JSON files
-- Planning documents
-- `.gitignore` to exclude temporary planning files
 
 ---
 
@@ -72,10 +54,13 @@ Contains:
 
 **Key files:**
 - `Cargo.toml` - Rust package configuration
-- `src/lib.rs` - Main library entry point
-- `src/engine/` - Legacy engine implementation
-- `src/engine_v2/` - Modern engine (v2) with FSM validation
-- `src/data/` - Static data (constants, vowel mappings)
+- `src/lib.rs` - Main library entry point; hosts backward-compat re-export modules `engine`/`engine_v2`
+- `src/domain/` - Entities, value objects, ports (pure Rust, no I/O)
+- `src/application/` - Use cases, services, DTOs
+- `src/infrastructure/` - Adapters (input, state, transformation, validation), engine facade + split modules (`engine/`), repositories, `external/` (updater + validation re-export facade)
+- `src/presentation/` - C FFI API (`ffi/`) and DI container (`di/`)
+- `src/shared/` - Cross-layer buffer & config types
+- `src/data/` - Static linguistic data (chars/keys/constants, vowel phonology, syllable & English word lists; FSM tables live in `src/infrastructure/adapters/validation/fsm/tables/`)
 - `src/input/` - Input method implementations (Telex, VNI)
 - `tests/` - Integration tests
 - `benches/` - Performance benchmarks
@@ -105,8 +90,8 @@ Contains:
   - `libgoxviet_core.a` - Compiled Rust library (gitignored)
 - Contains GUI, event handling, OS integration
 
-**windows/** (Placeholder)
-- Currently minimal - Windows implementation planned
+**windows/** (Planned)
+- Contains only `AGENT.override.md` today; the Windows TSF text service + Rust FFI core is planned (see `.rules`)
 
 **Note:** Platform-specific build artifacts (`.app`, `.dmg`) are gitignored.
 
@@ -115,14 +100,14 @@ Contains:
 ### `scripts/`
 **Purpose:** Build scripts and development utilities
 
-- `build-release.sh` - Release build script
-- `rust_build_lib_universal_for_macos.sh` - Universal binary build
-- `release.sh` - Full release workflow
-- `notarize.sh` - macOS notarization
-- `create-dmg.sh` - DMG creation
-- `generate_*.py` - Dictionary generation scripts
-- `manage_dict.py` - Dictionary management
-- `dict_config/` - Dictionary configuration files
+- `build-release.sh`, `release.sh` - Release build and workflow
+- `rust_build_lib_universal_for_macos.sh` - Rust static library for macOS
+- `create-dmg.sh`, `notarize.sh` - DMG creation and notarization
+- `build-dmg-unsigned.sh`, `create-homebrew-cask.sh` - Homebrew distribution
+- `bump_version.sh`, `extract-changelog.sh` - Version and changelog helpers
+- `manage_dict.py`, `generate_binary_dict.py`, `decode_dictionary.py`,
+  `dict_config/` - Dictionary tooling
+- `check-docs.sh`, `calc_hash.py` - Documentation check and word hash lookup
 
 ---
 
@@ -141,10 +126,12 @@ Contains:
 - `LICENSE` - Project license
 - `VERSION` - Current version number
 - `AGENTS.md` → `.rules` (symlink to agent rules)
-- `CLAUDE.md` → `.rules` (symlink)
 - `GEMINI.md` → `.rules` (symlink)
+- `CLAUDE.md` → `.rules` (symlink)
 
 ## File Placement Guidelines
+
+Use these paths instead of adding new top-level directories.
 
 ### Where to add new code:
 
@@ -155,13 +142,13 @@ Contains:
 → `platforms/macos/goxviet/goxviet/` (Swift files)
 
 **Documentation:**
-→ `.docs/` (all docs)
+→ `docs/` (state, specs, tasks, ADRs, git/release rules) or `.docs/` (architecture, guides)
 
 **Build/utility scripts:**
 → `scripts/`
 
 **Agent skills:**
-→ `.agent/skills/[skill-name]/SKILL.md`
+→ `.claude/skills/[skill-name]/` for tool-specific skills
 
 **CI/CD configuration:**
 → `.github/workflows/`
@@ -176,15 +163,6 @@ The following are **never** committed:
 - `example-project/` (Reference implementations)
 - `.temp/` (Temporary files)
 - Environment files (`.env`, secrets)
-
-## Recent Cleanup (Issue #53)
-
-This structure reflects cleanup completed in Issue #53:
-- ✅ Consolidated agent skills from `.agent/`, `.claude/`, `.temp/` into `.agent/`
-- ✅ Removed build artifacts (`core/target/`, `.DS_Store`, `xcuserdata`)
-- ✅ Deleted empty directories (`.tasks/`, `bindings/`)
-- ✅ Moved scripts to canonical location (`scripts/`)
-- ✅ Removed duplicate files
 
 ## Questions?
 

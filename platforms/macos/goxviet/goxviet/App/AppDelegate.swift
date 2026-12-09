@@ -15,9 +15,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Termination flag to prevent new operations during shutdown
     private var isTerminating = false
     
-    // Timer for auto-polling accessibility permission
-    private var accessibilityPollTimer: Timer?
-
     // Flag to track if permission was granted while modal was showing
     private var permissionGrantedWhileModalActive = false
     private var isModalAlertActive = false
@@ -30,7 +27,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let notificationCenter = NotificationCenter.default
 
     private enum ObserverKey {
-        static let updateState = "AppDelegate.updateStateObserver"
+        static let imeState = "AppDelegate.imeStateObserver"
+        static let updateManagerState = "AppDelegate.updateManagerStateObserver"
         static let toggleVietnamese = "AppDelegate.toggleObserver"
         static let shortcutChanged = "AppDelegate.shortcutObserver"
         static let appActivation = "AppDelegate.activationObserver"
@@ -39,6 +37,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         static let settingsCleanup = "AppDelegate.settingsCleanupObserver"
         static let accessibilityRevoked = "AppDelegate.accessibilityRevokedObserver"
         static let showOnboarding = "AppDelegate.showOnboardingObserver"
+        static let secureInput = "AppDelegate.secureInputObserver"
+        static let inputSource = "AppDelegate.inputSourceObserver"
+        static let hideFromDock = "AppDelegate.hideFromDockObserver"
     }
     
     var isEnabled: Bool {
@@ -74,11 +75,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Initialize service singletons that depend on MainActor
         SoundFeedbackService.shared = SoundFeedbackService()
-        PerAppInjectionManager.shared = PerAppInjectionManager()
-        DebugLogger.shared = DebugLogger()
 
-        // Create InputManager singleton on main actor (init has @MainActor dependencies)
-        InputManager.shared = InputManager()
+        // Create InputManager singleton on main actor (init has @MainActor dependencies).
+        // Composition root: engine + settings collaborators are wired explicitly.
+        InputManager.shared = InputManager(engine: DefaultKeyboardEngine(),
+                                            settings: SettingsManager.shared)
 
         // Apply Dock visibility from user preference
         applyActivationPolicyFromPreference()
@@ -98,11 +99,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         setupMenu()
         setupObservers()
-        
-        // Phase 2: Initialize Smart Mode Menu Bar Item (separate from main status item)
-        // TODO: Uncomment after verifying all dependencies are added to Xcode project
-        // smartModeMenuBarItem = SmartModeMenuBarItem()
-        // Log.info("Smart Mode menu bar indicator initialized")
         
         // Detect post-update launch: explicit flag OR version change since last run
         isPostUpdateLaunch = CommandLine.arguments.contains("--post-update")
@@ -167,65 +163,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             Log.info("Accessibility permission granted")
-            stopAccessibilityPollTimer()
 
             UserDefaults.standard.set(true, forKey: SettingsKey.permissionGranted)
 
             // Start InputManager only after permission is confirmed
             InputManager.shared.start()
+            SecureInputMonitor.shared.start()
         }
-    }
-    
-    // MARK: - Auto-Polling Timer
-    
-    func startAccessibilityPollTimer() {
-        // Ensure we're on main thread for Timer scheduling
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in
-                self?.startAccessibilityPollTimer()
-            }
-            return
-        }
-        
-        // Stop existing timer if any
-        stopAccessibilityPollTimer()
-        
-        // Poll every 1 second to check if permission was granted
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            let accessEnabled = AXIsProcessTrusted()
-            if accessEnabled {
-                Task { @MainActor [weak self] in
-                    guard let self = self else { return }
-                    Log.info("Accessibility permission detected via auto-polling")
-                    ResourceManager.shared.unregister(timerIdentifier: "AppDelegate.accessibilityPollTimer")
-                    self.accessibilityPollTimer = nil
-
-                    // If modal is active, just set the flag - don't try to manipulate UI
-                    if self.isModalAlertActive {
-                        self.permissionGrantedWhileModalActive = true
-                        Log.info("Permission granted while modal active - will handle after modal closes")
-                    } else {
-                        self.onAccessibilityGranted()
-                    }
-                }
-            }
-        }
-        ResourceManager.shared.register(timer: timer, identifier: "AppDelegate.accessibilityPollTimer")
-        accessibilityPollTimer = timer
-        Log.info("Started accessibility permission auto-polling")
-    }
-    
-    func stopAccessibilityPollTimer() {
-        // Ensure we're on main thread for Timer invalidation
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in
-                self?.stopAccessibilityPollTimer()
-            }
-            return
-        }
-        
-        ResourceManager.shared.unregister(timerIdentifier: "AppDelegate.accessibilityPollTimer")
-        accessibilityPollTimer = nil
     }
     
     func onAccessibilityGranted() {
@@ -236,20 +180,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        
-        stopAccessibilityPollTimer()
 
         Log.info("Accessibility permission granted - starting InputManager")
         UserDefaults.standard.set(true, forKey: SettingsKey.permissionGranted)
         InputManager.shared.start()
+        SecureInputMonitor.shared.start()
     }
     
     func showAccessibilityAlert() {
         // Reset flag
         permissionGrantedWhileModalActive = false
-        
-        // Start auto-polling when showing the alert
-        startAccessibilityPollTimer()
         
         isModalAlertActive = true
         
@@ -311,7 +251,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let prefpaneUrl = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
             NSWorkspace.shared.open(prefpaneUrl)
             
-            // Continue polling in background - will auto-detect when granted
+            // Auto-detect on next activation (didBecomeActiveNotification) or via the retry below
             Log.info("Opened System Settings, waiting for user to grant permission...")
             
             // Check again after a delay in case user already granted permission
@@ -321,11 +261,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             
         case .alertSecondButtonReturn:
             // Quit
-            stopAccessibilityPollTimer()
             NSApplication.shared.terminate(self)
             
         default:
-            stopAccessibilityPollTimer()
             break
         }
     }
@@ -358,6 +296,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func setupMenu() {
         NSLog("[GoxViet] setupMenu() called")
         let menu = NSMenu()
+        // Custom-view items are auto-disabled by NSMenu validation; keep the header clickable.
+        menu.autoenablesItems = false
+
+        // Header: logo, name, subtitle, toggle. Toggle uses the same write path as the menu item.
+        let headerItem = NSMenuItem()
+        headerItem.isEnabled = true
+        let headerView = NSHostingView(rootView: MenuBarHeaderView { [weak self] enabled in
+            self?.handleToggleChanged(enabled)
+        })
+        headerView.frame = NSRect(x: 0, y: 0, width: MenuBarHeaderView.width, height: 48)
+        headerItem.view = headerView
+        menu.addItem(headerItem)
+        menu.addItem(NSMenuItem.separator())
         
         // Vietnamese Input Toggle - using menu item with checkmark
         let toggleItem = NSMenuItem(
@@ -382,6 +333,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
+        // Software update: becomes "Restart to Update" once a download is waiting
+        let updateItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(checkForUpdatesMenuItem),
+            keyEquivalent: ""
+        )
+        updateItem.tag = 300
+        updateItem.target = self
+        menu.addItem(updateItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
         // Settings - opens macOS standard Settings window
         let settingsMenuItem = NSMenuItem(
             title: "Settings...",
@@ -391,6 +354,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settingsMenuItem.target = self
         NSLog("[GoxViet] Added Settings menu item")
         menu.addItem(settingsMenuItem)
+
+        // About - opens the About tab of Settings
+        let aboutItem = NSMenuItem(
+            title: "Giới thiệu",
+            action: #selector(showAbout),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        menu.addItem(aboutItem)
 
         // Quit
         menu.addItem(NSMenuItem.separator())
@@ -423,6 +395,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if let vniItem = menu.item(withTag: 201) {
                 vniItem.state = (currentMethod == 1) ? .on : .off
             }
+            
+            // Update item reflects the update state
+            if let updateItem = menu.item(withTag: 300) {
+                switch UpdateManager.shared.state {
+                case .readyToInstall:
+                    updateItem.title = "Restart to Update"
+                    updateItem.isEnabled = true
+                case .installing:
+                    updateItem.title = "Installing Update…"
+                    updateItem.isEnabled = false
+                default:
+                    updateItem.title = "Check for Updates…"
+                    updateItem.isEnabled = true
+                }
+            }
         }
     }
 
@@ -432,6 +419,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showOnboarding() {
         let view = OnboardingView {
+            LaunchAtLoginManager.shared.applyAutoEnableIfNeeded()
             self.onboardingWindow?.close()
             self.onboardingWindow = nil
         }
@@ -459,24 +447,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ActivationPolicyCoordinator.shared.request(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        registerSettingsCloseObserverForSystemSettings()
+
         // Prefer SwiftUI openSettingsAction when available
         if SettingsActionBridge.shared.open() {
             NSLog("[GoxViet] openSettingsAction handled")
-            registerSettingsCloseObserverForSystemSettings()
             focusSettingsWindow()
             return
         }
 
-        NSLog("[GoxViet] openSettingsAction unavailable, fallback to WindowManager")
-        WindowManager.shared.showSettingsWindow()
-
-        // Ensure app is visible
-        ActivationPolicyCoordinator.shared.request(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // The captured action is nil until the hidden installer view appears, which is
+        // possible in the first moments after launch. The legacy responder selector is
+        // the only other way to reach the SwiftUI Settings scene.
+        NSLog("[GoxViet] openSettingsAction unavailable, asking Settings scene directly")
+        let handled = NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        if !handled {
+            Log.error("Could not open Settings: openSettingsAction unavailable and showSettingsWindow: was not handled")
+            NSLog("[GoxViet] Settings could not be opened")
+        }
 
         focusSettingsWindow()
+    }
 
-        NSLog("[GoxViet] Settings window should now be visible (fallback)")
+    @objc func showAbout() {
+        guard !isTerminating else { return }
+        SettingsTabSelection.shared.tab = 4
+        openSettings()
     }
 
     /// Ensure Settings window is key and visible after being opened.
@@ -484,7 +480,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Multiple attempts with increasing delays to catch Settings window
         for delay in [0.1, 0.2, 0.3] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NSApp.setActivationPolicy(.regular)
+                ActivationPolicyCoordinator.shared.request(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 
                 if let window = NSApplication.shared.windows.first(where: { window in
@@ -541,8 +537,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             
             NSLog("[GoxViet] Restoring Dock policy: hideFromDock=\(hideFromDock), policy=\(policy == .accessory ? "accessory" : "regular")")
             
-            // Force immediate application
-            NSApp.setActivationPolicy(policy)
+            ActivationPolicyCoordinator.shared.request(policy)
         }
     }
     
@@ -550,19 +545,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Clear any existing observers first to prevent duplicates
         cleanupObservers()
         
-        // Listen for state changes
+        // Listen for IME state changes
         let stateToken = notificationCenter.addObserver(
-            forName: .updateStateChanged,
+            forName: .imeStateChanged,
             object: nil,
             queue: .main
-        ) { [weak self] notification in
-            guard notification.object as? Bool != nil else { return }
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.updateStatusIcon()
                 self?.updateMenuStates()
             }
         }
-        ResourceManager.shared.register(observer: stateToken, identifier: ObserverKey.updateState, center: notificationCenter)
+        ResourceManager.shared.register(observer: stateToken, identifier: ObserverKey.imeState, center: notificationCenter)
+
+        // Listen for update lifecycle changes (menu item title/enabled state)
+        let updateManagerToken = notificationCenter.addObserver(
+            forName: .updateStateChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateMenuStates()
+            }
+        }
+        ResourceManager.shared.register(observer: updateManagerToken, identifier: ObserverKey.updateManagerState, center: notificationCenter)
         
         // Listen for toggle requests
         let toggleToken = notificationCenter.addObserver(
@@ -655,11 +661,48 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ResourceManager.shared.register(observer: onboardingToken, identifier: ObserverKey.showOnboarding, center: notificationCenter)
 
+        // Listen for Secure Input transitions (engine paused by the system)
+        let secureInputToken = notificationCenter.addObserver(
+            forName: .secureInputChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateStatusIcon()
+            }
+        }
+        ResourceManager.shared.register(observer: secureInputToken, identifier: ObserverKey.secureInput, center: notificationCenter)
+
+        // Listen for macOS input source changes (menu bar keyboard character)
+        let inputSourceToken = notificationCenter.addObserver(
+            forName: .inputSourceChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateStatusIcon()
+            }
+        }
+        ResourceManager.shared.register(observer: inputSourceToken, identifier: ObserverKey.inputSource, center: notificationCenter)
+
+        // Listen for Dock visibility preference changes (apply policy immediately)
+        let hideFromDockToken = notificationCenter.addObserver(
+            forName: NSNotification.Name("hideFromDockChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyActivationPolicyFromPreference()
+            }
+        }
+        ResourceManager.shared.register(observer: hideFromDockToken, identifier: ObserverKey.hideFromDock, center: notificationCenter)
+
     }
     
     private func cleanupObservers() {
         let identifiers = [
-            ObserverKey.updateState,
+            ObserverKey.imeState,
+            ObserverKey.updateManagerState,
             ObserverKey.toggleVietnamese,
             ObserverKey.shortcutChanged,
             ObserverKey.appActivation,
@@ -667,7 +710,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ObserverKey.settingsClose,
             ObserverKey.settingsCleanup,
             ObserverKey.accessibilityRevoked,
-            ObserverKey.showOnboarding
+            ObserverKey.showOnboarding,
+            ObserverKey.secureInput,
+            ObserverKey.inputSource,
+            ObserverKey.hideFromDock
         ]
         identifiers.forEach { identifier in
             ResourceManager.shared.unregister(observerIdentifier: identifier, center: notificationCenter)
@@ -676,20 +722,68 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     deinit {}
     
+    /// Action for an activation-time accessibility permission refresh (spec §6.2).
+    /// Replaces the former 1-second `AXIsProcessTrusted()` polling timer: the refresh
+    /// now runs from `didBecomeActiveNotification`, i.e. right when the user returns
+    /// from System Settings after granting the permission.
+    enum PermissionRefreshAction: Equatable {
+        case none           // not granted, or InputManager already running
+        case deferToModal   // granted while the permission alert is open — flag it
+        case grant          // granted and idle — run the grant flow
+    }
+
+    static func permissionRefreshAction(
+        granted: Bool,
+        isModalActive: Bool,
+        isInputManagerRunning: Bool
+    ) -> PermissionRefreshAction {
+        guard granted else { return .none }
+        if isModalActive { return .deferToModal }
+        return isInputManagerRunning ? .none : .grant
+    }
+
     func checkPermissionOnActivate() {
-        let accessEnabled = AXIsProcessTrusted()
-        
-        // If permission is now granted and InputManager isn't running, start it
-        if accessEnabled && !InputManager.shared.isRunning {
-            Log.info("Accessibility permission detected on app activation - starting InputManager")
-            InputManager.shared.start()
+        switch AppDelegate.permissionRefreshAction(
+            granted: AXIsProcessTrusted(),
+            isModalActive: isModalAlertActive,
+            isInputManagerRunning: InputManager.shared.isRunning
+        ) {
+        case .none:
+            break
+        case .deferToModal:
+            permissionGrantedWhileModalActive = true
+            Log.info("Permission granted while modal active - will handle after modal closes")
+        case .grant:
+            onAccessibilityGranted()
         }
     }
     
     func updateStatusIcon() {
         if let button = statusItem.button {
-            button.title = isEnabled ? "VI" : "EN"
-            button.toolTip = isEnabled ? "Gõ Việt (Enabled)" : "Gõ Việt (Disabled)"
+            if let keyboard = InputSourceMonitor.shared.menuBarDisplay {
+                button.title = keyboard
+                button.toolTip = "Bàn phím: \(keyboard)"
+            } else {
+                button.title = isEnabled ? "VI" : "EN"
+                button.toolTip = isEnabled ? "Gõ Việt (Enabled)" : "Gõ Việt (Disabled)"
+            }
+        }
+        applySecureInputIcon()
+    }
+
+    /// Lock overlay for Secure Input. Kept separate so menu-header work preserves it:
+    /// call this after any title/header update.
+    private func applySecureInputIcon() {
+        guard let button = statusItem.button else { return }
+        let monitor = SecureInputMonitor.shared
+        if monitor.isBlocked {
+            button.title = ""
+            button.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure Input")
+            button.imagePosition = .imageOnly
+            button.toolTip = "Tạm dừng · Secure Input (\(monitor.holderName ?? "?"))"
+        } else {
+            button.image = nil
+            button.imagePosition = .noImage
         }
     }
     
@@ -704,6 +798,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     // MARK: - Menu Actions
+    
+    @objc func checkForUpdatesMenuItem() {
+        guard !isTerminating else { return }
+        
+        if case .readyToInstall = UpdateManager.shared.state {
+            UpdateManager.shared.installPendingUpdate()
+        } else {
+            UpdateManager.shared.checkForUpdatesManually()
+        }
+    }
     
     @objc func toggleVietnamese(_ sender: Any?) {
         // Prevent actions during termination
@@ -744,7 +848,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
 //    @objc func checkForUpdates() {
 //        // Open Settings window to About tab where update UI is now located
-//        WindowManager.shared.showSettingsWindow()
+//        openSettings()
 //        // Update check is auto-triggered when About tab appears
 //    }
     
@@ -807,15 +911,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Stop event tap immediately to prevent new keyboard events
         InputManager.shared.stop()
+        SecureInputMonitor.shared.stop()
 
         // Flush any debounced UserDefaults writes so no settings are lost on quit
         SettingsManager.shared.flushPendingSaves()
 
         // Cancel all pending operations
         NSObject.cancelPreviousPerformRequests(withTarget: self)
-        
-        // Cleanup all timers
-        stopAccessibilityPollTimer()
         
         // Close all windows
         NSApp.windows.forEach { window in
@@ -849,6 +951,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     // MARK: - Application Lifecycle
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // The user may have changed the login item in System Settings; reflect it, never re-register.
+        LaunchAtLoginManager.shared.refreshStatus()
+    }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // When user clicks app icon, open Settings window

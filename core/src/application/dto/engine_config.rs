@@ -65,6 +65,8 @@ pub struct EngineConfig {
 
     /// Enable instant auto-restore (restore English when Vietnamese is invalid)
     pub instant_restore_enabled: bool,
+    /// Prefer an English dictionary word over a valid Vietnamese render (opt-in)
+    pub english_priority_enabled: bool,
 
     /// Enable ESC key restore (restore original text on ESC)
     pub esc_restore_enabled: bool,
@@ -80,6 +82,8 @@ pub struct EngineConfig {
 
     /// Enable backspace-after-space word history restore
     pub word_history_enabled: bool,
+    /// Byte encoding of the processed text (0 Unicode, 1 TCVN3, 2 VNI, 3 CP1258)
+    pub output_encoding: u8,
 
     /// Enable free tone placement (skip spelling validation)
     /// When true, allows placing diacritics anywhere (e.g. "Zìa" is accepted)
@@ -104,11 +108,13 @@ impl Default for EngineConfig {
             use_modern_tone_placement: true,
             enable_shortcuts: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             bracket_shortcuts_enabled: false,
             foreign_consonants_enabled: false,
             auto_capitalise_enabled: false,
             word_history_enabled: false,
+            output_encoding: 0,
             free_tone_enabled: false,
             skip_w_shortcut: false,
         }
@@ -439,7 +445,10 @@ mod tests {
     #[test]
     fn test_config_new_fields_default() {
         let config = EngineConfig::default();
-        assert!(!config.free_tone_enabled, "free_tone_enabled defaults false");
+        assert!(
+            !config.free_tone_enabled,
+            "free_tone_enabled defaults false"
+        );
         assert!(!config.skip_w_shortcut, "skip_w_shortcut defaults false");
     }
 }

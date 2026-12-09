@@ -32,6 +32,7 @@ impl MemoryBufferAdapter {
     ///
     /// ```
     /// # use goxviet_core::infrastructure::adapters::state::MemoryBufferAdapter;
+    /// # use goxviet_core::domain::ports::state::BufferManager;
     /// let adapter = MemoryBufferAdapter::new();
     /// assert!(adapter.is_empty());
     /// ```

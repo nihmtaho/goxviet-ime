@@ -1,0 +1,11 @@
+TuDienTuGhep.dic — Vietnamese compound word/phrase list
+
+Provenance: no upstream SOURCE/license file was found for this list. The file
+has 68.769 phrases after the header line.
+
+License: GPL-3.0-or-later, per owner decision 2026-12-09.
+See docs/adr/0004-license-gpl-3.0-or-later.md.
+
+Build: currently compiled into a sorted binary blob by build.rs. T2 of
+docs/tasks/2026-12-09-dictionary-hygiene.md removes it from the binary and
+keeps this data file for a future use case.

@@ -154,8 +154,13 @@ struct ShortcutEditorSheet: View {
     private var replacementField: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
-                Text("Văn bản thay thế")
-                    .font(.headline)
+                HStack(spacing: 4) {
+                    Text("Văn bản thay thế")
+                        .font(.headline)
+                    Text("(⌥↩ để lưu)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             } icon: {
                 Image(systemName: "text.alignleft")
             }
@@ -310,7 +315,7 @@ struct ShortcutEditorSheet: View {
             Button(isEditing ? "Cập nhật" : "Thêm") {
                 save()
             }
-            .keyboardShortcut(.return, modifiers: .command)
+            .keyboardShortcut(.return, modifiers: .option)
             .disabled(!canSave)
         }
         .padding()

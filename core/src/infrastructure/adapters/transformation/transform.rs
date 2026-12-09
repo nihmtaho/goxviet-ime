@@ -107,8 +107,8 @@ fn find_tone_targets(buf: &Buffer, key: u16, tone_value: u8, method: u8) -> Vec<
     // Build buffer_keys array for phonology checks
     let len = buf.len();
     let mut buffer_keys = [0u16; MAX];
-    for i in 0..len {
-        buffer_keys[i] = buf.get(i).map(|c| c.key).unwrap_or(0);
+    for (i, c) in buf.iter().enumerate() {
+        buffer_keys[i] = c.key;
     }
     let buffer_keys = &buffer_keys[..len];
 
@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn test_mark_repositioning_when_adding_circumflex() {
-        // Updated: With safety check (Issue #211), double-vowel circumflex BLOCKED when mark exists
+        // Updated: With safety check, double-vowel circumflex BLOCKED when mark exists
         // Scenario: ie + mark → ié (mark on e)
         //        ié + e → blocked (NOT iê - circumflex blocked)
         let mut buf = setup_buffer("ie");

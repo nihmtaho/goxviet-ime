@@ -21,7 +21,7 @@ use crate::domain::{
         input::InputMethod,
         state::BufferManager,
         transformation::{MarkTransformer, ToneTransformer},
-        validation::{LanguageDetector, SyllableValidator},
+        validation::SyllableValidator,
     },
     value_objects::{
         char_sequence::CharSequence, transformation::TransformResult,
@@ -130,7 +130,6 @@ impl std::error::Error for ProcessorError {}
 ///     Box::new(tone_transformer),
 ///     Box::new(mark_transformer),
 ///     Box::new(buffer_manager),
-///     Box::new(detector),
 /// );
 ///
 /// let config = EngineConfig::default();
@@ -144,7 +143,6 @@ pub struct ProcessorService {
     tone_transformer: Box<dyn ToneTransformer>,
     mark_transformer: Box<dyn MarkTransformer>,
     buffer_manager: Box<dyn BufferManager>,
-    language_detector: Box<dyn LanguageDetector>,
     // Temporary: Use legacy engine as adapter until full v2 implementation
     engine: crate::infrastructure::engine::Engine,
 }
@@ -161,44 +159,53 @@ impl ProcessorService {
         tone_transformer: Box<dyn ToneTransformer>,
         mark_transformer: Box<dyn MarkTransformer>,
         buffer_manager: Box<dyn BufferManager>,
-        language_detector: Box<dyn LanguageDetector>,
         config: &crate::application::dto::EngineConfig,
     ) -> Self {
         // Create legacy engine based on input method
-        let mut engine = crate::infrastructure::engine::Engine::new();
-
-        // Configure legacy engine from EngineConfig
-        engine.set_modern_tone(config.use_modern_tone_placement);
-        engine.set_english_auto_restore(config.instant_restore_enabled);
-        engine.set_esc_restore(config.esc_restore_enabled);
-        engine.set_bracket_shortcuts(config.bracket_shortcuts_enabled);
-        engine.set_foreign_consonants(config.foreign_consonants_enabled);
-        engine.set_auto_capitalise(config.auto_capitalise_enabled);
-        engine.set_word_history_enabled(config.word_history_enabled);
-        engine.set_free_tone(config.free_tone_enabled);
-        engine.set_skip_w_shortcut(config.skip_w_shortcut);
-
-        // Set method based on input_method trait
-        match input_method.method_id() {
-            crate::domain::ports::input::InputMethodId::Telex => {
-                engine.set_method(0);
-            }
-            crate::domain::ports::input::InputMethodId::Vni => {
-                engine.set_method(1);
-            }
-            _ => {
-                engine.set_method(0); // Default to Telex
-            }
-        }
-
-        Self {
+        let mut service = Self {
             input_method,
             validator,
             tone_transformer,
             mark_transformer,
             buffer_manager,
-            language_detector,
-            engine,
+            engine: crate::infrastructure::engine::Engine::new(),
+        };
+        service.apply_config(config);
+        service
+    }
+
+    /// Apply `config` to the existing engine in place.
+    ///
+    /// Single home for the config→engine setter list: `new` delegates here
+    /// after construction. Applying in place preserves the typing buffer and
+    /// every shortcut registered through the FFI.
+    pub fn apply_config(&mut self, config: &crate::application::dto::EngineConfig) {
+        self.engine
+            .set_modern_tone(config.use_modern_tone_placement);
+        self.engine
+            .set_english_auto_restore(config.instant_restore_enabled);
+        self.engine
+            .set_english_priority(config.english_priority_enabled);
+        self.engine.set_esc_restore(config.esc_restore_enabled);
+        self.engine
+            .set_bracket_shortcuts(config.bracket_shortcuts_enabled);
+        self.engine
+            .set_foreign_consonants(config.foreign_consonants_enabled);
+        self.engine
+            .set_auto_capitalise(config.auto_capitalise_enabled);
+        self.engine
+            .set_word_history_enabled(config.word_history_enabled);
+        self.engine
+            .set_output_encoding(crate::features::encoding::OutputEncoding::from_u8(
+                config.output_encoding,
+            ));
+        self.engine.set_free_tone(config.free_tone_enabled);
+        self.engine.set_skip_w_shortcut(config.skip_w_shortcut);
+        self.engine.set_shortcuts_enabled(config.enable_shortcuts);
+
+        match config.input_method {
+            crate::domain::ports::input::InputMethodId::Vni => self.engine.set_method(1),
+            _ => self.engine.set_method(0), // Default to Telex
         }
     }
 
@@ -279,24 +286,12 @@ impl ProcessorService {
         ValidationResult::valid()
     }
 
-    /// Detect language of buffer content
-    pub fn detect_language(&self, content: &CharSequence) -> bool {
-        // Use language_detector port
-        // Returns true if Vietnamese, false if English
-        if content.is_empty() {
-            return false;
-        }
-
-        // Basic detection - real implementation would use self.language_detector
-        true
-    }
-
     fn chars_from_result(result: &crate::shared::types::Result) -> CharSequence {
         if result.count > 0 {
             let mut text = String::new();
             for i in 0..result.count as usize {
                 unsafe {
-                    if let Some(ch) = char::from_u32(*result.chars.offset(i as isize)) {
+                    if let Some(ch) = char::from_u32(*result.chars.add(i)) {
                         text.push(ch);
                     }
                 }
@@ -342,7 +337,13 @@ impl ProcessorService {
     }
 
     /// Process keystroke, also returning whether the trigger key was consumed.
-    /// Used by FFI layer for ime_process_key_ext_v2 and ime_key_with_char_v2.
+    /// Used by FFI layer for ime_process_key_v2, ime_process_key_ext_v2 and
+    /// ime_key_with_char_v2.
+    /// Byte encoding the FFI boundary applies to the returned text.
+    pub fn output_encoding(&self) -> crate::features::encoding::OutputEncoding {
+        self.engine.output_encoding()
+    }
+
     pub fn process_key_ext(
         &mut self,
         key_event: crate::domain::entities::key_event::KeyEvent,
@@ -389,7 +390,7 @@ impl ProcessorService {
     /// Used for Double OPTION key restore on macOS
     pub fn restore_to_raw(&mut self) -> TransformResult {
         // Temporarily enable ESC restore, send ESC key, then restore the setting
-        let was_enabled = self.engine.esc_restore_enabled;
+        let was_enabled = self.engine.esc_restore_enabled();
         self.engine.set_esc_restore(true);
         let result = self
             .engine
@@ -438,7 +439,7 @@ impl ProcessorService {
 
     /// Set whether shortcuts (text expansion) are enabled
     pub fn set_shortcuts_enabled(&mut self, enabled: bool) {
-        self.engine.shortcuts_enabled = enabled;
+        self.engine.set_shortcuts_enabled(enabled);
     }
 
     /// Reset buffer state (clear current word without destroying shortcuts/config)
@@ -476,17 +477,18 @@ mod processor_tests {
         input::TelexAdapter,
         state::MemoryBufferAdapter,
         transformation::{VietnameseMarkAdapter, VietnameseToneAdapter},
-        validation::{LanguageDetectorAdapter, SyllableStructureValidator},
+        validation::SyllableStructureValidator,
     };
 
     fn make_service(config: EngineConfig) -> ProcessorService {
         ProcessorService::new(
             Box::new(TelexAdapter::new()),
             Box::new(SyllableStructureValidator::new()),
-            Box::new(VietnameseToneAdapter::new(crate::domain::ports::transformation::tone_transformer::ToneStrategy::Modern)),
+            Box::new(VietnameseToneAdapter::new(
+                crate::domain::ports::transformation::tone_transformer::ToneStrategy::Modern,
+            )),
             Box::new(VietnameseMarkAdapter::new()),
             Box::new(MemoryBufferAdapter::new()),
-            Box::new(LanguageDetectorAdapter::new()),
             &config,
         )
     }
@@ -499,12 +501,15 @@ mod processor_tests {
 
     #[test]
     fn test_process_key_ext_returns_key_consumed_false_for_plain_key() {
-        use crate::domain::entities::key_event::KeyEvent;
         use crate::data::keys;
+        use crate::domain::entities::key_event::KeyEvent;
         let mut service = make_service(EngineConfig::default());
         let key_event = KeyEvent::with_caps(keys::A, false, false, false, false, false);
         let (_, key_consumed) = service.process_key_ext(key_event).unwrap();
-        assert!(!key_consumed, "plain letter key should not set key_consumed");
+        assert!(
+            !key_consumed,
+            "plain letter key should not set key_consumed"
+        );
     }
 }
 
@@ -514,7 +519,6 @@ mod tests {
     use crate::domain::{
         entities::{buffer::InputBuffer, key_event::KeyEvent, syllable::Syllable},
         ports::input::InputMethodId,
-        value_objects::validation_result::ValidationError,
     };
 
     // Mock implementations for testing
@@ -608,20 +612,6 @@ mod tests {
         fn clear(&mut self) {}
     }
 
-    struct MockLanguageDetector;
-    impl LanguageDetector for MockLanguageDetector {
-        fn detect(
-            &self,
-            _text: &CharSequence,
-        ) -> crate::domain::ports::validation::DetectionResult {
-            use crate::domain::ports::validation::{ConfidenceLevel, DetectedLanguage};
-            crate::domain::ports::validation::DetectionResult::vietnamese(ConfidenceLevel::High)
-        }
-        fn is_vietnamese(&self, _text: &CharSequence) -> bool {
-            true
-        }
-    }
-
     fn create_test_service() -> ProcessorService {
         let config = EngineConfig::default();
         ProcessorService::new(
@@ -630,7 +620,6 @@ mod tests {
             Box::new(MockToneTransformer),
             Box::new(MockMarkTransformer),
             Box::new(MockBufferManager::new()),
-            Box::new(MockLanguageDetector),
             &config,
         )
     }
@@ -694,20 +683,6 @@ mod tests {
         let service = create_test_service();
         let result = service.validate_buffer(&CharSequence::from("hoa"));
         assert!(result.is_valid());
-    }
-
-    #[test]
-    fn test_detect_language_empty() {
-        let service = create_test_service();
-        let result = service.detect_language(&CharSequence::empty());
-        assert!(!result); // Empty is not Vietnamese
-    }
-
-    #[test]
-    fn test_detect_language_vietnamese() {
-        let service = create_test_service();
-        let result = service.detect_language(&CharSequence::from("trường"));
-        assert!(result);
     }
 
     #[test]

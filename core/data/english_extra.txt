@@ -1,0 +1,15 @@
+# Abbreviations and short words the product supports that the general list
+# cannot carry: the main list keeps only words of four letters or more, because
+# three-letter words with a doubled vowel (`too`, `taa`) collide with the Telex
+# circumflex (`tô`, `tâ`) and would turn Vietnamese typing into English.
+#
+# Keep this file tiny; every line is a deliberate exception.
+wwii
+distt
+epsp
+engrg
+burtt
+wow
+woo
+use
+we

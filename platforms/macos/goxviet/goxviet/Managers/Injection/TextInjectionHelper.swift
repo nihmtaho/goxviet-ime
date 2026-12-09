@@ -11,16 +11,38 @@ import ApplicationServices
 
 // MARK: - Injection Method
 
-enum InjectionMethod {
-    case instant        // Modern editors: zero delays for maximum speed (VSCode, Zed, Sublime)
+nonisolated enum InjectionMethod {
     case fast           // Default: backspace + text with minimal delays
     case slow           // Terminals/Electron: backspace + text with higher delays
     case charByChar     // Safari Google Docs: backspace + text character-by-character
     case selection      // Browser address bars: Shift+Left select + type replacement
     case emptyCharPrefix // Browser address bars: empty char to break autocomplete highlight (U+202F) + extra backspace
-    case axDirect       // Spotlight primary: AX API direct text manipulation (macOS 13+)
     case syncProxy      // Games: synchronous injection via CGEventTapPostEvent(proxy)
     case passthrough    // iPhone Mirroring: pass through all keys (remote device handles input)
+}
+
+// MARK: - Empty Char Prefix
+
+/// Single invisible character (NARROW NO-BREAK SPACE) used to break autocomplete highlight.
+nonisolated let emptyCharPrefix: Character = "\u{202F}"
+
+/// Payload to inject and how many extra backspaces it costs.
+/// `.emptyCharPrefix` prepends one invisible char that must also be deleted; every
+/// other method passes the text through untouched.
+nonisolated func prefixedText(_ text: String, method: InjectionMethod) -> (text: String, extraBackspaces: Int) {
+    method == .emptyCharPrefix ? (String(emptyCharPrefix) + text, 1) : (text, 0)
+}
+
+// MARK: - Selection Injection Mode
+
+nonisolated enum SelectionMode: Equatable {
+    case backspaces(Int)
+    case selectThenType(bs: Int)
+}
+
+/// Text is replaced by typing over the selection; empty text falls back to real backspaces.
+nonisolated func selectionMode(bs: Int, text: String) -> SelectionMode {
+    text.isEmpty ? .backspaces(bs) : .selectThenType(bs: bs)
 }
 
 // MARK: - Text Injector
@@ -83,10 +105,9 @@ public final class TextInjector {
     /// Inject text replacement synchronously (blocks until complete).
     ///
     /// `syncProxy` and `passthrough` inject inline through the event tap proxy and
-    /// must NEVER acquire the semaphore — they are called from the IOKit callback
-    /// thread where blocking would stall all keyboard input.  All other methods are
-    /// dispatched to a background queue before this function is called, so they may
-    /// safely wait on the semaphore to serialise concurrent injection state.
+    /// never acquire the semaphore — blocking there would stall all keyboard input.
+    /// Every other method runs synchronously on the tap thread and may wait on the
+    /// semaphore to serialise concurrent injection state.
     func injectSync(bs: Int, text: String, method: InjectionMethod, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
         // syncProxy/passthrough: inline, semaphore-free, safe to call from IOKit thread
         switch method {
@@ -99,20 +120,23 @@ public final class TextInjector {
             break
         }
 
-        // All remaining methods: serialise with semaphore (called from background queue only)
+        // All remaining methods: serialise with semaphore (synchronous, tap thread).
         semaphore.wait()
         defer { semaphore.signal() }
+
+        let (payload, extraBackspaces) = prefixedText(text, method: method)
 
         switch method {
         case .selection:
             injectViaSelection(bs: bs, text: text, delays: delays)
-        case .axDirect:
-            injectViaAXWithFallback(bs: bs, text: text, proxy: proxy)
         case .emptyCharPrefix:
-            injectViaBackspace(bs: bs, text: text, delays: delays, emptyCharPrefix: true)
+            // The prefix is typed first, then deleted together with the old text.
+            let prefix = String(payload.prefix(extraBackspaces))
+            injectViaBackspace(bs: bs + extraBackspaces, text: String(payload.dropFirst(extraBackspaces)),
+                               delays: delays, prefix: prefix)
         case .charByChar:
             injectViaBackspace(bs: bs, text: text, delays: delays, charByChar: true)
-        case .instant, .slow, .fast:
+        case .slow, .fast:
             injectViaBackspace(bs: bs, text: text, delays: delays)
         case .syncProxy, .passthrough:
             break // handled above; unreachable
@@ -126,8 +150,8 @@ public final class TextInjector {
 
     /// Standard backspace injection: delete N chars, then type replacement
     /// - charByChar: character-by-character mode (slower but more reliable for Safari Google Docs)
-    /// - emptyCharPrefix: send empty char (U+202F) first to break autocomplete highlight (for browser address bars)
-    private func injectViaBackspace(bs: Int, text: String, delays: (UInt32, UInt32, UInt32), charByChar: Bool = false, emptyCharPrefix: Bool = false) {
+    /// - prefix: typed first, then deleted by the caller's extra backspace (empty char prefix)
+    private func injectViaBackspace(bs: Int, text: String, delays: (UInt32, UInt32, UInt32), charByChar: Bool = false, prefix: String = "") {
         guard let src = CGEventSource(stateID: .privateState) else {
             Log.info("inject FAILED: no event source")
             return
@@ -136,20 +160,9 @@ public final class TextInjector {
         let startTime = Log.isEnabled ? CFAbsoluteTimeGetCurrent() : 0
         var bs = bs
 
-        // Empty char prefix: send U+202F to break autocomplete highlight, then +1 backspace
-        if emptyCharPrefix {
-            let emptyChar: [UniChar] = [0x202F]
-            if let dn = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
-                dn.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                up.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                dn.keyboardSetUnicodeString(stringLength: 1, unicodeString: emptyChar)
-                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: emptyChar)
-                dn.post(tap: .cgSessionEventTap)
-                up.post(tap: .cgSessionEventTap)
-            }
+        if !prefix.isEmpty {
+            postText(prefix, source: src)
             usleep(delays.0 > 0 ? delays.0 : 1000)
-            bs += 1  // +1 to also delete the empty char
         }
 
         for _ in 0..<bs {
@@ -179,197 +192,32 @@ public final class TextInjector {
         postText(text, source: src, proxy: proxy)
     }
 
-    /// Selection injection: Shift+Left to select N chars backward, then paste via Cmd+V.
+    /// Selection injection: Shift+Left to select N chars backward, then type the replacement
+    /// over the selection. Gõ text vào selection, không chạm clipboard.
     /// Avoids backspace jitter in autocomplete fields and combo boxes.
-    /// Modifies NSPasteboard.general — acceptable for this opt-in method.
     func injectViaSelection(bs: Int, text: String, delays: (UInt32, UInt32, UInt32)) {
         guard let src = CGEventSource(stateID: .privateState) else { return }
 
         let selDelay = delays.0 > 0 ? delays.0 : 1000
         let waitDelay = delays.1 > 0 ? delays.1 : 3000
 
-        // Select N characters backward using Shift+Left
-        if bs > 0 {
-            if text.isEmpty {
-                // Backspace-only: use backspace to properly delete spaces/punctuation
-                // This fixes issue where Shift+Left selects space instead of deleting it
-                for _ in 0..<bs {
-                    postKey(KeyCodes.backspace, source: src)
-                    usleep(selDelay)
-                }
-            } else {
-                // Text replacement: use Shift+Left to select (normal selection method)
-                for _ in 0..<bs {
-                    postKey(KeyCodes.leftArrow, source: src, flags: .maskShift)
-                    usleep(selDelay)
-                }
-                usleep(waitDelay)
-
-                // Place replacement text in pasteboard
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-
-                // Paste via Cmd+V
-                postKey(0x09, source: src, flags: .maskCommand)  // V key = 0x09
+        switch selectionMode(bs: bs, text: text) {
+        case .backspaces(let count):
+            // Backspace-only: use backspace to properly delete spaces/punctuation
+            // This fixes issue where Shift+Left selects space instead of deleting it
+            for _ in 0..<count {
+                postKey(KeyCodes.backspace, source: src)
+                usleep(selDelay)
             }
-        } else {
-            // No selection needed, just paste
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            postKey(0x09, source: src, flags: .maskCommand)  // V key = 0x09
-        }
-    }
-
-    /// Autocomplete injection: Forward Delete to clear suggestion, then backspace + text via proxy
-    /// Used for Spotlight where autocomplete auto-selects suggestion text after cursor
-    private func injectViaAutocomplete(bs: Int, text: String, proxy: CGEventTapProxy) {
-        guard let src = CGEventSource(stateID: .privateState) else { return }
-
-        // Forward Delete clears auto-selected suggestion
-        postKey(KeyCodes.forwardDelete, source: src, proxy: proxy)
-        usleep(3000)
-
-        // Backspaces remove typed characters
-        for _ in 0..<bs {
-            postKey(KeyCodes.backspace, source: src, proxy: proxy)
-            usleep(1000)
-        }
-        if bs > 0 { usleep(5000) }
-
-        // Type replacement text
-        postText(text, source: src, proxy: proxy)
-    }
-
-    // MARK: - AX API Direct Injection
-
-    /// AX API direct text manipulation for browser address bars
-    /// Bypasses autocomplete behavior by directly setting text field value via Accessibility API
-    /// Returns true if successful, false if caller should fallback to synthetic events
-    private func injectViaAX(bs: Int, text: String) -> Bool {
-        // Get focused element
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, 0.05) // 50ms cap — Spotlight can be slow
-        var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
-              let ref = focusedRef else {
-            Log.info("AX: no focus")
-            return false
-        }
-        let axEl = ref as! AXUIElement
-
-        // Read current text value
-        var valueRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axEl, kAXValueAttribute as CFString, &valueRef) == .success else {
-            Log.info("AX: no value")
-            return false
-        }
-        let fullText = (valueRef as? String) ?? ""
-
-        // Read cursor position and selection
-        var rangeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axEl, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-              let axRange = rangeRef else {
-            Log.info("AX: no range")
-            return false
-        }
-        var range = CFRange()
-        guard AXValueGetValue(axRange as! AXValue, .cfRange, &range), range.location >= 0 else {
-            Log.info("AX: bad range")
-            return false
-        }
-
-        // Work in UTF-16 units to align with AX ranges
-        let nsText = fullText as NSString
-        let length = nsText.length
-        let cursor = min(max(range.location, 0), length)
-        let selection = min(max(range.length, 0), length - cursor)
-
-        // Handle autocomplete: when selection > 0, text after cursor is autocomplete suggestion
-        let hasAutocompleteSuggestion = selection > 0
-
-        // FIX: Convert bs (grapheme count from Rust) to UTF-16 offset for AX API
-        // Rust engine returns bs as character count, but AX API uses UTF-16 offsets
-        // We need to count back `bs` graphemes from cursor position
-        let deleteStartUTF16: Int
-        if bs > 0 {
-            // Convert UTF-16 cursor position to String index
-            let swiftText = fullText
-            let utf16View = swiftText.utf16
-            guard cursor <= utf16View.count else {
-                Log.info("AX: cursor beyond text length")
-                return false
+        case .selectThenType(let count):
+            for _ in 0..<count {
+                postKey(KeyCodes.leftArrow, source: src, flags: .maskShift)
+                usleep(selDelay)
             }
-            let cursorIndex = utf16View.index(utf16View.startIndex, offsetBy: cursor)
-            
-            // Convert to String.Index for grapheme-aware operations
-            let stringIndex = String.Index(cursorIndex, within: swiftText) ?? swiftText.endIndex
-            
-            // Count back `bs` graphemes
-            var targetIndex = stringIndex
-            var charsToDelete = bs
-            while charsToDelete > 0 && targetIndex > swiftText.startIndex {
-                targetIndex = swiftText.index(before: targetIndex)
-                charsToDelete -= 1
-            }
-            
-            // Convert back to UTF-16 offset
-            deleteStartUTF16 = swiftText.utf16.distance(from: swiftText.utf16.startIndex, to: targetIndex)
-        } else {
-            deleteStartUTF16 = cursor
+            usleep(waitDelay)
+            // Typing over the selection replaces it
+            postText(text, source: src, delay: 2000)
         }
-        
-        // SAFETY: Ensure deleteStart never goes below 0
-        // This can happen if bs > number of characters before cursor
-        let deleteStart = max(0, deleteStartUTF16)
-        
-        // DEBUG: Log the conversion for troubleshooting
-        if bs > 0 {
-            Log.info("AX: bs=\(bs) chars, cursor=\(cursor) UTF-16, deleteStart=\(deleteStart) UTF-16")
-        }
-        let prefix = nsText.substring(to: deleteStart)
-
-        // CRITICAL FIX: When autocomplete suggestion exists, delete it completely
-        let suffix = !hasAutocompleteSuggestion
-            ? nsText.substring(from: cursor)
-            : ""
-
-        // NFC normalize to ensure Vietnamese diacritics are precomposed (matching reference impl)
-        let newText = (prefix + text + suffix).precomposedStringWithCanonicalMapping
-
-        // Write new value
-        guard AXUIElementSetAttributeValue(axEl, kAXValueAttribute as CFString, newText as CFTypeRef) == .success else {
-            Log.info("AX: write failed")
-            return false
-        }
-
-        // Set cursor position to end of inserted text
-        // Reference impl sets cursor for ALL apps including Spotlight
-        let newCursorLocation = deleteStart + text.utf16.count
-        var newCursor = CFRange(location: newCursorLocation, length: 0)
-        if let newRange = AXValueCreate(.cfRange, &newCursor) {
-            AXUIElementSetAttributeValue(axEl, kAXSelectedTextRangeAttribute as CFString, newRange)
-        }
-
-        return true
-    }
-
-    /// Try AX injection with retries, fallback to autocomplete method if all fail
-    /// Spotlight can be busy searching, causing AX API to fail temporarily
-    private func injectViaAXWithFallback(bs: Int, text: String, proxy: CGEventTapProxy) {
-        // Try AX API up to 3 times (Spotlight might be busy)
-        // Retry delay reduced from 5ms → 2ms: AX timeout is 50ms so total worst-case is 3×50ms+2×2ms
-        for attempt in 0..<3 {
-            if attempt > 0 {
-                usleep(2000)  // 2ms delay before retry (was 5ms)
-            }
-            if injectViaAX(bs: bs, text: text) {
-                return  // Success!
-            }
-        }
-
-        // All AX attempts failed - fallback to autocomplete method
-        Log.info("AX: fallback to autocomplete")
-        injectViaAutocomplete(bs: bs, text: text, proxy: proxy)
     }
 }
 
@@ -378,7 +226,7 @@ public final class TextInjector {
 /// Static bundle ID constants for app detection
 /// Using Set for O(1) lookup instead of Array O(n) contains()
 /// Prevents reallocating these arrays on every keystroke
-private struct BundleConstants {
+private nonisolated struct BundleConstants {
     static let safariBrowsers: Set<String> = [
         "com.apple.Safari", "com.apple.SafariTechnologyPreview",
         "com.kagi.kagimacOS"
@@ -499,6 +347,36 @@ private enum DetectionCache {
 /// Clear detection cache (call on app switch)
 func clearDetectionCache() {
     DetectionCache.clear()
+}
+
+/// Browser contexts (incl. Telegram Web) use the medium delay profile (spec §6.2).
+/// Returns nil for non-browser bundle ids so callers keep their own delays.
+func browserDelayProfile(for bundleId: String) -> (UInt32, UInt32, UInt32)? {
+    guard BundleConstants.safariBrowsers.contains(bundleId)
+       || BundleConstants.addressBarBrowsers.contains(bundleId) else { return nil }
+    return DelayPreset.medium.delays
+}
+
+/// Bundle-only default strategy, for the per-app UI badge and prefill.
+/// Pure lookup: no AX calls, no `DetectionCache`, no frontmost app.
+/// Deliberately method-only: a prefilled delay would turn "auto" into a fixed preset.
+nonisolated func bundleDefaultMethod(for bundleId: String) -> InjectionOverride {
+    if let builtin = PerAppProfileStore.builtinStrategies[bundleId] {
+        return builtin
+    }
+    if BundleConstants.codeEditorsAndTerminals.contains(bundleId) {
+        return .slow
+    }
+    if BundleConstants.safariBrowsers.contains(bundleId)
+        || BundleConstants.addressBarBrowsers.contains(bundleId) {
+        return .emptyCharPrefix
+    }
+    if bundleId.hasPrefix(BundleConstants.riotGamesPrefix)
+        || bundleId.hasPrefix(BundleConstants.blizzardPrefix)
+        || bundleId.hasPrefix(BundleConstants.valvePrefix) {
+        return .syncProxy
+    }
+    return .auto
 }
 
 // MARK: - Method Detection
@@ -632,16 +510,18 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     if role == "AXSearchField" { return cached(.selection, (0, 0, 0), "sel:search") }
 
     // Spotlight and systemUIServer - use emptyCharPrefix (keyboard events via session tap)
-    // axDirect: AX write bypasses Spotlight's search delegate → hint/autocomplete doesn't update
-    // emptyCharPrefix: U+202F breaks autocomplete selection, then backspace+text fires search delegate
+    // U+202F breaks autocomplete selection, then backspace+text fires the search delegate
     if bundleId == BundleConstants.spotlight || bundleId == BundleConstants.systemUIServer {
         return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:spotlight")
     }
 
+    // spec §6.2: browser contexts (incl. Telegram Web) get the medium delay profile
+    let browserDelays = browserDelayProfile(for: bundleId) ?? (0, 0, 0)
+
     // Safari: address bar uses emptyCharPrefix, content areas (Google Docs) use charByChar
     if BundleConstants.safariBrowsers.contains(bundleId) {
-        if role == "AXTextField" { return cached(.emptyCharPrefix, (0, 0, 0), "ax:safari") }
-        return cached(.emptyCharPrefix, (0, 0, 0), "char:safari")
+        if role == "AXTextField" { return cached(.emptyCharPrefix, browserDelays, "ax:safari") }
+        return cached(.emptyCharPrefix, browserDelays, "char:safari")
     }
 
     // Browser address bars: emptyCharPrefix to break autocomplete
@@ -649,14 +529,14 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
     if BundleConstants.addressBarBrowsers.contains(bundleId) {
         if let role = role {
             if BundleConstants.addressBarRoles.contains(role) {
-                return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:browser")
+                return cached(.emptyCharPrefix, browserDelays, "emptyChar:browser")
             }
             // Role is known but not an address bar role, use charByChar for content areas
-            return cached(.charByChar, (0, 0, 0), "char:browser")
+            return cached(.charByChar, browserDelays, "char:browser")
         } else {
             // Role is nil (AX focus failed), assume address bar for known browsers
             Log.info("AX: role=nil for known browser \(bundleId), using emptyCharPrefix")
-            return cached(.emptyCharPrefix, (0, 0, 0), "emptyChar:browser:unknown")
+            return cached(.emptyCharPrefix, browserDelays, "emptyChar:browser:unknown")
         }
     }
 
@@ -709,7 +589,7 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
         return cached(.slow, (3000, 8000, 3000), "slow:word")
     }
     
-    // Default: safe delays (changed from instant to fast)
+    // Default: safe fast delays
     return cached(.fast, (100, 500, 100), "default")
 }
 
@@ -719,6 +599,8 @@ func detectMethod() -> (InjectionMethod, (UInt32, UInt32, UInt32)) {
 /// Returns nil for Safari address bars to avoid placeholder text issues
 func getWordToRestoreOnBackspace() -> String? {
     let systemWide = AXUIElementCreateSystemWide()
+    // Bound the AX query so a busy accessibility server can't stall the tap thread.
+    AXUIElementSetMessagingTimeout(systemWide, 0.1)
     var focused: CFTypeRef?
     
     guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
@@ -728,6 +610,7 @@ func getWordToRestoreOnBackspace() -> String? {
     }
     
     let axEl = el as! AXUIElement
+    AXUIElementSetMessagingTimeout(axEl, 0.1)
     
     // CRITICAL FIX: Check if this is a browser address bar
     // Safari address bars contain placeholder text that interferes with restoration
@@ -782,65 +665,17 @@ func getWordToRestoreOnBackspace() -> String? {
     
     let cursorPos = range.location
     Log.info("restore: cursor=\(cursorPos) text='\(text.prefix(50))...'")
-    guard cursorPos > 0 else { return nil }
-    
-    let textChars = Array(text)
-    guard cursorPos <= textChars.count else {
-        Log.info("restore: cursor out of bounds")
+
+    // Pure word extraction lives in InputManager.wordBeforeCursor(in:at:).
+    // `cursorPos` is the 0-based count of units before the caret; wordBeforeCursor
+    // takes a 1-based insertion point.
+    guard let word = wordBeforeCursor(in: text, at: cursorPos + 1) else {
+        Log.info("restore: no word at boundary")
         return nil
     }
-    let charBeforeCursor = textChars[cursorPos - 1]
-    Log.info("restore: charBefore='\(charBeforeCursor)'")
-    
-    // Only restore if we're about to delete the LAST space/punctuation before a word
-    guard charBeforeCursor.isWhitespace || charBeforeCursor.isPunctuation else {
-        Log.info("restore: not at word boundary")
-        return nil
-    }
-    
-    // Check if there's a word before this space (not more spaces)
-    var wordEnd = cursorPos - 1
-    
-    // Skip all trailing spaces/punctuation to find the word
-    while wordEnd > 0 && (textChars[wordEnd - 1].isWhitespace || textChars[wordEnd - 1].isPunctuation) {
-        wordEnd -= 1
-    }
-    
-    guard wordEnd > 0 else {
-        Log.info("restore: no word before spaces")
-        return nil
-    }
-    
-    // Only restore when deleting THE LAST space before the word
-    if wordEnd < cursorPos - 1 {
-        Log.info("restore: multiple spaces before word")
-        return nil
-    }
-    
-    // Find start of word
-    var wordStart = wordEnd
-    while wordStart > 0 && !textChars[wordStart - 1].isWhitespace && !textChars[wordStart - 1].isPunctuation {
-        wordStart -= 1
-    }
-    
-    // Extract word
-    let word = String(textChars[wordStart..<wordEnd])
-    guard !word.isEmpty else { return nil }
-    
-    // Only return if it looks like Vietnamese (has diacritics or is pure ASCII letters)
-    let hasVietnameseDiacritics = word.contains { c in
-        let scalars = c.unicodeScalars
-        return scalars.first.map { $0.value >= 0x00C0 && $0.value <= 0x1EF9 } ?? false
-    }
-    let isPureASCIILetters = word.allSatisfy { $0.isLetter && $0.isASCII }
-    
-    if hasVietnameseDiacritics || isPureASCIILetters {
-        Log.info("restore: found word '\(word)'")
-        return word
-    }
-    
-    Log.info("restore: word '\(word)' not Vietnamese")
-    return nil
+
+    Log.info("restore: found word '\(word)'")
+    return word
 }
 
 // MARK: - Event Injection Helpers

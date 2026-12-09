@@ -49,38 +49,32 @@ xcodebuild clean -project goxviet.xcodeproj -scheme goxviet -configuration Relea
 echo -e "${GREEN}✓ Xcode build cleaned${NC}"
 
 
-# Step 2: Build Rust core (universal binary)
-echo -e "\n${YELLOW}[2/6] Building Rust core (universal binary for Apple Silicon and Intel)...${NC}"
+# Step 2: Build Rust core (arm64 only)
+echo -e "\n${YELLOW}[2/6] Building Rust core (arm64)...${NC}"
 cd "$PROJECT_ROOT/core"
 
 # Build for Apple Silicon (arm64)
 echo -e "${BLUE}Building for aarch64-apple-darwin...${NC}"
 cargo build --release --target aarch64-apple-darwin
 
-# Build for Intel (x86_64)
-echo -e "${BLUE}Building for x86_64-apple-darwin...${NC}"
-cargo build --release --target x86_64-apple-darwin
+LIB_PATH="$PROJECT_ROOT/platforms/macos/goxviet/libgoxviet_core.a"
+AARCH64_LIB="target/aarch64-apple-darwin/release/libgoxviet_core.a"
 
-# Create universal binary
-UNIVERSAL_LIB_PATH="$PROJECT_ROOT/platforms/macos/goxviet/libgoxviet_core.a"
-LIPO_IN1="target/aarch64-apple-darwin/release/libgoxviet_core.a"
-LIPO_IN2="target/x86_64-apple-darwin/release/libgoxviet_core.a"
-
-if [ ! -f "$LIPO_IN1" ] || [ ! -f "$LIPO_IN2" ]; then
-    echo -e "${RED}Error: One or both architecture static libraries not found${NC}"
+if [ ! -f "$AARCH64_LIB" ]; then
+    echo -e "${RED}Error: arm64 static library not found${NC}"
     exit 1
 fi
 
-echo -e "${BLUE}Creating universal binary with lipo...${NC}"
+echo -e "${BLUE}Placing arm64 static library...${NC}"
 mkdir -p "$PROJECT_ROOT/platforms/macos/goxviet"
-lipo -create "$LIPO_IN1" "$LIPO_IN2" -output "$UNIVERSAL_LIB_PATH"
+cp "$AARCH64_LIB" "$LIB_PATH"
 
-if [ ! -f "$UNIVERSAL_LIB_PATH" ]; then
-    echo -e "${RED}Error: Universal libgoxviet_core.a not created${NC}"
+if [ ! -f "$LIB_PATH" ]; then
+    echo -e "${RED}Error: libgoxviet_core.a not created${NC}"
     exit 1
 fi
 
-echo -e "${GREEN}✓ Rust universal binary built successfully${NC}"
+echo -e "${GREEN}✓ Rust arm64 library built successfully${NC}"
 
 # Step 3: Build macOS app (unsigned)
 echo -e "\n${YELLOW}[3/6] Building macOS application (unsigned)...${NC}"
@@ -97,8 +91,9 @@ xcodebuild \
     -derivedDataPath build/DerivedData \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
-    CODE_SIGNING_ALLOWED=NO \
-    | grep -E "^(Build|▸)" || true
+    CODE_SIGNING_ALLOWED=NO
+# shortcut: no output grep here — set -e must see xcodebuild's real exit code
+# (a silent grep mask once shipped an empty app bundle in the DMG)
 
 # Find the built app
 BUILT_APP=$(find build/DerivedData/Build/Products/Release -name "goxviet.app" -type d | head -1)
@@ -185,7 +180,7 @@ Support:
 - GitHub: https://github.com/nihmtaho/goxviet
 - Issues: https://github.com/nihmtaho/goxviet/issues
 
-License: MIT
+License: GPL-3.0-or-later
 
 Note: For code-signed version, see official releases on GitHub.
 EOF

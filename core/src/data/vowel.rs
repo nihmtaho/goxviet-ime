@@ -165,6 +165,21 @@ pub const TONE_SECOND_PATTERNS: &[[u16; 2]] = &[
     [keys::U, keys::O], // uô/ươ: (compound - when both have horn)
 ];
 
+/// Whether a Telex circumflex can close this vowel pair into a Vietnamese
+/// diphthong: `uê`, `iê`, `yê`, `uô`, `uâ`. Typing the tone first (`usee`,
+/// `vijeet`) leaves the pair incomplete for one key; the second vowel completes
+/// it. Other pairs (`aô`, `oâ`, `oê`) are not Vietnamese and stay invalid.
+pub fn is_circumflex_pair(first: u16, second: u16) -> bool {
+    matches!(
+        (first, second),
+        (keys::U, keys::E)
+            | (keys::I, keys::E)
+            | (keys::Y, keys::E)
+            | (keys::U, keys::O)
+            | (keys::U, keys::A)
+    )
+}
+
 /// Triphthongs - all use middle (position 2) except uyê
 ///
 /// Section 7.3.3
@@ -261,9 +276,10 @@ impl Phonology {
         // Only if followed by another vowel (e.g., "giá", "giường")
         // If 'gi' stands alone (e.g., "gì"), 'i' is the main vowel
         // Similarly for 'qu': 'u' is consonant part (glide), unless 'qu' stands alone (impossible in VN)
-        let effective_vowels = if has_gi_initial && vowels.len() > 1 && vowels[0].key == keys::I {
-            &vowels[1..]
-        } else if has_qu_initial && vowels.len() > 1 && vowels[0].key == keys::U {
+        let effective_vowels = if (has_gi_initial && vowels.len() > 1 && vowels[0].key == keys::I)
+            || (has_qu_initial && vowels.len() > 1 && vowels[0].key == keys::U)
+        {
+            // 'i' in "gi…" and 'u' in "qu…" act as consonant glides
             &vowels[1..]
         } else {
             vowels
@@ -419,9 +435,10 @@ impl Phonology {
     /// Uses HORN_PATTERNS array to match Vietnamese vowel pair patterns.
     /// Pattern matching is order-dependent (first match wins).
     ///
-    /// CRITICAL FIX (Bug #1): Removed implicit "u+o -> Both" compound matching.
-    /// This was causing "khuow" → "khươ" instead of "khuơ".
-    /// The compound rule should only apply explicitly, not during general horn application.
+    /// CRITICAL FIX (Bug #1): "u+o" compound matching is restricted to when a
+    /// coda follows the pair. Unconditional "u+o → Both" caused "khuow" → "khươ"
+    /// instead of "khuơ". With a coda present the ươ compound is phonologically
+    /// confirmed, so both u and o get horn ("duocw" → "dươc").
     ///
     /// Special "ua" handling (inferred from buffer context):
     /// - C+ua (mua, chua): horn on u → "mưa"
@@ -434,9 +451,9 @@ impl Phonology {
             return result;
         }
 
-        // SIMPLIFIED: Don't apply compound patterns implicitly
-        // When applying horn in general, just apply to the last matching vowel
-        // This prevents "khuow" from becoming "khươ"
+        // SIMPLIFIED: Apply compound patterns only when phonologically confirmed
+        // (see "uu", "ua", "uo" special cases above). Otherwise apply to the last
+        // matching vowel. This prevents "khuow" from becoming "khươ".
 
         // Special case ONLY: "ua" - check preceding consonant (Q excluded)
         if len >= 2 {
@@ -472,6 +489,28 @@ impl Phonology {
                     result.push(chosen_pos);
                     return result;
                 }
+
+                // Special case: "uo" compound → both u and o get horn (ươ)
+                // when a coda follows the pair. This mirrors reference apply_tone's
+                // upfront compound logic:
+                //   "duocw" → "dươc", "nguoiw" → "ngươi"  (coda/vowel after "uo")
+                //   "khuow" → "khuơ"                        (no coda → only 'o')
+                //   "quocw" → "quơc"                        ('q' initial → 'u' stays plain)
+                // The no-coda and q-initial cases fall through to the default
+                // single-target search below, preserving the Bug #1 fix.
+                if k1 == keys::U && k2 == keys::O {
+                    let has_final = pos2 + 1 < buffer_keys.len();
+                    let preceded_by_q = pos1 > 0
+                        && buffer_keys
+                            .get(pos1 - 1)
+                            .map(|&k| k == keys::Q)
+                            .unwrap_or(false);
+                    if has_final && !preceded_by_q {
+                        result.push(pos1);
+                        result.push(pos2);
+                        return result;
+                    }
+                }
             }
         }
 
@@ -485,7 +524,7 @@ impl Phonology {
                 let is_glide = k == keys::O
                     && buffer_keys
                         .get(pos + 1)
-                        .map_or(false, |&nk| nk == keys::A || nk == keys::E);
+                        .is_some_and(|&nk| nk == keys::A || nk == keys::E);
                 if !is_glide {
                     result.push(pos);
                     return result;

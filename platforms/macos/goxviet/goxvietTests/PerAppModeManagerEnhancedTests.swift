@@ -6,8 +6,9 @@
 //
 
 import XCTest
-@testable import GoxViet
+@testable import goxviet
 
+@MainActor
 final class PerAppModeManagerEnhancedTests: XCTestCase {
     
     var manager: PerAppModeManagerEnhanced!
@@ -232,25 +233,30 @@ final class PerAppModeManagerEnhancedTests: XCTestCase {
     }
     
     func testSetStateRequiresSmartMode() throws {
-        manager.start()
         SettingsManager.shared.smartModeEnabled = false
+        defer { SettingsManager.shared.smartModeEnabled = true }
+        manager.start()
         
         guard let bundleId = manager.getCurrentBundleId() else {
             XCTFail("No current app")
             return
         }
         
-        let originalState = SettingsManager.shared.getPerAppMode(bundleId: bundleId)
+        let before = PerAppProfileStore.shared.profile(for: bundleId)
         
         // Try to save (should be ignored)
-        manager.setStateForCurrentApp(!originalState)
+        manager.setStateForCurrentApp(true)
         
-        // Verify not changed (Smart Mode disabled)
-        let newState = SettingsManager.shared.getPerAppMode(bundleId: bundleId)
-        // Note: This might still change because AppState doesn't check Smart Mode
-        // This is a test of expected behavior
+        XCTAssertEqual(PerAppProfileStore.shared.profile(for: bundleId), before,
+                       "Smart Mode off must not write the per-app store")
         
         manager.stop()
+    }
+    
+    func testUnknownAppResolvesToEnglish() {
+        let bundleId = "com.example.unknown.\(UUID().uuidString)"
+        XCTAssertFalse(SettingsManager.shared.getPerAppMode(bundleId: bundleId))
+        XCTAssertFalse(PerAppProfileStore.shared.enabledState(for: bundleId))
     }
     
     // MARK: - App Switch Performance Tests
@@ -308,22 +314,25 @@ final class PerAppModeManagerEnhancedTests: XCTestCase {
         manager.stop()
     }
     
-    func testConcurrentRefresh() throws {
+    func testConcurrentRefresh() async throws {
         manager.start()
         
         let expectation = self.expectation(description: "Concurrent refresh")
         expectation.expectedFulfillmentCount = 10
         
-        let queue = DispatchQueue(label: "test.refresh", attributes: .concurrent)
-        
-        for _ in 0..<10 {
-            queue.async {
-                self.manager.refresh()
-                expectation.fulfill()
+        // refresh() is MainActor-isolated (Swift 6 default isolation), so the
+        // refreshes must hop onto the MainActor: the old direct calls from a
+        // background dispatch queue trapped off-actor and killed the test runner.
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 {
+                group.addTask { @MainActor in
+                    self.manager.refresh()
+                    expectation.fulfill()
+                }
             }
         }
         
-        waitForExpectations(timeout: 10.0)
+        await fulfillment(of: [expectation], timeout: 10.0)
         manager.stop()
     }
     

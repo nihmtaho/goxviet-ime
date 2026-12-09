@@ -71,17 +71,6 @@ struct PerAppModesChangedNotification: NotificationPayload {
     }
 }
 
-/// ESC restore changed notification
-struct EscRestoreChangedNotification: NotificationPayload {
-    let enabled: Bool
-    let timestamp: Date
-    
-    init(enabled: Bool) {
-        self.enabled = enabled
-        self.timestamp = Date()
-    }
-}
-
 /// Free tone changed notification
 struct FreeToneChangedNotification: NotificationPayload {
     let enabled: Bool
@@ -177,17 +166,6 @@ final class TypedNotificationCenter {
                 name: name,
                 object: notification,
                 userInfo: userInfo
-            )
-        }
-    }
-
-    func post(_ notification: EscRestoreChangedNotification) {
-        let name = Notification.Name.restoreShortcutChanged
-        queue.async {
-            self.center.post(
-                name: name,
-                object: notification,
-                userInfo: ["enabled": notification.enabled, "timestamp": notification.timestamp]
             )
         }
     }
@@ -372,18 +350,24 @@ extension Notification.Name {
     static let inputMethodChanged = Notification.Name("inputMethodChanged")
     static let toneStyleChanged = Notification.Name("toneStyleChanged")
     static let smartModeChanged = Notification.Name("smartModeChanged")
+    // Produced by UpdateManager only; IME on/off uses imeStateChanged.
     static let updateStateChanged = Notification.Name("updateStateChanged")
+    static let imeStateChanged = Notification.Name("imeStateChanged")
     static let shortcutChanged = Notification.Name("shortcutChanged")
     static let perAppModesChanged = Notification.Name("perAppModesChanged")
     static let toggleVietnamese = Notification.Name("toggleVietnamese")
     static let settingsChanged = Notification.Name("com.goxviet.settingsChanged")
-    static let outputEncodingChanged = Notification.Name("com.goxviet.outputEncodingChanged")
     static let shiftBackspaceEnabledChanged = Notification.Name("com.goxviet.shiftBackspaceEnabledChanged")
     static let textExpansionEnabledChanged = Notification.Name("com.goxviet.ime.textExpansionEnabledChanged")
 
-    
     // Accessibility
     static let accessibilityPermissionRevoked = Notification.Name("com.goxviet.accessibilityPermissionRevoked")
+
+    // Secure input (object: Bool — true while blocked)
+    static let secureInputChanged = Notification.Name("com.goxviet.secureInputChanged")
+
+    // macOS input source changed (menu bar indicator)
+    static let inputSourceChanged = Notification.Name("com.goxviet.inputSourceChanged")
 
     // Debugging
     static let didSaveShortcuts = Notification.Name("com.goxviet.ime.didSaveShortcuts")

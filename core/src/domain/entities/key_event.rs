@@ -216,9 +216,10 @@ impl fmt::Display for KeyEvent {
 /// Action to be taken by the IME
 ///
 /// Represents the output action after processing a key event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Action {
     /// No action needed, pass through to OS
+    #[default]
     None,
     /// Replace text: delete N characters and insert new text
     Replace {
@@ -255,12 +256,6 @@ impl Action {
             Action::Replace { backspace_count } => *backspace_count,
             _ => 0,
         }
-    }
-}
-
-impl Default for Action {
-    fn default() -> Self {
-        Action::None
     }
 }
 

@@ -9,6 +9,7 @@ import XCTest
 import Combine
 @testable import goxviet
 
+@MainActor
 final class SettingsManagerTests: XCTestCase {
     
     var manager: SettingsManager!
@@ -25,6 +26,23 @@ final class SettingsManagerTests: XCTestCase {
     
     override func tearDownWithError() throws {
         cancellables = nil
+
+        // These two are app-wide defaults: restore them so the branch does not leave
+        // sound on and the Dock icon visible for the real app.
+        manager.soundEnabled = false
+        manager.setHideFromDock(true)
+        
+        // SettingsManager posts .inputMethodChanged etc. asynchronously on the main
+        // queue (postNotification dispatches), and removeObserver does not cancel an
+        // already-enqueued block. Draining twice settles any post that itself queued
+        // another, so no post from this test can fire while the NEXT test's inverted
+        // observer is registered (which would be a false positive).
+        for _ in 0..<2 {
+            let drained = expectation(description: "main queue drained")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 1.0)
+        }
+        
         try super.tearDownWithError()
     }
     
@@ -34,7 +52,7 @@ final class SettingsManagerTests: XCTestCase {
         // After reset, should have default values
         XCTAssertEqual(manager.inputMethod, 0, "Default should be Telex")
         XCTAssertFalse(manager.modernToneStyle, "Default should be traditional")
-        XCTAssertTrue(manager.escRestoreEnabled, "ESC restore should be enabled by default")
+        XCTAssertFalse(manager.keyRestoreEnabled, "Key restore should be disabled by default")
         XCTAssertFalse(manager.freeToneEnabled, "Free tone should be disabled by default")
         XCTAssertTrue(manager.instantRestoreEnabled, "Instant restore should be enabled")
         XCTAssertTrue(manager.smartModeEnabled, "Smart mode should be enabled")
@@ -100,14 +118,14 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertTrue(manager.modernToneStyle)
     }
     
-    // MARK: - ESC Restore Tests
+    // MARK: - Key Restore Tests
     
-    func testSetEscRestoreEnabled() throws {
-        manager.setEscRestoreEnabled(false)
-        XCTAssertFalse(manager.escRestoreEnabled)
+    func testSetKeyRestoreEnabled() throws {
+        manager.keyRestoreEnabled = false
+        XCTAssertFalse(manager.keyRestoreEnabled)
         
-        manager.setEscRestoreEnabled(true)
-        XCTAssertTrue(manager.escRestoreEnabled)
+        manager.keyRestoreEnabled = true
+        XCTAssertTrue(manager.keyRestoreEnabled)
     }
     
     // MARK: - Free Tone Tests
@@ -156,7 +174,7 @@ final class SettingsManagerTests: XCTestCase {
         // Change all settings
         manager.setInputMethod(1)
         manager.setModernToneStyle(true)
-        manager.setEscRestoreEnabled(false)
+        manager.keyRestoreEnabled = false
         manager.setFreeToneEnabled(true)
         manager.setInstantRestoreEnabled(false)
         manager.setSmartModeEnabled(false)
@@ -168,87 +186,15 @@ final class SettingsManagerTests: XCTestCase {
         // Verify all back to defaults
         XCTAssertEqual(manager.inputMethod, 0)
         XCTAssertFalse(manager.modernToneStyle)
-        XCTAssertTrue(manager.escRestoreEnabled)
+        XCTAssertFalse(manager.keyRestoreEnabled)
         XCTAssertFalse(manager.freeToneEnabled)
         XCTAssertTrue(manager.instantRestoreEnabled)
         XCTAssertTrue(manager.smartModeEnabled)
         XCTAssertTrue(manager.autoDisableForNonLatin)
     }
     
-    // MARK: - Export/Import Tests
-    
-    func testExportSettings() throws {
-        manager.setInputMethod(1)
-        manager.setModernToneStyle(true)
-        
-        let exported = manager.exportSettings()
-        
-        XCTAssertEqual(exported["inputMethod"] as? Int, 1)
-        XCTAssertEqual(exported["modernToneStyle"] as? Bool, true)
-        XCTAssertNotNil(exported["exportedAt"])
-    }
-    
-    func testImportSettings() throws {
-        let settings: [String: Any] = [
-            "inputMethod": 1,
-            "modernToneStyle": true,
-            "escRestoreEnabled": false,
-            "freeToneEnabled": true,
-            "instantRestoreEnabled": false,
-            "smartModeEnabled": false,
-            "autoDisableForNonLatin": false
-        ]
-        
-        manager.importSettings(settings)
-        
-        XCTAssertEqual(manager.inputMethod, 1)
-        XCTAssertTrue(manager.modernToneStyle)
-        XCTAssertFalse(manager.escRestoreEnabled)
-        XCTAssertTrue(manager.freeToneEnabled)
-        XCTAssertFalse(manager.instantRestoreEnabled)
-        XCTAssertFalse(manager.smartModeEnabled)
-        XCTAssertFalse(manager.autoDisableForNonLatin)
-    }
-    
-    func testImportPartialSettings() throws {
-        // Only import some settings
-        let settings: [String: Any] = [
-            "inputMethod": 1,
-            "modernToneStyle": true
-        ]
-        
-        manager.importSettings(settings)
-        
-        XCTAssertEqual(manager.inputMethod, 1)
-        XCTAssertTrue(manager.modernToneStyle)
-        // Others should remain at defaults
-        XCTAssertTrue(manager.escRestoreEnabled)
-    }
-    
-    func testExportImportRoundTrip() throws {
-        // Set custom values
-        manager.setInputMethod(1)
-        manager.setModernToneStyle(true)
-        manager.setEscRestoreEnabled(false)
-        
-        // Export
-        let exported = manager.exportSettings()
-        
-        // Reset
-        manager.resetToDefaults()
-        XCTAssertEqual(manager.inputMethod, 0)
-        
-        // Import
-        manager.importSettings(exported)
-        
-        // Should match original
-        XCTAssertEqual(manager.inputMethod, 1)
-        XCTAssertTrue(manager.modernToneStyle)
-        XCTAssertFalse(manager.escRestoreEnabled)
-    }
-    
     // MARK: - Persistence Tests
-    
+
     func testPersistence() throws {
         // Change a setting
         manager.setInputMethod(1)
@@ -258,8 +204,59 @@ final class SettingsManagerTests: XCTestCase {
         
         // Should have persisted value
         XCTAssertEqual(newManager.inputMethod, 1)
+        // And the value must be readable back from UserDefaults itself.
+        // Saves are debounced (0.3 s), so wait out the window first.
+        let saved = expectation(description: "debounced save fired")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { saved.fulfill() }
+        wait(for: [saved], timeout: 1.0)
+        XCTAssertEqual(UserDefaults.standard.integer(forKey: SettingsKey.inputMethod), 1)
+    }
+
+    func testSoundAndDockSettingsPersist() throws {
+        // Baseline before subscribing (publisher emits on every assignment).
+        manager.soundEnabled = false
+        manager.setHideFromDock(false)
+
+        // soundEnabled must be published so the General tab can bind to it.
+        let published = expectation(description: "soundEnabled published")
+        manager.$soundEnabled
+            .dropFirst()
+            .sink { enabled in
+                XCTAssertTrue(enabled)
+                published.fulfill()
+            }
+            .store(in: &cancellables)
+
+        manager.soundEnabled = true
+        manager.setHideFromDock(true)
+
+        wait(for: [published], timeout: 1.0)
+
+        // Saves are debounced (0.3 s): wait out the window before reading back.
+        let saved = expectation(description: "debounced save fired")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { saved.fulfill() }
+        wait(for: [saved], timeout: 1.0)
+
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled))
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SettingsKey.hideFromDock))
     }
     
+    // MARK: - Shortcut Tests
+
+    func testShortcutMultilineReplacementPreserved() throws {
+        let multiline = "123 Nguyễn Huệ\nQuận 1\nTP.HCM"
+        defer {
+            manager.removeShortcut(trigger: "addr_ml")
+            manager.removeShortcut(trigger: "addr_ml2")
+        }
+
+        XCTAssertTrue(manager.addShortcut(trigger: "addr_ml", replacement: multiline))
+        XCTAssertEqual(manager.getShortcutsForEngine().first { $0.key == "addr_ml" }?.value, multiline)
+
+        XCTAssertTrue(manager.updateShortcut(oldTrigger: "addr_ml", newTrigger: "addr_ml2", replacement: multiline))
+        XCTAssertEqual(manager.getShortcutsForEngine().first { $0.key == "addr_ml2" }?.value, multiline)
+    }
+
     // MARK: - Thread Safety Tests
     
     func testConcurrentAccess() throws {
@@ -313,9 +310,21 @@ final class SettingsManagerTests: XCTestCase {
     }
     
     func testNotificationNotPostedWhenUnchanged() throws {
+        // Set to the current value twice; no .inputMethodChanged must be posted.
+        // Prior tests can leave .inputMethodChanged posts in flight: SettingsManager
+        // delivers them via DispatchQueue.main.async, and XCTest's wait(for:) spins
+        // the main runloop, so those blocks fire while THIS test's observer is live —
+        // a false positive. Drain the main queue first so the queue is provably
+        // quiet before the inverted observer is registered.
+        for _ in 0..<3 {
+            let drained = expectation(description: "main queue quiet")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 1.0)
+        }
+
         let expectation = XCTestExpectation(description: "Notification not posted")
         expectation.isInverted = true
-        
+
         let observer = NotificationCenter.default.addObserver(
             forName: .inputMethodChanged,
             object: nil,
@@ -323,13 +332,45 @@ final class SettingsManagerTests: XCTestCase {
         ) { _ in
             expectation.fulfill()
         }
-        
-        // Set to same value
+
+        // Set to same value — must not post a change notification
         manager.setInputMethod(0)
         manager.setInputMethod(0)
-        
+
         wait(for: [expectation], timeout: 0.5)
-        
+
+        NotificationCenter.default.removeObserver(observer)
+    }
+
+    func testSmartModeUnchangedAssignmentDoesNotPostNotification() throws {
+        // F5 (I1-class): direct assignment of an UNCHANGED value must be
+        // suppressed by the didSet equality guard. Drain the main queue first
+        // so an in-flight post from a prior test cannot hit the inverted
+        // observer (same rationale as testNotificationNotPostedWhenUnchanged).
+        for _ in 0..<3 {
+            let drained = expectation(description: "main queue quiet")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 1.0)
+        }
+
+        let expectation = XCTestExpectation(description: "Notification not posted")
+        expectation.isInverted = true
+
+        let observer = NotificationCenter.default.addObserver(
+            forName: .smartModeChanged,
+            object: nil,
+            queue: .main
+        ) { _ in
+            expectation.fulfill()
+        }
+
+        // Assign via the property directly (bypassing setSmartModeEnabled's own
+        // guard). Without the didSet equality guard this posts .smartModeChanged.
+        XCTAssertTrue(manager.smartModeEnabled, "Default is enabled")
+        manager.smartModeEnabled = true
+
+        wait(for: [expectation], timeout: 0.5)
+
         NotificationCenter.default.removeObserver(observer)
     }
     

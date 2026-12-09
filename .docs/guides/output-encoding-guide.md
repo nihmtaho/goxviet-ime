@@ -1,5 +1,12 @@
 # Output Encoding User Guide
 
+> **Trạng thái 2026-12-08.** Đường dây đã nối: `output_encoding` nằm trong
+> `FfiConfig_v2` và trong Settings; chữ do FFI trả về được chuyển bảng mã ở
+> biên. **Chỉ Unicode chọn được**: bảng TCVN3 thiếu 17 chữ hoa (`Ơ/Ư/Ỳ`),
+> VNI còn là placeholder, CP1258 thiếu phần lớn ký tự có dấu — chọn chúng sẽ
+> ra `?`. Ba lựa chọn kia hiện trong menu ở trạng thái tắt, mở khi bảng mã
+> hoàn chỉnh (việc của đợt Windows TSF).
+
 **Feature:** Output Encoding Selection  
 **Introduced:** Phase 2.9  
 **Location:** Settings → Advanced Tab → Character Encoding

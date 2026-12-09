@@ -23,14 +23,6 @@ impl VietnameseSyllableValidator {
 
         let len = keys.len();
 
-        // Fast path: single key is always valid (initial consonant or vowel)
-        if len == 1 {
-            return ValidationResult {
-                is_valid: true,
-                confidence: 100,
-            };
-        }
-
         // Rule 1: Validate initial consonants (comprehensive check from OpenKey)
         // Vietnamese allows specific initial consonants and clusters
         if !Self::is_valid_initial_consonant(keys) {
@@ -53,7 +45,7 @@ impl VietnameseSyllableValidator {
             }
 
             // Check c/k/g/gh/ng/ngh distribution rules
-            if Self::violates_ck_distribution(k1, k2) {
+            if Self::violates_ck_distribution(keys) {
                 return ValidationResult {
                     is_valid: false,
                     confidence: 0,
@@ -136,13 +128,15 @@ impl VietnameseSyllableValidator {
             }
 
             // Check for -ng ending
-            if last == keys::G && prev == keys::N && len >= 3 {
-                if !Self::is_valid_vowel_before_ng(keys, len) {
-                    return ValidationResult {
-                        is_valid: false,
-                        confidence: 0,
-                    };
-                }
+            if last == keys::G
+                && prev == keys::N
+                && len >= 3
+                && !Self::is_valid_vowel_before_ng(keys, len)
+            {
+                return ValidationResult {
+                    is_valid: false,
+                    confidence: 0,
+                };
             }
         }
 
@@ -237,12 +231,16 @@ impl VietnameseSyllableValidator {
 
         let vowel_keys: [u16; 4] = {
             let mut arr = [0u16; 4];
-            for j in 0..vowel_count { arr[j] = keys[vowel_indices[j]]; }
+            for j in 0..vowel_count {
+                arr[j] = keys[vowel_indices[j]];
+            }
             arr
         };
         let vowel_tones: [u8; 4] = {
             let mut arr = [0u8; 4];
-            for j in 0..vowel_count { arr[j] = tones[vowel_indices[j]]; }
+            for j in 0..vowel_count {
+                arr[j] = tones[vowel_indices[j]];
+            }
             arr
         };
 
@@ -369,10 +367,8 @@ impl VietnameseSyllableValidator {
 
                 // Rule 4: U+Y+E requires circumflex on E
                 // Valid: "uyê", Invalid: "uye", "uyeư"
-                if triple == [keys::U, keys::Y, keys::E] {
-                    if vowel_tones[2] == tone::HORN {
-                        return false;
-                    }
+                if triple == [keys::U, keys::Y, keys::E] && vowel_tones[2] == tone::HORN {
+                    return false;
                 }
 
                 // Rule 5: I+E+U / Y+E+U require circumflex on E, U can't have horn
@@ -429,6 +425,15 @@ impl VietnameseSyllableValidator {
                 | (keys::N, keys::G)
                 | (keys::P, keys::H)
                 | (keys::K, keys::H)
+                // kr (ethnic minority place names: Krông Búk). The rule admits
+                // every `kr` + valid-rhyme buffer, not only those names: [K,R,I]
+                // passes the initial check, this exception and the single-vowel
+                // nucleus without a coda to check, so `kris` validates as `krí`.
+                // Cost: on the English corpus 8 `kr*` words stop restoring
+                // (kraus, krause, kremer, kreps, kress, kris, kronor, kronos),
+                // and `kroon` loses its `oo` to the Telex ô transform. Narrowing
+                // this would reject the mandated `krong`/`kra`.
+                | (keys::K, keys::R)
                 | (keys::G, keys::I)
                 | (keys::Q, keys::U)
                 | (keys::Y, keys::T) // buýt, huýt, xuýt
@@ -459,7 +464,7 @@ impl VietnameseSyllableValidator {
     }
 
     #[inline]
-    fn violates_ck_distribution(k1: u16, k2: u16) -> bool {
+    pub(crate) fn violates_ck_distribution(keys: &[u16]) -> bool {
         // Vietnamese has strict rules for c/k/g/gh/ng/ngh distribution:
         // - c before a, ă, â, o, ô, ơ, u, ư
         // - k before e, ê, i, y
@@ -468,22 +473,56 @@ impl VietnameseSyllableValidator {
         // - ng before a, ă, â, o, ô, ơ, u, ư
         // - ngh before e, ê, i
 
-        // Detect violations:
-        // ce, ci (should be ke, ki)
-        if k1 == keys::C && matches!(k2, keys::E | keys::I | keys::Y) {
-            return true;
+        // The initial digraph/trigraph is always at the start of the syllable;
+        // the vowel right after it decides which spelling is required.
+        let initial_len =
+            if keys.len() >= 3 && keys[0] == keys::N && keys[1] == keys::G && keys[2] == keys::H {
+                3 // ngh
+            } else if keys.len() >= 2
+                && matches!(
+                    (keys[0], keys[1]),
+                    (keys::C, keys::H)
+                        | (keys::G, keys::H)
+                        | (keys::G, keys::I)
+                        | (keys::K, keys::H)
+                        | (keys::N, keys::G)
+                        | (keys::N, keys::H)
+                        | (keys::P, keys::H)
+                        | (keys::Q, keys::U)
+                        | (keys::T, keys::H)
+                        | (keys::T, keys::R)
+                )
+            {
+                2
+            } else {
+                1
+            };
+
+        let Some(&vowel) = keys.get(initial_len) else {
+            return false; // No vowel yet; handled by the vowel-required rule
+        };
+        if !matches!(
+            vowel,
+            keys::A | keys::E | keys::I | keys::O | keys::U | keys::Y
+        ) {
+            return false;
         }
 
-        // ka, ko (should be ca, co)
-        // Note: ku is allowed for loan words like "kuýp" (cup/coup)
-        if k1 == keys::K && matches!(k2, keys::A | keys::O) {
-            return true;
+        match (keys[0], keys.get(1).copied(), initial_len) {
+            // ce, ci, cy (should be ke, ki, ky)
+            (keys::C, _, 1) => matches!(vowel, keys::E | keys::I | keys::Y),
+            // ka, ko (should be ca, co). ku is allowed for loan words like "kuýp".
+            (keys::K, _, 1) => matches!(vowel, keys::A | keys::O),
+            // gha, gho, ghu (should be ga, go, gu)
+            (keys::G, Some(keys::H), _) => matches!(vowel, keys::A | keys::O | keys::U),
+            // ge (should be ghe). gi is a separate phoneme /z/ (gieo, giếng…).
+            (keys::G, _, 1) => vowel == keys::E,
+            // ngha, ngho, nghu (should be nga, ngo, ngu)
+            (keys::N, Some(keys::G), 3) => matches!(vowel, keys::A | keys::O | keys::U),
+            // nge, ngi (should be nghe, nghi)
+            (keys::N, Some(keys::G), _) => matches!(vowel, keys::E | keys::I),
+            _ => false,
         }
-
-        // Note: ge, gi are valid but 'gi' is a separate phoneme /z/
-        // gha, gho need to check in 3-char sequences
-
-        false
     }
 
     #[inline]
@@ -543,6 +582,7 @@ impl VietnameseSyllableValidator {
                     | (keys::N, keys::H) // nh
                     | (keys::N, keys::G) // ng
                     | (keys::K, keys::H) // kh
+                    | (keys::K, keys::R) // kr (ethnic minority place names: Krông Búk)
                     | (keys::G, keys::H) // gh
                     | (keys::Q, keys::U) // qu
             ) {
@@ -578,8 +618,15 @@ impl VietnameseSyllableValidator {
     /// Vietnamese has specific rules for which vowel combinations are valid
     #[inline]
     fn is_valid_vowel_sequence(keys: &[u16]) -> bool {
-        if keys.len() < 2 {
-            return true; // Single vowel always valid
+        if keys.is_empty() {
+            return true; // Empty syllable: nothing to validate
+        }
+        if keys.len() == 1 {
+            // A syllable needs a vowel; a lone consonant is not a syllable.
+            return matches!(
+                keys[0],
+                keys::A | keys::E | keys::I | keys::O | keys::U | keys::Y
+            );
         }
 
         // Find vowel sequence in the syllable
@@ -607,10 +654,10 @@ impl VietnameseSyllableValidator {
         }
 
         let Some(mut start) = vowel_start else {
-            return true; // No vowels found, let other rules handle
+            return false; // No vowels found: a syllable needs a vowel nucleus
         };
         let Some(end) = vowel_end else {
-            return true;
+            return false;
         };
 
         // Special handling for 'gi':
@@ -627,10 +674,8 @@ impl VietnameseSyllableValidator {
         // Special handling for 'qu':
         // The 'u' in 'qu' is part of the initial consonant cluster, not the vowel nucleus.
         // Skip it to correctly validate vowels in words like "quáu", "quạu", "quều".
-        if keys[start] == keys::U && start > 0 && keys[start - 1] == keys::Q {
-            if end > start {
-                start += 1;
-            }
+        if keys[start] == keys::U && start > 0 && keys[start - 1] == keys::Q && end > start {
+            start += 1;
         }
 
         if start == end {
@@ -641,7 +686,8 @@ impl VietnameseSyllableValidator {
         if end - start == 1 {
             let v1 = keys[start];
             let v2 = keys[end];
-            return Self::is_valid_2vowel_combo(v1, v2);
+            // A two-vowel nucleus must itself be a diphthong.
+            return Self::is_valid_nucleus_pair(v1, v2);
         }
 
         // Check 3-vowel combinations
@@ -656,24 +702,30 @@ impl VietnameseSyllableValidator {
         false
     }
 
-    /// Valid 2-vowel combinations from OpenKey's _vowelCombine
+    /// Valid vowel-nucleus pair: a real diphthong (`VALID_DIPHTHONGS`) or raw
+    /// `oo` (Telex's second `o` renders as `ô`, so `oo` is a live buffer
+    /// mid-typing for `ôi`, `cô` — not a foreign cluster). `xoong` is the
+    /// counter-example: its literal `oo` is what Telex turns into `ô`.
+    #[inline]
+    fn is_valid_nucleus_pair(v1: u16, v2: u16) -> bool {
+        use crate::data::constants::VALID_DIPHTHONGS;
+
+        VALID_DIPHTHONGS.contains(&[v1, v2]) || (v1, v2) == (keys::O, keys::O)
+    }
+
+    /// Bigram-level allowance for adjacent vowel pairs. Beyond real diphthongs
+    /// this admits the internal pairs of a triphthong — `(Y,A)`/`(Y,U)` for
+    /// `uya`/`uyu`, `(O,U)` for `ươu` (rượu, bướu). The whole nucleus is then
+    /// judged as a triphthong by `is_valid_vowel_sequence`, so a standalone
+    /// `ya`/`yu`/`ou` still fails there. Foreign clusters (`io`, `ou`) are
+    /// absent from the table and rejected.
     #[inline]
     fn is_valid_2vowel_combo(v1: u16, v2: u16) -> bool {
-        matches!(
-            (v1, v2),
-            // A combinations
-            (keys::A, keys::I) | (keys::A, keys::O) | (keys::A, keys::U) | (keys::A, keys::Y)
-            // E combinations
-            | (keys::E, keys::O) | (keys::E, keys::U)
-            // I combinations
-            | (keys::I, keys::A) | (keys::I, keys::E) | (keys::I, keys::U) | (keys::I, keys::O)
-            // O combinations
-            | (keys::O, keys::A) | (keys::O, keys::E) | (keys::O, keys::I) | (keys::O, keys::O) | (keys::O, keys::U)
-            // U combinations
-            | (keys::U, keys::A) | (keys::U, keys::E) | (keys::U, keys::I) | (keys::U, keys::O) | (keys::U, keys::U) | (keys::U, keys::Y)
-            // Y combinations
-            | (keys::Y, keys::A) | (keys::Y, keys::E) | (keys::Y, keys::U) // Added Y + U for "uyu" triphthong
-        )
+        Self::is_valid_nucleus_pair(v1, v2)
+            || matches!(
+                (v1, v2),
+                (keys::Y, keys::A) | (keys::Y, keys::U) | (keys::O, keys::U)
+            )
     }
 
     /// Valid 3-vowel combinations from OpenKey's _vowelCombine
@@ -687,6 +739,7 @@ impl VietnameseSyllableValidator {
             | (keys::U, keys::Y, keys::U) | (keys::U, keys::Y, keys::E) | (keys::U, keys::Y, keys::A)
             | (keys::U, keys::A, keys::I) | (keys::U, keys::A, keys::Y) | (keys::U, keys::A, keys::O) // quào (u-a-o)
             | (keys::U, keys::E, keys::O)
+            | (keys::U, keys::E, keys::U) // ngueu (ethnic minority place names)
             // I combinations
             | (keys::I, keys::E, keys::U)
             | (keys::Y, keys::E, keys::U)

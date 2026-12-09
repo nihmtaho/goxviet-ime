@@ -25,6 +25,16 @@ private func isBreakKey(_ keyCode: CGKeyCode, shift: Bool) -> Bool {
     return false
 }
 
+/// A boundary restore replaces the displayed word but deliberately leaves the
+/// break key out of its payload (the platform types it). A shortcut's trigger
+/// key sets `key_consumed` and must not be typed again. SPACE and ESC are
+/// excluded: SPACE is already in the restore payload, ESC is not a character.
+func shouldPostBreakKey(_ keyCode: UInt16, shift: Bool, keyConsumed: Bool) -> Bool {
+    let code = CGKeyCode(keyCode)
+    guard !keyConsumed, code != KeyCodes.space, code != KeyCodes.esc else { return false }
+    return isBreakKey(code, shift: shift)
+}
+
 // MARK: - Input Manager
 
 class InputManager: LifecycleManaged {
@@ -43,8 +53,40 @@ class InputManager: LifecycleManaged {
         return pool
     }()
     
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    /// Tap lifecycle owner. Install/uninstall stays on the main run loop;
+    /// every callback is forwarded to handleEvent below.
+    private let tapController = EventTapController()
+
+    /// Per-app injection dispatch (wraps kept TextInjector; strategies untouched).
+    private let injectionCoordinator = InjectionCoordinator()
+
+    // Injected collaborators (composition root: AppDelegate).
+    private let engine: KeyboardEngine
+    private let settings: SettingsProviding
+
+    /// Per-app mode decisions (kept PerAppModeManagerEnhanced collaborates).
+    private lazy var modePolicy = InputModePolicy(
+        isEnabled: { [weak self] in self?.settings.isEnabled ?? false },
+        shouldSkipSource: { InputSourceMonitor.shared.shouldSkipVietnameseProcessing() },
+        smartModeEnabled: { [weak self] in self?.settings.smartModeEnabled ?? false },
+        setStateForCurrentApp: { PerAppModeManagerEnhanced.shared.setStateForCurrentApp($0) }
+    )
+
+    /// Pure keyDown decision chain (order unit-pinned in InputPipelineTests).
+    private lazy var pipeline = InputPipeline(
+        isToggleShortcut: { [weak self] keyCode, flags in
+            guard let self else { return false }
+            return matchesToggleShortcut(
+                primary: self.currentShortcut,
+                secondary: self.currentSecondaryShortcut,
+                keyCode: keyCode,
+                flags: flags
+            )
+        },
+        isEnabled: { [weak self] in self?.modePolicy.isEnabled() ?? false },
+        shouldSkipSource: { [weak self] in self?.modePolicy.shouldSkipSource() ?? false },
+        isPassthroughMethod: { detectMethod().0 == .passthrough }
+    )
     private var mouseMonitor: Any?  // NSEvent monitor for mouse clicks
 
     // Running state for LifecycleManaged protocol
@@ -61,22 +103,31 @@ class InputManager: LifecycleManaged {
     
     // Shortcut configuration
     private var currentShortcut: KeyboardShortcut
+
+    /// Second toggle chord, only while the feature is on; read live so UI edits apply at once.
+    private var currentSecondaryShortcut: KeyboardShortcut? {
+        let settings = SettingsManager.shared
+        return settings.secondaryToggleShortcutEnabled ? settings.secondaryToggleShortcut : nil
+    }
     
     // Previous key for detecting double-tap shortcuts
     private var previousKeyCode: UInt16?
     private var previousKeyTimestamp: TimeInterval = 0
     
-    // Restore shortcut detection
-    private var restoreShortcut: RestoreShortcut = SettingsManager.shared.restoreShortcut
-    private var restoreShortcutEnabled: Bool = SettingsManager.shared.restoreShortcutEnabled
-    private var restoreTapHistory: [(flags: UInt64, time: TimeInterval)] = []
+    // After a mouse click the buffer is cleared and the on-screen word before the
+    // cursor is unknown, so word restore stays off until a real key is typed.
+    private var skipWordRestoreAfterClick = false
 
     // Free diacritic mode: toggled by tapping Control alone.
     // While active, instant auto-restore is disabled so diacritics apply freely.
     private var freeDiacriticMode = false
 
     
-    init() {
+    init(engine: KeyboardEngine = DefaultKeyboardEngine(),
+         settings: SettingsProviding = SettingsManager.shared) {
+        self.engine = engine
+        self.settings = settings
+
         // Initialize Rust bridge v2
         ime_init_v2()
 
@@ -88,7 +139,10 @@ class InputManager: LifecycleManaged {
         loadSavedSettings()
 
         // Sync shortcuts to engine after initialization
-        SettingsManager.shared.syncShortcutsToEngine()
+        settings.syncShortcutsToEngine()
+
+        // Coordinator reads the live tap-location flag (remote-desktop toggle restarts the tap).
+        injectionCoordinator.useSessionTap = { [weak self] in self?.useSessionTap ?? false }
 
         // Setup observers for configuration changes
         setupObservers()
@@ -102,10 +156,8 @@ class InputManager: LifecycleManaged {
             "InputManager.shortcutObserver",
             "InputManager.inputMethodObserver",
             "InputManager.toneStyleObserver",
-            "InputManager.restoreShortcutObserver",
             "InputManager.instantRestoreObserver",
             "InputManager.textExpansionObserver",
-            "InputManager.escRestoreObserver",
             "InputManager.bracketShortcutsObserver",
             "InputManager.foreignConsonantsObserver",
             "InputManager.autoCapitaliseObserver",
@@ -138,11 +190,6 @@ class InputManager: LifecycleManaged {
         ime_modern_v2(settings.modernToneStyle)
         Log.info("Loaded tone style: \(settings.modernToneStyle ? "Modern" : "Traditional")")
         
-        // Apply restore shortcut settings
-        restoreShortcutEnabled = settings.restoreShortcutEnabled
-        restoreShortcut = settings.restoreShortcut
-        Log.info("Loaded restore shortcut: \(restoreShortcutEnabled ? "enabled" : "disabled") — \(restoreShortcut.displayString)")
-        
         // Apply saved free tone setting
         ime_free_tone_v2(settings.freeToneEnabled)
         Log.info("Loaded free tone: \(settings.freeToneEnabled ? "enabled" : "disabled")")
@@ -151,12 +198,14 @@ class InputManager: LifecycleManaged {
         ime_instant_restore_v2(settings.instantRestoreEnabled)
         Log.info("Loaded instant restore: \(settings.instantRestoreEnabled ? "enabled" : "disabled")")
 
-        // Feature Gap US1–US5 settings
-        ime_esc_restore_v2(settings.escRestoreEnabled)
+        // Feature Gap US1–US5 settings. Key Restore is Swift-only: the core
+        // esc_restore_enabled flag stays false.
         ime_bracket_shortcuts_v2(settings.bracketShortcutsEnabled)
         ime_foreign_consonants_v2(settings.foreignConsonantsEnabled)
         ime_auto_capitalise_v2(settings.autoCapitaliseEnabled)
         ime_word_history_v2(settings.wordHistoryEnabled)
+        ime_english_priority_v2(settings.englishPriorityEnabled)
+        ime_output_encoding_v2(settings.outputEncoding.rawValue)
         Log.info("Feature Gap settings loaded")
         
         // Load remote desktop mode (determines CGEventTap location)
@@ -185,36 +234,13 @@ class InputManager: LifecycleManaged {
         
         // Note: Accessibility permission is checked in AppDelegate before calling start()
         // No need to check again here to avoid priority inversion issues
-        
-        let eventMask = (1 << CGEventType.keyDown.rawValue) |
-                        (1 << CGEventType.keyUp.rawValue) |
-                        (1 << CGEventType.flagsChanged.rawValue)
 
-        let tapLocation: CGEventTapLocation = useSessionTap ? .cgSessionEventTap : .cghidEventTap
-
-        guard let tap = CGEvent.tapCreate(
-            tap: tapLocation,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(eventMask),
-            callback: { (proxy, type, event, refcon) -> Unmanaged<CGEvent>? in
-                if let observer = refcon {
-                    let mySelf = Unmanaged<InputManager>.fromOpaque(observer).takeUnretainedValue()
-                    return mySelf.handleEvent(event: event, type: type, proxy: proxy)
-                }
-                return Unmanaged.passUnretained(event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            Log.info("Failed to create event tap")
-            return
+        let installed = tapController.install(useSessionTap: useSessionTap) { [weak self] event, type, proxy in
+            guard let self else { return Unmanaged.passUnretained(event) }
+            return self.handleEvent(event: event, type: type, proxy: proxy)
         }
-        
-        self.eventTap = tap
-        self.runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), self.runLoopSource, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        
+        guard installed else { return }
+
         isRunning = true
         Log.info("InputManager started")
         
@@ -224,7 +250,8 @@ class InputManager: LifecycleManaged {
         // Start per-app mode manager
         PerAppModeManagerEnhanced.shared.start()
         
-        // Start input source monitor (auto-disable for non-Latin keyboards)
+        // Start input source monitor (auto-disable for non-Latin keyboards and
+        // Unicode Hex Input)
         InputSourceMonitor.shared.start()
     }
     
@@ -234,15 +261,7 @@ class InputManager: LifecycleManaged {
             return
         }
         
-        if let runLoopSource = self.runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
-            self.runLoopSource = nil // Swift ARC releases the CFRunLoopSource retain here
-        }
-
-        if let eventTap = self.eventTap {
-            CGEvent.tapEnable(tap: eventTap, enable: false)
-            self.eventTap = nil // Swift ARC releases the CFMachPort retain here
-        }
+        tapController.uninstall()
         
         // NOTE: Observers are intentionally NOT unregistered here — see deinit for explanation.
         // Observers must persist across stop()/start() cycles (e.g. remote desktop mode toggle).
@@ -255,7 +274,7 @@ class InputManager: LifecycleManaged {
         
         PerAppModeManagerEnhanced.shared.stop()
         InputSourceMonitor.shared.stop()
-        
+
         isRunning = false
         Log.info("InputManager stopped")
     }
@@ -294,10 +313,14 @@ class InputManager: LifecycleManaged {
         // Monitor both mouseDown and mouseUp to catch clicks and drag-selects
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] _ in
             guard let self = self else { return }
-            
+
+            // Any click can move the caret into unknown text; hold word restore
+            // off until the next real key press.
+            self.skipWordRestoreAfterClick = true
+
             // Only clear buffers if currently focused on text input
             if self.isFocusedOnTextInput {
-                ime_clear_all_v2()
+                engine.clearAll()
                 TextInjector.shared.clearSessionBuffer()
                 Log.info("Mouse click on text input - cleared all buffers")
             } else {
@@ -317,7 +340,7 @@ class InputManager: LifecycleManaged {
             Log.info("Focus moved INTO text input")
         }
     }
-    
+
     // MARK: - Configuration
     
     private func setupObservers() {
@@ -368,23 +391,6 @@ class InputManager: LifecycleManaged {
         }
         ResourceManager.shared.register(observer: toneStyleObserver, identifier: "InputManager.toneStyleObserver")
         
-        // Add observer for restore shortcut changes
-        let restoreShortcutObserver = NotificationCenter.default.addObserver(
-            forName: .restoreShortcutChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
-                let settings = SettingsManager.shared
-                self.restoreShortcutEnabled = settings.restoreShortcutEnabled
-                self.restoreShortcut = settings.restoreShortcut
-                self.restoreTapHistory.removeAll()
-                Log.info("Restore shortcut changed: \(self.restoreShortcutEnabled ? "enabled" : "disabled") — \(self.restoreShortcut.displayString)")
-            }
-        }
-        ResourceManager.shared.register(observer: restoreShortcutObserver, identifier: "InputManager.restoreShortcutObserver")
-        
         // Add observer for instant restore changes
         let instantRestoreObserver = NotificationCenter.default.addObserver(
             forName: .instantRestoreChanged,
@@ -401,14 +407,6 @@ class InputManager: LifecycleManaged {
         ResourceManager.shared.register(observer: instantRestoreObserver, identifier: "InputManager.instantRestoreObserver")
 
         // Feature Gap US1–US5 observers
-        let escRestoreObserver = NotificationCenter.default.addObserver(
-            forName: .escRestoreChanged, object: nil, queue: .main
-        ) { notification in
-            let fromObject = notification.object as? Bool
-            Task { @MainActor in ime_esc_restore_v2(fromObject ?? SettingsManager.shared.escRestoreEnabled) }
-        }
-        ResourceManager.shared.register(observer: escRestoreObserver, identifier: "InputManager.escRestoreObserver")
-
         let bracketShortcutsObserver = NotificationCenter.default.addObserver(
             forName: .bracketShortcutsChanged, object: nil, queue: .main
         ) { notification in
@@ -440,6 +438,22 @@ class InputManager: LifecycleManaged {
             Task { @MainActor in ime_word_history_v2(fromObject ?? SettingsManager.shared.wordHistoryEnabled) }
         }
         ResourceManager.shared.register(observer: wordHistoryObserver, identifier: "InputManager.wordHistoryObserver")
+
+        let englishPriorityObserver = NotificationCenter.default.addObserver(
+            forName: .englishPriorityChanged, object: nil, queue: .main
+        ) { notification in
+            let fromObject = notification.object as? Bool
+            Task { @MainActor in ime_english_priority_v2(fromObject ?? SettingsManager.shared.englishPriorityEnabled) }
+        }
+        ResourceManager.shared.register(observer: englishPriorityObserver, identifier: "InputManager.englishPriorityObserver")
+
+        let outputEncodingObserver = NotificationCenter.default.addObserver(
+            forName: .outputEncodingChanged, object: nil, queue: .main
+        ) { notification in
+            let raw = notification.object as? Int ?? SettingsManager.shared.outputEncoding.rawValue
+            Task { @MainActor in ime_output_encoding_v2(raw) }
+        }
+        ResourceManager.shared.register(observer: outputEncodingObserver, identifier: "InputManager.outputEncodingObserver")
 
         // Add observer for shortcut changes
         let shortcutObserver = NotificationCenter.default.addObserver(
@@ -485,16 +499,14 @@ class InputManager: LifecycleManaged {
     }
     
     func setEnabled(_ enabled: Bool) {
-        let settings = SettingsManager.shared
-
         // Exit free diacritic mode when IME is disabled
         if !enabled && freeDiacriticMode {
             freeDiacriticMode = false
             ime_instant_restore_v2(settings.instantRestoreEnabled)
-            ime_clear_all_v2()
+            engine.clearAll()
         }
 
-        // Update SettingsManager
+        // Persist via the injected seam (never SettingsManager.shared here)
         settings.setEnabled(enabled)
 
         // Update Rust engine
@@ -502,23 +514,25 @@ class InputManager: LifecycleManaged {
         
         // Clear buffer when toggling (only if InputManager is running)
         if isRunning {
-            ime_clear_v2()
+            engine.clearBuffer()
         }
         
         Log.info("IME \(enabled ? "enabled" : "disabled")")
         
         // Update per-app state if smart mode is enabled
-        if settings.smartModeEnabled {
-            PerAppModeManagerEnhanced.shared.setStateForCurrentApp(enabled)
-        }
+        modePolicy.noteEnabledChange(enabled)
     }
     
     func toggleEnabled() {
-        setEnabled(!SettingsManager.shared.isEnabled)
+        setEnabled(!settings.isEnabled)
     }
     
     func setInputMethod(_ method: Int) {
-        SettingsManager.shared.setInputMethod(method)
+        guard method == 0 || method == 1 else {
+            Log.error("Invalid input method: \(method)")
+            return
+        }
+        settings.setInputMethod(method)
         ime_method_v2(UInt8(method))
 
         // Sprint D (T6.3): load data-driven InputMethodConfig via new FFI endpoint
@@ -534,20 +548,20 @@ class InputManager: LifecycleManaged {
     }
     
     func setModernToneStyle(_ modern: Bool) {
-        SettingsManager.shared.setModernToneStyle(modern)
+        settings.setModernToneStyle(modern)
         ime_modern_v2(modern)
         Log.info("Modern tone style: \(modern ? "enabled" : "disabled")")
     }
     
     func setInstantRestore(_ enabled: Bool) {
-        SettingsManager.shared.setInstantRestoreEnabled(enabled)
+        settings.setInstantRestoreEnabled(enabled)
         ime_instant_restore_v2(enabled)
         Log.info("Instant auto-restore: \(enabled ? "enabled" : "disabled")")
     }
     
     func reloadShortcuts() {
         // Sync all shortcuts from SettingsManager to the engine
-        SettingsManager.shared.syncShortcutsToEngine()
+        settings.syncShortcutsToEngine()
         Log.info("Shortcuts reloaded via SettingsManager sync")
     }
     
@@ -558,10 +572,8 @@ class InputManager: LifecycleManaged {
         // tapDisabledByTimeout (0xFFFFFFFE): macOS disabled tap because callback was too slow.
         // Re-enable immediately to resume key capture.
         if type.rawValue == 0xFFFFFFFE {
-            if let tap = eventTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                Log.warning("CGEventTap disabled by timeout — re-enabled")
-            }
+            tapController.reenable()
+            Log.warning("CGEventTap disabled by timeout — re-enabled")
             return nil
         }
         // tapDisabledByUserInput (0xFFFFFFFF): accessibility permission was revoked.
@@ -601,35 +613,64 @@ class InputManager: LifecycleManaged {
 
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
-        
-        // 4. Check for toggle shortcut (default: Control+Space)
-        if currentShortcut.matches(keyCode: keyCode, flags: flags) {
+
+        // Single restore trigger, gated like the rest of the keyDown path so an
+        // excluded app or the toggle chord never restores first. The cheap chord
+        // test runs before the passthrough check (an AX-on-cache-miss lookup) so
+        // ordinary keydowns never touch it. Passthrough covers iPhone Mirroring;
+        // remote-desktop mode is a tap-location toggle, not a method. When the key
+        // matches and the engine has something to undo, replace the composed text
+        // and swallow the key; otherwise fall through so the key behaves normally
+        // (e.g. empty ESC). Fall-through is intentional: restoreToRaw() resets
+        // engine state even when it returns no text or backspaces.
+        let restoreSettings = SettingsManager.shared
+        if settings.isEnabled,
+           keyRestoreShouldAttempt(
+               enabled: restoreSettings.keyRestoreEnabled,
+               shortcut: restoreSettings.keyRestoreShortcut,
+               keyCode: keyCode,
+               flags: flags
+           ),
+           !matchesToggleShortcut(
+               primary: currentShortcut,
+               secondary: currentSecondaryShortcut,
+               keyCode: keyCode,
+               flags: flags
+           ),
+           !InputSourceMonitor.shared.shouldSkipVietnameseProcessing(),
+           detectMethod().0 != .passthrough {
+            do {
+                let result = try RustBridgeV2.shared.restoreToRaw()
+                if restoreShouldConsume(text: result.text, backspaceCount: result.backspaceCount) {
+                    injectText(result.text, backspaces: result.backspaceCount, proxy: proxy)
+                    Log.info("Key restore triggered: bs=\(result.backspaceCount), text='\(result.text)'")
+                    return nil
+                }
+            } catch {
+                Log.error("Key restore failed: \(error)")
+            }
+        }
+
+        // KeyDown decision order lives in InputPipeline (pure, unit-pinned);
+        // side effects stay here so behavior is unchanged.
+        switch pipeline.handle(keyCode: keyCode, flags: flags) {
+        case .toggle:
             toggleEnabled()
             Log.info("Toggle shortcut triggered: \(currentShortcut.displayString)")
             return nil // Swallow event
-        }
-        
-        // 5. If IME is disabled, pass through
-        guard SettingsManager.shared.isEnabled else {
-            ime_clear_all_v2()
+        case .passthrough(let clearAll):
+            if clearAll {
+                engine.clearAll()
+            }
             return Unmanaged.passUnretained(event)
-        }
-        
-        // 5.1. Check if Vietnamese is temporarily disabled due to non-Latin input source
-        if InputSourceMonitor.shared.shouldSkipVietnameseProcessing() {
-            ime_clear_all_v2()
-            return Unmanaged.passUnretained(event)
-        }
-        
-        // 6. Ignore events with command/control/option modifiers (except Shift)
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) {
+        case .modifierBypass:
             // Clear ALL state on modifier shortcuts (selection-delete, Cmd+A, Cmd+V, etc.)
             // This prevents stale buffer content from appearing after selection operations
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
             }
-            ime_clear_all_v2()
+            engine.clearAll()
 
             // Cmd+Space (Spotlight) or Option+Space (Raycast/Alfred):
             // Spotlight/Raycast opens on keyDown — by the time this async block runs on the
@@ -644,100 +685,47 @@ class InputManager: LifecycleManaged {
             }
 
             return Unmanaged.passUnretained(event)
-        }
-
-        // 6.1. Check for passthrough mode (iPhone Mirroring, games)
-        let (method, _) = detectMethod()
-        if method == .passthrough {
-            // Pass through without IME processing - remote device/game handles input
-            return Unmanaged.passUnretained(event)
-        }
-        
-        // 7. Handle ESC key for word restoration
-        if keyCode == 53 { // ESC key
-            let (text, backspace, consumed) = ime_key_v2(UInt16(keyCode), false, false)
+        case .esc:
+            let (text, backspace, consumed) = engine.processKey(UInt16(keyCode), caps: false, ctrl: false)
             if consumed {
                 injectText(text, backspaces: backspace, proxy: proxy)
                 return nil
             }
-        }
-        
-        // 8. Handle navigation keys (clear composition and pass through)
-        let navigationKeys: Set<UInt16> = [
-            36,  // Return
-            76,  // Enter
-            48,  // Tab
-            123, // Left arrow
-            124, // Right arrow
-            125, // Down arrow
-            126  // Up arrow
-        ]
-        
-        if navigationKeys.contains(keyCode) {
+            // Unconsumed ESC is not a navigation key (53 ∉ navigationKeys),
+            // so it always goes to the engine.
+            return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
+        case .navigation:
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
             }
-            ime_clear_all_v2()
+            engine.clearAll()
             return Unmanaged.passUnretained(event)
+        case .engine:
+            return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
         }
-        
-        // 9. Process with Rust engine
-        return processKeyWithEngine(keyCode: keyCode, flags: flags, proxy: proxy, event: event)
     }
     
     private func handleFlagsChanged(event: CGEvent, proxy: CGEventTapProxy) -> Unmanaged<CGEvent>? {
         let flags = event.flags
         let keyCode: UInt16 = 0xFFFF // Sentinel for modifier-only shortcuts
-        let now = ProcessInfo.processInfo.systemUptime
-
-        // Configurable restore shortcut detection
-        if restoreShortcutEnabled {
-            let modifiers = flags.intersection(RestoreHotkey.allowedModifiers)
-            if !modifiers.isEmpty {
-                // Record this modifier tap
-                restoreTapHistory.append((flags: modifiers.rawValue, time: now))
-                
-                // Trim old taps beyond the interval
-                let interval = restoreShortcut.tapInterval
-                restoreTapHistory = restoreTapHistory.filter { now - $0.time < interval * Double(restoreShortcut.tapCount) }
-                
-                // Check if the last N taps match the shortcut
-                let needed = restoreShortcut.keys
-                if restoreTapHistory.count >= needed.count {
-                    let recent = restoreTapHistory.suffix(needed.count)
-                    let matches = zip(recent, needed).allSatisfy { tap, key in
-                        tap.flags == key.flags
-                    }
-                    // Check timing: consecutive taps within interval
-                    let timingOk: Bool
-                    if recent.count > 1 {
-                        let times = Array(recent.map(\.time))
-                        timingOk = zip(times.dropFirst(), times).allSatisfy { $0 - $1 < interval }
-                    } else {
-                        timingOk = true
-                    }
-                    
-                    if matches && timingOk {
-                        restoreTapHistory.removeAll()
-                        performRestoreToRaw(proxy: proxy)
-                        return nil // Swallow event
-                    }
-                }
-            } else {
-                // Modifier released — keep history for multi-tap detection
-            }
-        }
 
         // Ignore if no supported modifier is active
         if flags.intersection(KeyboardShortcut.allowedFlags).isEmpty {
             return Unmanaged.passUnretained(event)
         }
 
-        // Trigger toggle when current shortcut is modifier-only and matches flags
-        if currentShortcut.isModifierOnly && currentShortcut.matches(keyCode: keyCode, flags: flags) {
+        // Trigger toggle when the primary or second shortcut is modifier-only and matches flags
+        let matchedToggle = matchesToggleShortcut(
+            primary: currentShortcut,
+            secondary: currentSecondaryShortcut,
+            keyCode: keyCode,
+            flags: flags
+        )
+        if matchedToggle,
+           currentShortcut.isModifierOnly || (currentSecondaryShortcut?.isModifierOnly ?? false) {
             toggleEnabled()
-            Log.info("Toggle shortcut (modifier-only) triggered: \(currentShortcut.displayString)")
+            Log.info("Toggle shortcut (modifier-only) triggered")
             return nil // Swallow event
         }
 
@@ -745,41 +733,27 @@ class InputManager: LifecycleManaged {
         let pureControl = flags.contains(.maskControl)
             && !flags.contains(.maskCommand)
             && !flags.contains(.maskAlternate)
-        if pureControl {
+        if shouldToggleFreeDiacritic(pureControl: pureControl, matchedToggle: matchedToggle) {
             freeDiacriticMode.toggle()
             if freeDiacriticMode {
                 ime_instant_restore_v2(false)
                 Log.info("Free diacritic mode ON")
             } else {
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
-                ime_clear_all_v2()
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
+                engine.clearAll()
                 Log.info("Free diacritic mode OFF")
             }
         } else if flags.contains(.maskCommand) || flags.contains(.maskAlternate) {
             if freeDiacriticMode {
                 freeDiacriticMode = false
-                ime_instant_restore_v2(SettingsManager.shared.instantRestoreEnabled)
-                ime_clear_all_v2()
+                ime_instant_restore_v2(settings.instantRestoreEnabled)
+                engine.clearAll()
                 Log.info("Free diacritic mode cancelled by Cmd/Opt")
             }
         }
 
         return Unmanaged.passUnretained(event)
     }
-    
-    /// Perform restore-to-raw: replace current Vietnamese text with raw ASCII input
-    private func performRestoreToRaw(proxy: CGEventTapProxy) {
-        do {
-            let result = try RustBridgeV2.shared.restoreToRaw()
-            if !result.text.isEmpty || result.backspaceCount > 0 {
-                injectText(result.text, backspaces: result.backspaceCount, proxy: proxy)
-                Log.info("Restore shortcut triggered: bs=\(result.backspaceCount), text='\(result.text)'")
-            }
-        } catch {
-            Log.error("Restore to raw failed: \(error)")
-        }
-    }
-
     
     private func processKeyWithEngine(keyCode: UInt16, flags: CGEventFlags, proxy: CGEventTapProxy, event: CGEvent) -> Unmanaged<CGEvent>? {
         // IMPORTANT:
@@ -808,7 +782,14 @@ class InputManager: LifecycleManaged {
         let caps = capsLock != shift
         
         let ctrl = flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate)
-        
+
+        // Only a real typing key ends the post-click word-restore hold-off. Backspace,
+        // forward-delete, arrows and shortcut chords must leave it set so the next
+        // Backspace still skips (the hold-off is not about text being present).
+        if shouldResetWordRestoreSkip(keyCode: keyCode, hasShortcutModifier: ctrl) {
+            skipWordRestoreAfterClick = false
+        }
+
         Log.key(keyCode, "Processing")
         
         // Special handling for backspace: coalesce rapid deletes to fix flicker
@@ -821,10 +802,11 @@ class InputManager: LifecycleManaged {
         // Clear engine buffer on non-DELETE keys
         
         // Call Rust engine for other keys (use extended API to preserve Shift state)
-        // Respect SettingsManager: only treat Shift as special for engine when user enabled Shift+Backspace
-        // Only let the Rust engine treat Shift specially when the user enabled Shift+Backspace.
-        let useShiftForEngine = (shift && SettingsManager.shared.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = ime_key_ext_v2(UInt16(keyCode), caps, ctrl, useShiftForEngine)
+        // Letters already carry uppercase intent in `caps`; Shift matters for symbols
+        // (Shift+9 → "(") so the engine can break the word there.
+        // Shift+Backspace has its own setting-gated path in handleDeleteKey.
+        let useShiftForEngine = shift && !KeyCodeSets.letters.contains(CGKeyCode(keyCode))
+        let (text, backspace, consumed, keyConsumed) = engine.processKeyExt(UInt16(keyCode), caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed the key
         if !consumed {
@@ -833,7 +815,7 @@ class InputManager: LifecycleManaged {
             // the next word. Bracket keys are excluded (double-press detection needs state).
             let isBracketKey = (keyCode == KeyCodes.lbracket || keyCode == KeyCodes.rbracket)
             if keyCode.isBreakKey && !isBracketKey {
-                ime_clear_v2()
+                engine.clearBuffer()
             }
             Log.skip()
             return Unmanaged.passUnretained(event)
@@ -850,21 +832,26 @@ class InputManager: LifecycleManaged {
         // Inject replacement text using per-app injection dispatch
         Log.info("DEBUG: injecting bs=\(backspace), text='\(text)'")
         injectText(text, backspaces: backspace, proxy: proxy)
+
+        // A boundary restore (e.g. "dxc" + ".") returns the restored word without
+        // the punctuation; post it after the replacement so it still lands, in order.
+        if shouldPostBreakKey(keyCode, shift: useShiftForEngine, keyConsumed: keyConsumed) {
+            TextInjector.shared.postBreakKey(keyCode: CGKeyCode(keyCode), shift: useShiftForEngine)
+        }
         
         // FIX: Clear buffer after break keys (punctuation) to prevent issues like "d-d" -> "dđ"
         // Break keys reset composition context, so buffer should be cleared.
         // EXCEPTION: bracket keys ([, ]) must NOT clear when handled as shortcuts — the engine
         // stores `last_bracket_key` to detect double-press ([[ → [, ]] → ]). Calling
-        // ime_clear_v2() after the first [ would wipe that state before the second [ arrives.
+        // engine.clearBuffer() after the first [ would wipe that state before the second [ arrives.
         let isBracketKey = (keyCode == KeyCodes.lbracket || keyCode == KeyCodes.rbracket)
         if keyCode.isBreakKey && !isBracketKey {
-            ime_clear_v2()
+            engine.clearBuffer()
             Log.info("Cleared buffer after break key: \(keyCode)")
         }
         
-        // NOTE: Do NOT clear buffer after axDirect/emptyCharPrefix injection.
+        // NOTE: Do NOT clear buffer after emptyCharPrefix injection.
         // The engine must retain composition state for multi-keystroke words (e.g., "dd"→"đ", "viets"→"viết").
-        // AX injection correctly handles autocomplete by reading current field state on each keystroke.
         
         // Swallow the original event
         return nil
@@ -875,58 +862,7 @@ class InputManager: LifecycleManaged {
     /// Dispatch text injection to the appropriate strategy based on per-app profile.
     /// Call sites should prefer this over calling TextInjector directly for transform output.
     private func injectText(_ text: String, backspaces: Int, proxy: CGEventTapProxy) {
-        let bundleId = PerAppModeManagerEnhanced.shared.currentBundleId ?? ""
-        let profile = PerAppInjectionManager.shared.profile(for: bundleId)
-
-        switch profile.injectionMethod {
-        case .auto, .fast:
-            injectFast(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        case .slow:
-            injectFast(text, backspaces: backspaces, delays: DelayPreset.medium.delays, proxy: proxy)
-        case .charByChar:
-            injectCharByChar(text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        case .selection:
-            if backspaces == 0 {
-                injectFast(text, backspaces: 0, delays: profile.delayPreset.delays, proxy: proxy)
-            } else {
-                TextInjector.shared.injectViaSelection(bs: backspaces, text: text, delays: profile.delayPreset.delays)
-            }
-        case .emptyCharPrefix:
-            injectFast("\u{200B}" + text, backspaces: backspaces, delays: profile.delayPreset.delays, proxy: proxy)
-        }
-    }
-
-    /// Fast injection: send backspaces then full text string (existing strategy).
-    private func injectFast(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
-        let (method, _) = detectMethod()
-        TextInjector.shared.injectSync(
-            bs: backspaces,
-            text: text,
-            method: method,
-            delays: delays,
-            proxy: proxy
-        )
-    }
-
-    /// Char-by-char injection: send backspaces first, then each character individually.
-    private func injectCharByChar(_ text: String, backspaces: Int, delays: (UInt32, UInt32, UInt32), proxy: CGEventTapProxy) {
-        // First clear old text with backspaces (inject empty text to just send bs)
-        if backspaces > 0 {
-            injectFast("", backspaces: backspaces, delays: delays, proxy: proxy)
-        }
-        // Then inject each character individually
-        for scalar in text.unicodeScalars {
-            let source = CGEventSource(stateID: .hidSystemState)
-            if let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true) {
-                // keyboardSetUnicodeString expects UniChar (UInt16 / UTF-16), not UInt32
-                var utf16 = Array(String(scalar).utf16)
-                event.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
-                event.setIntegerValueField(.eventSourceUserData, value: kEventMarker)
-                let targetTap: CGEventTapLocation = useSessionTap ? .cgSessionEventTap : .cghidEventTap
-                event.post(tap: targetTap)
-            }
-            usleep(delays.2)
-        }
+        injectionCoordinator.inject(text, backspaces: backspaces, proxy: proxy)
     }
 
     // MARK: - DELETE Key Handling
@@ -943,11 +879,11 @@ class InputManager: LifecycleManaged {
         let rightIsDown = CGEventSource.keyState(.combinedSessionState, key: rightShiftKey)
         let shiftActive = shift || leftIsDown || rightIsDown
 
-        if shiftActive && SettingsManager.shared.shiftBackspaceEnabled {
+        if shiftActive && settings.shiftBackspaceEnabled {
             guard let src = CGEventSource(stateID: .privateState) else { return }
             
             // Clear engine buffer since we're deleting the entire word
-            ime_clear_all_v2()
+            engine.clearAll()
             
             // Send Option+Backspace (native macOS word delete)
             TextInjector.shared.postKey(51, source: src, flags: .maskAlternate, proxy: proxy)
@@ -957,8 +893,8 @@ class InputManager: LifecycleManaged {
         
         // Process DELETE through Rust engine (use extended API to preserve Shift state)
         // When processing DELETE, ensure engine sees Shift only if feature enabled
-        let useShiftForEngine = (shiftActive && SettingsManager.shared.shiftBackspaceEnabled)
-        let (text, backspace, consumed) = ime_key_ext_v2(51, caps, ctrl, useShiftForEngine)
+        let useShiftForEngine = (shiftActive && settings.shiftBackspaceEnabled)
+        let (text, backspace, consumed, _) = engine.processKeyExt(51, caps: caps, ctrl: ctrl, shift: useShiftForEngine)
         
         // Check if engine consumed and has content to replace
         if consumed {
@@ -979,9 +915,13 @@ class InputManager: LifecycleManaged {
             }
         }
         
-        // Engine has no content - log candidate word for future buffer-restore feature
-        if let word = getWordToRestoreOnBackspace() {
-            Log.info("DELETE: engine empty, candidate restore word='\(word)' (not yet wired)")
+        // Engine has no content. If word history is on and the cursor sits right
+        // after a single space/punctuation, re-parse the previous word into the
+        // engine so the next backspace edits that word instead of the raw text.
+        if settings.wordHistoryEnabled, !skipWordRestoreAfterClick,
+           let word = getWordToRestoreOnBackspace(),
+           RustBridgeV2.shared.restoreWord(word) {
+            Log.info("DELETE: restored word '\(word)' into engine")
         }
 
         // Pass through single backspace
@@ -1029,11 +969,11 @@ class InputManager: LifecycleManaged {
 
 extension InputManager {
     func getCurrentState() -> Bool {
-        return SettingsManager.shared.isEnabled
+        return settings.isEnabled
     }
     
     func clearComposition() {
-        ime_clear_v2()
+        engine.clearBuffer()
     }
     
     func getCurrentShortcut() -> KeyboardShortcut {
@@ -1045,13 +985,77 @@ extension InputManager {
         shortcut.save()
     }
     
-    func setRestoreShortcutEnabled(_ enabled: Bool) {
-        SettingsManager.shared.setRestoreShortcutEnabled(enabled)
-        restoreShortcutEnabled = enabled
-    }
-    
     func setFreeTone(_ enabled: Bool) {
-        SettingsManager.shared.setFreeToneEnabled(enabled)
+        settings.setFreeToneEnabled(enabled)
         ime_free_tone_v2(enabled)
     }
+}
+
+// MARK: - Key Restore
+
+/// The restore key acts only while the feature is on and the exact chord matches.
+/// Whether the key is consumed depends on the payload, not on this decision.
+func keyRestoreShouldAttempt(enabled: Bool,
+                             shortcut: KeyboardShortcut,
+                             keyCode: UInt16,
+                             flags: CGEventFlags) -> Bool {
+    enabled && matchesKeyRestore(shortcut, keyCode: keyCode, flags: flags)
+}
+
+/// Swallow the restore key only when the engine actually had something to undo.
+func restoreShouldConsume(text: String, backspaceCount: Int) -> Bool {
+    !text.isEmpty || backspaceCount > 0
+}
+
+// MARK: - Word Restore Extraction
+
+/// Whether a key press ends the post-click hold-off on word restore.
+///
+/// Only keys that type a character (letters, digits, punctuation, space) count.
+/// Deletions, arrows/navigation, function keys and shortcut chords do not.
+func shouldResetWordRestoreSkip(keyCode: UInt16, hasShortcutModifier: Bool) -> Bool {
+    guard !hasShortcutModifier else { return false }
+    let code = CGKeyCode(keyCode)
+    return code.isNumber || code.isPunctuation
+        || code == KeyCodes.space
+        || KeyCodeSets.letters.contains(code)
+}
+
+/// Extract the word whose trailing separator (space/punctuation) is about to be
+/// deleted. Pure: no accessibility calls, so it can be unit-tested.
+///
+/// `at` is the 1-based accessibility insertion point, so the character directly
+/// before the cursor is `text[at - 2]`. Returns nil unless the cursor sits right
+/// after a single separator and the preceding run looks Vietnamese.
+nonisolated func wordBeforeCursor(in text: String, at cursor: Int) -> String? {
+    let chars = Array(text)
+    guard cursor >= 2, cursor - 1 <= chars.count else { return nil }
+
+    let beforeCursor = chars[cursor - 2]
+    guard beforeCursor.isWhitespace || beforeCursor.isPunctuation else { return nil }
+
+    // Step back over punctuation (e.g. "hello, ") but stop at the word.
+    var wordEnd = cursor - 2
+    while wordEnd > 0 && chars[wordEnd - 1].isPunctuation {
+        wordEnd -= 1
+    }
+    // A second separator before the word (e.g. two trailing spaces) means the
+    // cursor is not at the word boundary.
+    guard wordEnd > 0, !chars[wordEnd - 1].isWhitespace else { return nil }
+
+    var wordStart = wordEnd
+    while wordStart > 0 && !chars[wordStart - 1].isWhitespace && !chars[wordStart - 1].isPunctuation {
+        wordStart -= 1
+    }
+
+    let word = String(chars[wordStart..<wordEnd])
+    guard !word.isEmpty else { return nil }
+
+    let hasVietnameseDiacritics = word.contains { c in
+        c.unicodeScalars.first.map { $0.value >= 0x00C0 && $0.value <= 0x1EF9 } ?? false
+    }
+    let isPureASCIILetters = word.allSatisfy { $0.isLetter && $0.isASCII }
+
+    guard hasVietnameseDiacritics || isPureASCIILetters else { return nil }
+    return word
 }

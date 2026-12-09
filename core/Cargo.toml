@@ -1,9 +1,9 @@
 [package]
 name = "goxviet-core"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2021"
 authors = ["nihmtaho"]
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "Gõ Việt - Vietnamese input method core engine"
 
 [lib]
@@ -27,11 +27,15 @@ serial_test = "3.0"
 criterion = { version = "0.5", features = ["html_reports"] }
 
 [profile.release]
-opt-level = "z"          # Optimize for size
+# Latency is the product: opt-level="z" measured 3752 ns/key against 1288 ns/key
+# at opt-level=3 on benches/keystroke_bench.rs (2026-12-07).
+opt-level = 3
 lto = true               # Link-time optimization
 codegen-units = 1        # Better optimization
-strip = false            # Keep symbols for debugging
-panic = "abort"          # Smaller binary
+strip = false            # Keep symbols for crash reports
+# No `panic = "abort"`: the FFI boundary relies on `catch_unwind`, and abort
+# makes every one of those guards a no-op. Keep unwinding so a panic is caught
+# and returned as a status code instead of killing the host app.
 
 [profile.dev]
 opt-level = 0            # Fast compilation
@@ -46,7 +50,7 @@ name = "memory_bench"
 harness = false
 
 [[bench]]
-name = "english_detection_bench"
+name = "keystroke_bench"
 harness = false
 
 [[bench]]
@@ -59,6 +63,10 @@ harness = false
 
 [[bench]]
 name = "clean_arch_bench"
+harness = false
+
+[[bench]]
+name = "clean_arch_ffi_bench"
 harness = false
 
 [[bench]]

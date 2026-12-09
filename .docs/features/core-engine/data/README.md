@@ -1,79 +1,64 @@
-# English Dictionary Data (Text Format)
+# English Dictionary Tooling Artifacts (Generated)
 
 ## Overview
 
-This directory contains decoded text versions of the binary English word dictionaries used by GoxViet's English detection engine. These files were decoded from the binary format stored in `core/src/engine_v2/english/data/`.
+This directory contains **generated tooling artifacts, not runtime data**.
 
-## Files
+`common_2chars.txt` … `common_8chars.txt` are the human-readable text side of the
+English-dictionary pipeline driven by [`scripts/manage_dict.py`](../../../../scripts/manage_dict.py).
+Their engine-side binary counterparts are
+`core/src/infrastructure/adapters/validation/english/data/common_2chars.bin` …
+`common_8chars.bin`.
 
-The dictionaries are organized by word length:
+Both sides are produced/refreshed by the dictionary tooling:
 
-| File | Description | Word Count |
-| ---- | ----------- | ---------- |
-| `common_2chars.txt` | 2-character English words | 461 |
-| `common_3chars.txt` | 3-character English words | 3,975 |
-| `common_4chars.txt` | 4-character English words | 5,866 |
-| `common_5chars.txt` | 5-character English words | 9,700 |
-| `common_6chars.txt` | 6-character English words | 12,923 |
-| `common_7chars.txt` | 7-character English words | 14,116 |
-| `common_8chars.txt` | 8-character English words | 13,074 |
-| `common_9chars.txt` | 9-character English words | 10,883 |
-| `common_11chars.txt` | 11-character English words | 5,837 |
-| `common_12chars.txt` | 12-character English words | 3,762 |
-| `common_13chars.txt` | 13-character English words | 2,364 |
-| `common_14chars.txt` | 14-character English words | 1,264 |
-| `common_15chars.txt` | 15-character English words | 721 |
-| `common_16chars.txt` | 16-character English words | 317 |
+| Command | Effect on these artifacts |
+| ------- | ------------------------- |
+| `manage_dict.py sync` (also run by `add` / `remove` / `update`) | Regenerates every `.bin` from the whitelist plus these `.txt` files, then rewrites the `.txt` files from the `.bin` files |
+| `manage_dict.py reverse-sync` | Rewrites the `.bin` files from the `.txt` files (skips lengths whose `.txt` file is absent) |
 
-**Total:** 85,263 English words
+## These are not used by the runtime
 
-## Binary Format
+Since v2.0.11 the engine performs **phonotactic-only English detection** and does **not**
+load these files. `rg 'common_[2-8]chars' core/src` returns no references — only this
+documentation and the tooling mention them. Runtime English detection uses:
 
-The original binary files store words as sequences of key codes (u16, little-endian), based on the key mapping from `core/src/engine_v2/english/keys.rs`:
+- the 18k-word merged list `core/src/data/english_dict_merged.txt` (compiled in via
+  `include_str!` and wrapped by `EnglishDictAdapter`), and
+- phonotactic analysis (`core/src/infrastructure/adapters/validation/english/phonotactic.rs`).
 
-```rust
-KEY_MAP = {
-    'a': 0, 's': 1, 'd': 2, 'f': 3, 'h': 4, 'g': 5, 'z': 6, 'x': 7, 
-    'c': 8, 'v': 9, 'b': 11, 'q': 12, 'w': 13, 'e': 14, 'r': 15, 
-    'y': 16, 't': 17, 'o': 31, 'u': 32, 'i': 34, 'p': 35, 'l': 37, 
-    'j': 38, 'k': 40, 'n': 45, 'm': 46
-}
-```
+## Release-note reconciliation
 
-Each word is encoded as N key codes (where N is the word length), sorted by key sequence for efficient binary search during lookup.
+`.release-notes/release_note_2.0.13.md` (see also `CHANGELOG.md`, PR #65) records the
+deletion of the **original full dictionaries** — `common_2chars.txt` …
+`common_16chars.txt` (~85k words), their 15 `.bin` counterparts, and
+`core/data/EnglishWords.txt` — after the switch to phonotactic-only detection. Those large
+legacy dictionaries remain deleted (note that the 9-16 length range is still absent).
 
-## Word Selection
+The small files present today are **regenerated tooling outputs** of the current
+`manage_dict.py` workflow (currently derived from `scripts/dict_config/whitelist.txt`).
+They are kept in the tracked tree deliberately as **explicit `manage_dict.py` tooling
+artifacts**. The historical release note is never edited; this section documents why both
+statements are true: the original dictionaries were deleted, and the current files are
+tool-generated artifacts rather than engine data.
 
-These words were carefully selected from English corpora with the following filters:
+## Binary format
 
-1. **Manual Blacklist:** Telex keys, tones, and common Vietnamese-English conflicts
-2. **Conflict Check:** Excludes words that transform into valid Vietnamese unigrams
-3. **Heuristic Filters:** Removes unlikely English words (e.g., ending in 'j', 'z', invalid 'f' patterns)
+The `.bin` files store words as little-endian `u16` key codes, sorted by key sequence for
+efficient binary search. The key map lives in `scripts/generate_binary_dict.py` (`KEY_MAP`)
+and its inverse in `scripts/decode_dictionary.py` (`KEY_MAP_INV`).
 
-See `generate_optimized_dictionary.py` for the complete selection logic.
-
-## Usage
-
-These text files are for human reference only. The engine loads the binary versions directly for performance:
-
-- **O(log n) lookup** via binary search on sorted key sequences
-- **Minimal memory footprint** (compressed u16 encoding)
-- **Zero allocations** during lookup
-
-To regenerate the binary files from source, run:
+## Regenerating
 
 ```bash
-python3 generate_optimized_dictionary.py
-```
+# whitelist/blacklist driven (text + binaries)
+./scripts/manage_dict.py sync
 
-To decode binary files back to text (this directory):
-
-```bash
-python3 /tmp/decode_bin_dict.py
+# text -> binaries only
+./scripts/manage_dict.py reverse-sync
 ```
 
 ## See Also
 
-- [Engine V2 English Detection](../engine_v2/english.md)
-- [Vietnamese-English Bilingual Logic](../../../ADDING_ENGLISH_WORDS.md)
-- Source code: `core/src/engine_v2/english/`
+- [Dictionary Management Guide](./GUIDE.md)
+- [Engine v2 English Detection](../engine_v2/english.md)

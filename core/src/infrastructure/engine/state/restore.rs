@@ -45,8 +45,8 @@ pub fn build_raw_output(raw_input: &RawInputBuffer) -> Vec<char> {
 
     // OPTIMIZATION: Pre-allocate with exact capacity
     let mut out = Vec::with_capacity(len);
-    for (key, caps) in raw_input.iter() {
-        if let Some(ch) = utils::key_to_char(key, caps) {
+    for (key, caps, shift) in raw_input.iter() {
+        if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
             out.push(ch);
         }
     }
@@ -78,8 +78,8 @@ pub fn build_raw_output_from(raw_input: &RawInputBuffer, from_pos: usize) -> Vec
     let mut out = Vec::with_capacity(len - from_pos);
 
     // OPTIMIZATION: Use skip() instead of enumerate + continue
-    for (key, caps) in raw_input.iter().skip(from_pos) {
-        if let Some(ch) = utils::key_to_char(key, caps) {
+    for (key, caps, shift) in raw_input.iter().skip(from_pos) {
+        if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
             out.push(ch);
         }
     }
@@ -159,8 +159,8 @@ pub fn auto_restore_english(buf: &Buffer, raw_input: &RawInputBuffer) -> Result 
     // OPTIMIZATION: Pre-allocate with capacity for raw + space
     let mut raw_chars = Vec::with_capacity(raw_input.len() + 1);
 
-    for (key, caps) in raw_input.iter() {
-        if let Some(ch) = utils::key_to_char(key, caps) {
+    for (key, caps, shift) in raw_input.iter() {
+        if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
             raw_chars.push(ch);
         }
     }
@@ -215,8 +215,8 @@ pub fn instant_restore_english(buf: &Buffer, raw_input: &RawInputBuffer) -> Resu
     // OPTIMIZATION: Pre-allocate with exact capacity
     let mut raw_chars = Vec::with_capacity(raw_input.len());
 
-    for (key, caps) in raw_input.iter() {
-        if let Some(ch) = utils::key_to_char(key, caps) {
+    for (key, caps, shift) in raw_input.iter() {
+        if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
             raw_chars.push(ch);
         }
     }
@@ -273,8 +273,8 @@ pub fn restore_to_raw(buf: &Buffer, raw_input: &RawInputBuffer) -> Result {
     // OPTIMIZATION: Pre-allocate with exact capacity
     let mut raw_chars = Vec::with_capacity(raw_input.len());
 
-    for (key, caps) in raw_input.iter() {
-        if let Some(ch) = utils::key_to_char(key, caps) {
+    for (key, caps, shift) in raw_input.iter() {
+        if let Some(ch) = utils::key_to_char_ext(key, caps, shift) {
             raw_chars.push(ch);
         }
     }
@@ -308,10 +308,10 @@ mod tests {
         buf
     }
 
-    fn make_raw_input(keys_list: &[(u16, bool)]) -> RawInputBuffer {
+    fn make_raw_input(keys_list: &[(u16, bool, bool)]) -> RawInputBuffer {
         let mut raw = RawInputBuffer::new();
-        for &(key, caps) in keys_list {
-            raw.push(key, caps);
+        for &(key, caps, shift) in keys_list {
+            raw.push(key, caps, shift);
         }
         raw
     }
@@ -319,10 +319,10 @@ mod tests {
     #[test]
     fn test_build_raw_output() {
         let raw = make_raw_input(&[
-            (keys::T, false),
-            (keys::E, false),
-            (keys::X, false),
-            (keys::T, false),
+            (keys::T, false, false),
+            (keys::E, false, false),
+            (keys::X, false, false),
+            (keys::T, false, false),
         ]);
         let output = build_raw_output(&raw);
         assert_eq!(output, vec!['t', 'e', 'x', 't']);
@@ -330,9 +330,20 @@ mod tests {
 
     #[test]
     fn test_build_raw_output_with_caps() {
-        let raw = make_raw_input(&[(keys::T, true), (keys::E, false), (keys::S, false)]);
+        let raw = make_raw_input(&[
+            (keys::T, true, false),
+            (keys::E, false, false),
+            (keys::S, false, false),
+        ]);
         let output = build_raw_output(&raw);
         assert_eq!(output, vec!['T', 'e', 's']);
+    }
+
+    #[test]
+    fn test_build_raw_output_with_shift_symbol() {
+        let raw = make_raw_input(&[(keys::N2, false, true)]);
+        let output = build_raw_output(&raw);
+        assert_eq!(output, vec!['@']);
     }
 
     #[test]
@@ -346,7 +357,11 @@ mod tests {
     fn test_auto_restore_english() {
         // Buffer: "tẽ" (t + e with ngã)
         let buf = make_buffer(&[(keys::T, 0, 0, false), (keys::E, 0, 4, false)]); // mark=4 is ngã
-        let raw = make_raw_input(&[(keys::T, false), (keys::E, false), (keys::X, false)]);
+        let raw = make_raw_input(&[
+            (keys::T, false, false),
+            (keys::E, false, false),
+            (keys::X, false, false),
+        ]);
 
         let result = auto_restore_english(&buf, &raw);
 
@@ -358,7 +373,7 @@ mod tests {
     #[test]
     fn test_auto_restore_english_empty_buffer() {
         let buf = Buffer::new();
-        let raw = make_raw_input(&[(keys::T, false)]);
+        let raw = make_raw_input(&[(keys::T, false, false)]);
 
         let result = auto_restore_english(&buf, &raw);
 
@@ -379,7 +394,7 @@ mod tests {
     fn test_restore_to_raw() {
         // Buffer: "đ" (d with stroke)
         let buf = make_buffer(&[(keys::D, 0, 0, true)]);
-        let raw = make_raw_input(&[(keys::D, false), (keys::D, false)]);
+        let raw = make_raw_input(&[(keys::D, false, false), (keys::D, false, false)]);
 
         let result = restore_to_raw(&buf, &raw);
 
@@ -392,7 +407,7 @@ mod tests {
     fn test_restore_to_raw_no_transforms() {
         // Buffer: "ab" (no transforms)
         let buf = make_buffer(&[(keys::A, 0, 0, false), (keys::B, 0, 0, false)]);
-        let raw = make_raw_input(&[(keys::A, false), (keys::B, false)]);
+        let raw = make_raw_input(&[(keys::A, false, false), (keys::B, false, false)]);
 
         let result = restore_to_raw(&buf, &raw);
 
@@ -479,10 +494,10 @@ mod tests {
     #[test]
     fn test_build_raw_output_from() {
         let raw = make_raw_input(&[
-            (keys::U, false),
-            (keys::S, false),
-            (keys::E, false),
-            (keys::R, false),
+            (keys::U, false, false),
+            (keys::S, false, false),
+            (keys::E, false, false),
+            (keys::R, false, false),
         ]);
         let output = build_raw_output_from(&raw, 2);
         assert_eq!(output, vec!['e', 'r']); // From position 2 onwards
@@ -490,14 +505,14 @@ mod tests {
 
     #[test]
     fn test_build_raw_output_from_start() {
-        let raw = make_raw_input(&[(keys::T, false), (keys::E, false)]);
+        let raw = make_raw_input(&[(keys::T, false, false), (keys::E, false, false)]);
         let output = build_raw_output_from(&raw, 0);
         assert_eq!(output, vec!['t', 'e']); // All characters
     }
 
     #[test]
     fn test_build_raw_output_from_beyond_end() {
-        let raw = make_raw_input(&[(keys::A, false)]);
+        let raw = make_raw_input(&[(keys::A, false, false)]);
         let output = build_raw_output_from(&raw, 10);
         assert!(output.is_empty()); // Beyond end = empty
     }
@@ -513,10 +528,10 @@ mod tests {
         ]);
         // Raw input: "user"
         let raw = make_raw_input(&[
-            (keys::U, false),
-            (keys::S, false),
-            (keys::E, false),
-            (keys::R, false),
+            (keys::U, false, false),
+            (keys::S, false, false),
+            (keys::E, false, false),
+            (keys::R, false, false),
         ]);
 
         let result = instant_restore_english(&buf, &raw);
@@ -539,10 +554,10 @@ mod tests {
             (keys::T, 0, 0, false),
         ]);
         let raw = make_raw_input(&[
-            (keys::T, false),
-            (keys::E, false),
-            (keys::S, false),
-            (keys::T, false),
+            (keys::T, false, false),
+            (keys::E, false, false),
+            (keys::S, false, false),
+            (keys::T, false, false),
         ]);
 
         let result = instant_restore_english(&buf, &raw);
@@ -555,7 +570,11 @@ mod tests {
     fn test_instant_restore_english_transform_at_start() {
         // Buffer: "đa" (transform at position 0)
         let buf = make_buffer(&[(keys::D, 0, 0, true), (keys::A, 0, 0, false)]);
-        let raw = make_raw_input(&[(keys::D, false), (keys::D, false), (keys::A, false)]);
+        let raw = make_raw_input(&[
+            (keys::D, false, false),
+            (keys::D, false, false),
+            (keys::A, false, false),
+        ]);
 
         let result = instant_restore_english(&buf, &raw);
 

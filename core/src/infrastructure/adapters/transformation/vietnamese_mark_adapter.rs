@@ -126,7 +126,9 @@ impl MarkTransformer for VietnameseMarkAdapter {
             }
         }
 
-        let backspace_count = text.len() as u8;
+        // Backspace count = visible chars of the old text, clamped to u8::MAX
+        // (never byte length, never an unclamped `as u8` that wraps at 256).
+        let backspace_count = text.chars().count().min(u8::MAX as usize) as u8;
         TransformResult::replace(backspace_count, new_text)
     }
 
@@ -167,7 +169,9 @@ impl MarkTransformer for VietnameseMarkAdapter {
             }
         }
 
-        let backspace_count = text.len() as u8;
+        // Backspace count = visible chars of the old text, clamped to u8::MAX
+        // (never byte length, never an unclamped `as u8` that wraps at 256).
+        let backspace_count = text.chars().count().min(u8::MAX as usize) as u8;
         TransformResult::replace(backspace_count, new_text)
     }
 }

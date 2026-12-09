@@ -29,7 +29,7 @@ The Rust core (`core/src`) implements Clean Architecture with four layers. Depen
 | `entities/tone.rs` | `ToneType` enum – Ngang, Sắc, Huyền, Hỏi, Ngã, Nặng |
 | `entities/key_event.rs` | `KeyEvent` – a keystroke (char + modifier flags) |
 | `entities/buffer.rs` | Logical word buffer |
-| `entities/engine_buffer.rs` | Engine-level buffer with history support |
+| `entities/input_method_config.rs` | `InputMethodConfig` / `InputAction` – data-driven key→action mappings (Telex/VNI built-ins) |
 
 ### Value Objects
 
@@ -38,7 +38,6 @@ The Rust core (`core/src`) implements Clean Architecture with four layers. Depen
 | `value_objects/char_sequence.rs` | `CharSequence` – immutable character string |
 | `value_objects/transformation.rs` | `TransformationResult` – outcome of a transform |
 | `value_objects/validation_result.rs` | `ValidationResult` – syllable validation result |
-| `value_objects/engine_types.rs` | Shared type aliases |
 
 ### Ports (Traits / Interfaces)
 
@@ -125,18 +124,28 @@ Ports are **the contracts** that the domain defines and infrastructure implement
 | `adapters/validation/diacritical_validator.rs` | Diacritical mark validation |
 | `adapters/validation/language_detector_adapter.rs` | Wires phonotactic + dictionary engines |
 | `adapters/validation/english/phonotactic.rs` | `PhonotacticEngine` – pattern-based English detection |
-| `adapters/validation/english/dictionary.rs` | Binary dictionary lookup |
+| `adapters/validation/english/english_dict_adapter.rs` | `EnglishDictAdapter` – English dictionary lookup via `crate::data::is_english_word` (18k-word static `data/english_dict_merged.txt`) |
 | `adapters/validation/english/language_decision.rs` | `LanguageDecisionEngine` – combines signals, 95% threshold |
 | `adapters/validation/fsm/` | FSM transition tables for Vietnamese phonotactics |
 
-### Engine (Migrated Legacy Internals)
+### Engine Facade & Modules (`infrastructure/engine/`)
+
+The former monolithic facade was split (Phase 2) into a thin `mod.rs` (108 lines) composing focused modules:
 
 | Path | Description |
 |---|---|
-| `infrastructure/engine/buffer/` | Internal char buffer |
-| `infrastructure/engine/state/` | History, restore state |
-| `infrastructure/engine/transform/` | Core transform pipeline |
-| `infrastructure/engine/english/` | English detection internals |
+| `infrastructure/engine/mod.rs` | `Engine` facade – composition + public surface over the modules below |
+| `infrastructure/engine/config/` | Engine configuration and public configuration methods |
+| `infrastructure/engine/core_types/` | Core types (re-exported from `shared/types/`) |
+| `infrastructure/engine/buffer/` | Engine-level buffer (re-exported from `shared/buffer/`) |
+| `infrastructure/engine/state/` | Word history + restore state |
+| `infrastructure/engine/key_handling/` | Key-event dispatch & processing phases (pre/post-transform, process) |
+| `infrastructure/engine/transform/` | Transformation handlers (letter, mark, tone, stroke, revert) |
+| `infrastructure/engine/shortcuts/` | Shortcut trigger & word-boundary application |
+| `infrastructure/engine/english/` | English detection internals (Layer 2/3 pattern detection) |
+| `infrastructure/engine/restore/` | Raw-ASCII restoration (boundary, english, rebuild) |
+| `infrastructure/engine/validation/` | Vietnamese structure & NA-PAC validation helpers |
+| `infrastructure/engine/features/` | Feature re-exports (shortcut/encoding from `features/`) |
 
 ### Repositories
 
@@ -195,7 +204,7 @@ Container::with_config(config)
 | `features/shortcut.rs` | `ShortcutTable` – text expansion |
 | `features/encoding.rs` | `OutputEncoding` – VIQR/Unicode output |
 | `data/` | Static char maps, vowel tables, key constants |
-| `unified_engine.rs` | Facade re-exporting legacy engine symbols for backward compatibility |
+| `lib.rs` | Crate root; hosts backward-compat re-export modules `engine` → `infrastructure::engine` and `engine_v2` → `infrastructure::external` |
 
 ---
 

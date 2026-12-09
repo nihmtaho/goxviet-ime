@@ -186,6 +186,7 @@ mod test_utils {
 
     use crate::data::keys;
     use crate::infrastructure::engine::{Action, Engine};
+    use crate::utils::key_to_char_ext;
 
     // ============================================================
     // KEY MAPPING
@@ -245,8 +246,9 @@ mod test_utils {
             '`' => keys::BACKQUOTE,
             '<' => keys::DELETE,
             ' ' => keys::SPACE,
-            '\x1b' => keys::ESC, // ESC character
-            _ => 255,            // Unknown/Other
+            '\x1b' => keys::ESC,  // ESC character
+            '\n' => keys::RETURN, // Enter key
+            _ => 255,             // Unknown/Other
         }
     }
 
@@ -275,7 +277,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -296,7 +298,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -315,7 +317,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -334,7 +336,21 @@ mod test_utils {
                 }
                 for i in 0..r.count as usize {
                     unsafe {
-                        if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                        if let Some(ch) = char::from_u32(*r.chars.add(i)) {
+                            screen.push(ch);
+                        }
+                    }
+                }
+                // For break keys (punctuation/Enter), add the character unless the engine
+                // consumed it (e.g. an immediate shortcut match).  This mirrors the platform
+                // layer: word-boundary shortcuts do NOT consume the break character.
+                // Bracket shortcuts ([ -> ơ, ] -> ư) are handled by the engine and must not
+                // have their raw key appended here.
+                if !r.key_consumed() && key != keys::LBRACKET && key != keys::RBRACKET {
+                    if key == keys::RETURN || key == keys::ENTER {
+                        screen.push('\n');
+                    } else if let Some(ch) = key_to_char_ext(key, is_caps, false) {
+                        if !ch.is_alphanumeric() {
                             screen.push(ch);
                         }
                     }
@@ -351,10 +367,26 @@ mod test_utils {
     // TEST RUNNERS
     // ============================================================
 
+    /// Engine configured the way the crate actually ships it, for `method`.
+    ///
+    /// `Engine::new()` carries test-only defaults that deliberately differ from
+    /// the shipped config: `skip_w_shortcut` and `free_tone_enabled` are `true`
+    /// there and `false` in `FfiConfig_v2::default()` (and the application-layer
+    /// `EngineConfig` DTO default it mirrors) — the values the platform actually
+    /// sends. The crate has a second `EngineConfig::default()`
+    /// (`shared/types/config.rs`) which carries the test-only `true`/`true`.
+    pub fn engine_with_method(method: u8) -> Engine {
+        let mut e = Engine::new();
+        e.set_method(method);
+        e.set_skip_w_shortcut(false);
+        e.set_free_tone(false);
+        e
+    }
+
     /// Run Telex test cases
     pub fn telex(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
+            let mut e = engine_with_method(0);
             let result = type_word(&mut e, input);
             assert_eq!(result, *expected, "[Telex] '{}' → '{}'", input, result);
         }
@@ -363,10 +395,65 @@ mod test_utils {
     /// Run VNI test cases
     pub fn vni(cases: &[(&str, &str)]) {
         for (input, expected) in cases {
-            let mut e = Engine::new();
-            e.set_method(1);
+            let mut e = engine_with_method(1);
             let result = type_word(&mut e, input);
             assert_eq!(result, *expected, "[VNI] '{}' → '{}'", input, result);
+        }
+    }
+
+    /// Run Telex test cases with English auto-restore enabled
+    pub fn telex_auto_restore(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = engine_with_method(0);
+            e.set_english_auto_restore(true);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex AutoRestore] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run Telex test cases with auto-capitalise enabled
+    pub fn telex_auto_capitalize(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = engine_with_method(0);
+            e.set_auto_capitalise(true);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex AutoCapitalize] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run Telex test cases with traditional tone placement (modern off)
+    pub fn telex_traditional(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = engine_with_method(0);
+            e.set_modern_tone(false);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[Telex Traditional] '{}' → '{}'",
+                input, result
+            );
+        }
+    }
+
+    /// Run VNI test cases with traditional tone placement (modern off)
+    pub fn vni_traditional(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            let mut e = engine_with_method(1);
+            e.set_modern_tone(false);
+            let result = type_word(&mut e, input);
+            assert_eq!(
+                result, *expected,
+                "[VNI Traditional] '{}' → '{}'",
+                input, result
+            );
         }
     }
 
@@ -399,7 +486,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -419,7 +506,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -436,7 +523,7 @@ mod test_utils {
                     }
                     for i in 0..r.count as usize {
                         unsafe {
-                            if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                            if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                                 screen.push(ch);
                             }
                         }
@@ -454,7 +541,7 @@ mod test_utils {
                 }
                 for i in 0..r.count as usize {
                     unsafe {
-                        if let Some(ch) = char::from_u32(*r.chars.offset(i as isize)) {
+                        if let Some(ch) = char::from_u32(*r.chars.add(i)) {
                             screen.push(ch);
                         }
                     }
@@ -479,3 +566,14 @@ mod test_utils {
 
 // Re-export test utilities for use in other test modules
 pub use test_utils::*;
+
+#[cfg(test)]
+mod tests {
+    use super::test_utils;
+
+    #[test]
+    fn runner_variants_select_config() {
+        test_utils::telex(&[("hoas", "hoá")]);
+        test_utils::telex_traditional(&[("hoas", "hóa")]);
+    }
+}

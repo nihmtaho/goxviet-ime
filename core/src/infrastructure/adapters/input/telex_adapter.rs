@@ -129,10 +129,7 @@ impl InputMethod for TelexAdapter {
     }
 
     fn is_remove_mark(&self, event: &KeyEvent) -> bool {
-        event
-            .as_char()
-            .map(|ch| Self::is_remove_key(ch))
-            .unwrap_or(false)
+        event.as_char().map(Self::is_remove_key).unwrap_or(false)
     }
 
     fn is_modifier(&self, event: &KeyEvent) -> bool {
@@ -160,7 +157,7 @@ mod tests {
 
     #[test]
     fn test_default_impl() {
-        let adapter = TelexAdapter::default();
+        let adapter = TelexAdapter;
         assert_eq!(adapter.method_id(), InputMethodId::Telex);
     }
 
@@ -343,7 +340,7 @@ mod tests {
     fn test_clone_and_copy() {
         let adapter1 = TelexAdapter::new();
         let adapter2 = adapter1; // Copy
-        let adapter3 = adapter1.clone(); // Clone
+        let adapter3 = adapter1; // Clone
 
         assert_eq!(adapter1.method_id(), adapter2.method_id());
         assert_eq!(adapter1.method_id(), adapter3.method_id());

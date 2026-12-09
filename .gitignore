@@ -7,10 +7,16 @@
 !.github/workflows/
 !.github/instructions/*.instructions.md
 
-docs/
+docs/*
+!docs/PROJECT.md
+# libra state: plan, tasks and decisions are versioned with the code they describe
+!docs/CONSTRAINTS.md
+!docs/GIT.md
+!docs/RELEASE.md
+!docs/specs/
+!docs/tasks/
+!docs/adr/
 
-scripts/
-!scripts/calc_hash.py
 bindings/
 homebrew/
 platforms/macos/goxviet/archive/
@@ -236,3 +242,5 @@ gha-creds-*.json
 .ruff_cache
 .uvasx/
 .worktrees/
+.serena/
+.superpowers/

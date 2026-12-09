@@ -330,7 +330,7 @@ struct TextExpansionSettingsView: View {
                 .fontWeight(.medium)
                 .frame(width: 120, alignment: .leading)
             
-            Text(shortcut.replacement)
+            Text(shortcut.replacement.replacingOccurrences(of: "\n", with: " ↵ "))
                 .font(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(2)

@@ -21,6 +21,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var inputMethod: Int = 0 {
         didSet {
+            guard inputMethod != oldValue else { return }
             saveToDefaults(SettingsKey.inputMethod, value: inputMethod)
             syncToCore()
             postNotification(.inputMethodChanged, value: inputMethod)
@@ -29,29 +30,33 @@ final class SettingsManager: ObservableObject {
     
     @Published var modernToneStyle: Bool = false {
         didSet {
+            guard modernToneStyle != oldValue else { return }
             saveToDefaults(SettingsKey.modernToneStyle, value: modernToneStyle)
             syncToCore()
             postNotification(.toneStyleChanged, value: modernToneStyle)
         }
     }
     
-    @Published var restoreShortcutEnabled: Bool = true {
+    /// Optional second toggle chord for keyboards without an fn key.
+    @Published var secondaryToggleShortcutEnabled: Bool = false {
         didSet {
-            saveToDefaults(SettingsKey.restoreShortcutEnabled, value: restoreShortcutEnabled)
-            syncToCore()
-            postNotification(.restoreShortcutChanged, value: restoreShortcutEnabled)
+            guard secondaryToggleShortcutEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.secondaryToggleShortcutEnabled, value: secondaryToggleShortcutEnabled)
+            Log.info("Secondary toggle shortcut \(secondaryToggleShortcutEnabled ? "enabled" : "disabled")")
         }
     }
-    
-    @Published var restoreShortcut: RestoreShortcut = RestoreShortcut.load() {
+
+    @Published var secondaryToggleShortcut: KeyboardShortcut =
+        KeyboardShortcut.load(key: SettingsKey.secondaryToggleShortcut, fallback: .defaultSecondary) {
         didSet {
-            restoreShortcut.save()
-            postNotification(.restoreShortcutChanged, value: restoreShortcutEnabled)
+            guard secondaryToggleShortcut != oldValue else { return }
+            secondaryToggleShortcut.save(key: SettingsKey.secondaryToggleShortcut, notify: false)
         }
     }
     
     @Published var freeToneEnabled: Bool = false {
         didSet {
+            guard freeToneEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.freeToneEnabled, value: freeToneEnabled)
             syncToCore()
             postNotification(.freeToneChanged, value: freeToneEnabled)
@@ -60,6 +65,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var instantRestoreEnabled: Bool = true {
         didSet {
+            guard instantRestoreEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.instantRestoreEnabled, value: instantRestoreEnabled)
             syncToCore()
             postNotification(.instantRestoreChanged, value: instantRestoreEnabled)
@@ -68,6 +74,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var smartModeEnabled: Bool = true {
         didSet {
+            guard smartModeEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.smartModeEnabled, value: smartModeEnabled)
             postNotification(.smartModeChanged, value: smartModeEnabled)
         }
@@ -75,12 +82,14 @@ final class SettingsManager: ObservableObject {
     
     @Published var autoDisableForNonLatin: Bool = true {
         didSet {
+            guard autoDisableForNonLatin != oldValue else { return }
             saveToDefaults(SettingsKey.autoDisableForNonLatin, value: autoDisableForNonLatin)
         }
     }
     
     @Published var hideFromDock: Bool = false {
         didSet {
+            guard hideFromDock != oldValue else { return }
             saveToDefaults(SettingsKey.hideFromDock, value: hideFromDock)
             // Use legacy notification for now (hideFromDockChanged not in TypedNotifications yet)
             NotificationCenter.default.post(name: NSNotification.Name("hideFromDockChanged"), object: hideFromDock)
@@ -89,17 +98,9 @@ final class SettingsManager: ObservableObject {
     
     // MARK: - Phase 2.9 Settings
     
-    @Published var outputEncoding: OutputEncoding = .unicode {
-        didSet {
-            saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
-            syncToCore()
-            postNotification(.outputEncodingChanged, value: outputEncoding)
-            Log.info("Output encoding changed to: \(outputEncoding.shortName)")
-        }
-    }
-    
     @Published var shiftBackspaceEnabled: Bool = false {
         didSet {
+            guard shiftBackspaceEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.shiftBackspaceEnabled, value: shiftBackspaceEnabled)
             postNotification(.shiftBackspaceEnabledChanged, value: shiftBackspaceEnabled)
             Log.info("Shift+Backspace \(shiftBackspaceEnabled ? "enabled" : "disabled")")
@@ -108,6 +109,7 @@ final class SettingsManager: ObservableObject {
     
     @Published var textExpansionEnabled: Bool = true {
         didSet {
+            guard textExpansionEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.textExpansionEnabled, value: textExpansionEnabled)
             // TODO: v2 API doesn't support shortcuts yet
             // _ = RustBridgeSafe.shared.setShortcutsEnabled(textExpansionEnabled)
@@ -116,17 +118,29 @@ final class SettingsManager: ObservableObject {
         }
     }
 
-    // MARK: - Feature Gap US1–US5 Settings
+    // MARK: - Key Restore Settings
 
-    @Published var escRestoreEnabled: Bool = false {
+    @Published var keyRestoreEnabled: Bool = false {
         didSet {
-            saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
-            postNotification(.escRestoreChanged, value: escRestoreEnabled)
+            guard keyRestoreEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.keyRestoreEnabled, value: keyRestoreEnabled)
         }
     }
 
+    @Published var keyRestoreShortcut: KeyboardShortcut = .keyRestoreDefault {
+        didSet {
+            guard keyRestoreShortcut != oldValue else { return }
+            if let data = try? JSONEncoder().encode(keyRestoreShortcut) {
+                saveToDefaults(SettingsKey.keyRestoreShortcut, value: data)
+            }
+        }
+    }
+
+    // MARK: - Feature Gap US1–US5 Settings
+
     @Published var bracketShortcutsEnabled: Bool = false {
         didSet {
+            guard bracketShortcutsEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.bracketShortcutsEnabled, value: bracketShortcutsEnabled)
             postNotification(.bracketShortcutsChanged, value: bracketShortcutsEnabled)
         }
@@ -134,6 +148,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var foreignConsonantsEnabled: Bool = false {
         didSet {
+            guard foreignConsonantsEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.foreignConsonantsEnabled, value: foreignConsonantsEnabled)
             postNotification(.foreignConsonantsChanged, value: foreignConsonantsEnabled)
         }
@@ -141,6 +156,7 @@ final class SettingsManager: ObservableObject {
 
     @Published var autoCapitaliseEnabled: Bool = false {
         didSet {
+            guard autoCapitaliseEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.autoCapitaliseEnabled, value: autoCapitaliseEnabled)
             postNotification(.autoCapitaliseChanged, value: autoCapitaliseEnabled)
         }
@@ -148,16 +164,43 @@ final class SettingsManager: ObservableObject {
 
     @Published var wordHistoryEnabled: Bool = false {
         didSet {
+            guard wordHistoryEnabled != oldValue else { return }
             saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
+        saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
+        saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
             postNotification(.wordHistoryChanged, value: wordHistoryEnabled)
+        }
+    }
+
+    /// Opt-in: an English dictionary word wins over a valid Vietnamese render
+    /// (`this` instead of `thí`). Off by default — the two readings trade one
+    /// for one (docs/adr/0002).
+    @Published var englishPriorityEnabled: Bool = false {
+        didSet {
+            guard englishPriorityEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.englishPriorityEnabled, value: englishPriorityEnabled)
+            postNotification(.englishPriorityChanged, value: englishPriorityEnabled)
+        }
+    }
+
+    /// Byte encoding of the text the core returns. Only Unicode is selectable
+    /// today: TCVN3/VNI/CP1258 tables are incomplete (output encoding guide).
+    @Published var outputEncoding: OutputEncoding = .unicode {
+        didSet {
+            guard outputEncoding != oldValue else { return }
+            saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
+            postNotification(.outputEncodingChanged, value: outputEncoding.rawValue)
         }
     }
     
     // MARK: - Feedback & Onboarding Settings
 
-    var soundEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled) }
-        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.soundEnabled) }
+    @Published var soundEnabled: Bool = false {
+        didSet {
+            guard soundEnabled != oldValue else { return }
+            saveToDefaults(SettingsKey.soundEnabled, value: soundEnabled)
+            Log.info("Sound feedback \(soundEnabled ? "enabled" : "disabled")")
+        }
     }
 
     var remoteDesktopMode: Bool {
@@ -168,11 +211,6 @@ final class SettingsManager: ObservableObject {
     var hasCompletedOnboarding: Bool {
         get { UserDefaults.standard.bool(forKey: SettingsKey.hasCompletedOnboarding) }
         set { UserDefaults.standard.set(newValue, forKey: SettingsKey.hasCompletedOnboarding) }
-    }
-
-    var debugLogEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: SettingsKey.debugLogEnabled) }
-        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.debugLogEnabled) }
     }
 
     var disablePanelDetection: Bool {
@@ -215,6 +253,7 @@ final class SettingsManager: ObservableObject {
     /// Must be called once from @MainActor context (AppDelegate) before any settings access.
     func initialize() {
         migrateKeysIfNeeded()
+        migrateKeyRestoreSettings(defaults: userDefaults)
         loadFromDefaults()
         setupObservers()
         Log.info("SettingsManager initialized")
@@ -230,7 +269,6 @@ final class SettingsManager: ObservableObject {
             ("isEnabled",                        SettingsKey.isEnabled),
             ("inputMethod",                      SettingsKey.inputMethod),
             ("modernToneStyle",                  SettingsKey.modernToneStyle),
-            ("restoreShortcutEnabled",           SettingsKey.restoreShortcutEnabled),
             ("freeToneEnabled",                  SettingsKey.freeToneEnabled),
             ("instantRestoreEnabled",            SettingsKey.instantRestoreEnabled),
             ("smartModeEnabled",                 SettingsKey.smartModeEnabled),
@@ -277,25 +315,6 @@ final class SettingsManager: ObservableObject {
         modernToneStyle = modern
         saveToDefaults(SettingsKey.modernToneStyle, value: modern)
         Log.info("Tone style changed to: \(modern ? "Modern" : "Traditional")")
-    }
-    
-    /// Toggle restore shortcut
-    func setRestoreShortcutEnabled(_ enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        guard enabled != restoreShortcutEnabled else { return }
-        
-        restoreShortcutEnabled = enabled
-        saveToDefaults(SettingsKey.restoreShortcutEnabled, value: enabled)
-    }
-    
-    /// Update restore shortcut
-    func setRestoreShortcut(_ shortcut: RestoreShortcut) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        restoreShortcut = shortcut
     }
     
     /// Toggle free tone marking
@@ -361,21 +380,24 @@ final class SettingsManager: ObservableObject {
         
         inputMethod = 0
         modernToneStyle = false
-        restoreShortcutEnabled = true
-        restoreShortcut = .default
+        secondaryToggleShortcutEnabled = false
+        secondaryToggleShortcut = .defaultSecondary
         freeToneEnabled = false
         instantRestoreEnabled = true
         smartModeEnabled = true
         autoDisableForNonLatin = true
         hideFromDock = true  // Default: hide from dock (menubar-only)
-        outputEncoding = .unicode
         shiftBackspaceEnabled = false
         textExpansionEnabled = true
-        escRestoreEnabled = false
+        keyRestoreEnabled = false
+        keyRestoreShortcut = .keyRestoreDefault
         bracketShortcutsEnabled = false
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        englishPriorityEnabled = false
+        outputEncoding = .unicode
+        soundEnabled = false
         
         // Save to defaults
         saveAllToDefaults()
@@ -406,7 +428,7 @@ final class SettingsManager: ObservableObject {
         let work = DispatchWorkItem {
             // Post notification for UI update
             NotificationCenter.default.post(
-                name: .updateStateChanged,
+                name: .imeStateChanged,
                 object: enabled
             )
 
@@ -439,175 +461,36 @@ final class SettingsManager: ObservableObject {
     
     // MARK: - Per-App Mode Management
 
-    /// Maximum number of per-app settings to store (prevents unbounded memory growth)
-    private static let MAX_PER_APP_ENTRIES = 100
-
-    /// In-memory LRU access-time tracker for per-app mode entries.
-    /// Not persisted — rebuilt from usage at runtime.  Used to evict the
-    /// least-recently-used entry when the dictionary reaches MAX_PER_APP_ENTRIES.
-    private var perAppLastAccess: [String: Date] = [:]
-
-    /// Get the saved mode for a specific app
-    /// Returns false (disabled/English) by default if no specific setting exists
+    /// Get the saved mode for a specific app.
+    /// Unknown apps have no remembered choice and resolve to English.
     func getPerAppMode(bundleId: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-
-        // Stamp access time for LRU eviction decisions
-        perAppLastAccess[bundleId] = Date()
-
-        guard let dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] else {
-            return false  // Default: disabled (English mode)
-        }
-
-        return dict[bundleId] ?? false
+        PerAppProfileStore.shared.enabledState(for: bundleId)
     }
-    
+
     /// Save the mode for a specific app
     func setPerAppMode(bundleId: String, enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        var dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        
-        let isNewApp = (dict[bundleId] == nil)
-        
+        let store = PerAppProfileStore.shared
+
         // If this is a new app and the user has not enabled Vietnamese yet,
         // do NOT create a tracking entry. Keep default = disabled without persisting.
-        if isNewApp && enabled == false {
+        if !enabled, store.profile(for: bundleId).enabled == nil {
             Log.info("Per-app skip save (new app, still English): \(bundleId)")
             return
         }
-        
-        // For a new app with enabled == true, enforce capacity via LRU eviction
-        if isNewApp && dict.count >= Self.MAX_PER_APP_ENTRIES {
-            // Evict the least-recently-used entry instead of silently dropping the new one
-            if let lruKey = perAppLastAccess.min(by: { $0.value < $1.value })?.key {
-                dict.removeValue(forKey: lruKey)
-                perAppLastAccess.removeValue(forKey: lruKey)
-                Log.info("Per-app LRU eviction: removed \(lruKey) to make room for \(bundleId)")
-            } else {
-                // Fallback: evict the first arbitrary entry if no access history exists
-                if let firstKey = dict.keys.first {
-                    dict.removeValue(forKey: firstKey)
-                    Log.info("Per-app eviction (no history): removed \(firstKey)")
-                }
-            }
-        }
 
-        // Stamp access time for LRU tracking
-        perAppLastAccess[bundleId] = Date()
-        
-        // Store/update the state
-        dict[bundleId] = enabled
-        
-        // Record as known app only when Vietnamese is enabled at least once
-        if enabled {
-            recordKnownApp(bundleId: bundleId)
-        }
-        
-        userDefaults.set(dict, forKey: SettingsKey.perAppModes)
-        
+        store.setEnabled(enabled, for: bundleId)
         Log.info("Per-app mode saved: \(bundleId) = \(enabled ? "Vietnamese" : "English")")
-        postNotification(.perAppModesChanged, value: nil)
     }
-    
-    /// Clear per-app settings for a specific app
-    func clearPerAppMode(bundleId: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        var dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        dict.removeValue(forKey: bundleId)
-        userDefaults.set(dict, forKey: SettingsKey.perAppModes)
-        
-        removeKnownApp(bundleId: bundleId)
-        
-        Log.info("Per-app mode cleared: \(bundleId)")
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    /// Get all per-app settings
-    func getAllPerAppModes() -> [String: Bool] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-    }
-    
+
     /// Clear all per-app settings
     func clearAllPerAppModes() {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        userDefaults.removeObject(forKey: SettingsKey.perAppModes)
-        userDefaults.removeObject(forKey: SettingsKey.knownApps)
+        PerAppProfileStore.shared.clearAll()
         Log.info("All per-app modes cleared")
-        postNotification(.perAppModesChanged, value: nil)
     }
-    
-    /// Get count of stored per-app settings
-    func getPerAppModesCount() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        let dict = userDefaults.dictionary(forKey: SettingsKey.perAppModes) as? [String: Bool] ?? [:]
-        return dict.count
-    }
-    
-    /// Check if per-app settings is at capacity
-    func isPerAppModesAtCapacity() -> Bool {
-        return getPerAppModesCount() >= Self.MAX_PER_APP_ENTRIES
-    }
-    
-    // MARK: - Known Apps Tracking
-    
-    private func recordKnownApp(bundleId: String) {
-        guard !bundleId.isEmpty else { return }
-        
-        var known = userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-        
-        if known.contains(bundleId) { return }
-        
-        if known.count >= Self.MAX_PER_APP_ENTRIES {
-            Log.warning("Known apps at capacity (\(Self.MAX_PER_APP_ENTRIES)). Not recording: \(bundleId)")
-            return
-        }
-        
-        known.append(bundleId)
-        userDefaults.set(known, forKey: SettingsKey.knownApps)
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    private func removeKnownApp(bundleId: String) {
-        var known = userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-        guard let idx = known.firstIndex(of: bundleId) else { return }
-        known.remove(at: idx)
-        userDefaults.set(known, forKey: SettingsKey.knownApps)
-        postNotification(.perAppModesChanged, value: nil)
-    }
-    
-    /// Get all known apps (bundle IDs)
-    func getKnownApps() -> [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return userDefaults.array(forKey: SettingsKey.knownApps) as? [String] ?? []
-    }
-    
+
     /// Get a map of known apps -> effective enabled state
     func getKnownAppsWithStates() -> [String: Bool] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        let known = getKnownApps()
-        guard !known.isEmpty else { return [:] }
-        
-        var result: [String: Bool] = [:]
-        for bundleId in known {
-            result[bundleId] = getPerAppMode(bundleId: bundleId)
-        }
-        return result
+        PerAppProfileStore.shared.knownAppsWithStates
     }
     
     /// Get human-readable app name from bundle ID
@@ -800,71 +683,6 @@ final class SettingsManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    // MARK: - Settings Import/Export
-    
-    /// Export settings to dictionary
-    func exportSettings() -> [String: Any] {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        return [
-            "inputMethod": inputMethod,
-            "modernToneStyle": modernToneStyle,
-            "restoreShortcutEnabled": restoreShortcutEnabled,
-            "freeToneEnabled": freeToneEnabled,
-            "instantRestoreEnabled": instantRestoreEnabled,
-            "smartModeEnabled": smartModeEnabled,
-            "autoDisableForNonLatin": autoDisableForNonLatin,
-            "hideFromDock": hideFromDock,
-            "outputEncoding": outputEncoding.rawValue,
-            "shiftBackspaceEnabled": shiftBackspaceEnabled,
-            "exportedAt": ISO8601DateFormatter().string(from: Date())
-        ]
-    }
-    
-    /// Import settings from dictionary
-    func importSettings(_ settings: [String: Any]) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        if let method = settings["inputMethod"] as? Int {
-            inputMethod = method
-        }
-        if let modern = settings["modernToneStyle"] as? Bool {
-            modernToneStyle = modern
-        }
-        if let enabled = settings["restoreShortcutEnabled"] as? Bool {
-            restoreShortcutEnabled = enabled
-        }
-        if let enabled = settings["freeToneEnabled"] as? Bool {
-            freeToneEnabled = enabled
-        }
-        if let enabled = settings["instantRestoreEnabled"] as? Bool {
-            instantRestoreEnabled = enabled
-        }
-        if let enabled = settings["smartModeEnabled"] as? Bool {
-            smartModeEnabled = enabled
-        }
-        if let enabled = settings["autoDisableForNonLatin"] as? Bool {
-            autoDisableForNonLatin = enabled
-        }
-        if let hide = settings["hideFromDock"] as? Bool {
-            hideFromDock = hide
-        }
-        if let encodingValue = settings["outputEncoding"] as? Int,
-           let encoding = OutputEncoding(rawValue: encodingValue) {
-            outputEncoding = encoding
-        }
-        if let enabled = settings["shiftBackspaceEnabled"] as? Bool {
-            shiftBackspaceEnabled = enabled
-        }
-        
-        saveAllToDefaults()
-        syncToCore()
-        
-        Log.info("Settings imported successfully")
-    }
-    
     // MARK: - Private Helpers
     
     private func loadFromDefaults() {
@@ -877,13 +695,11 @@ final class SettingsManager: ObservableObject {
                 SettingsKey.isEnabled: true,
                 SettingsKey.inputMethod: 0,
                 SettingsKey.modernToneStyle: false,
-                SettingsKey.restoreShortcutEnabled: true,
                 SettingsKey.freeToneEnabled: false,
                 SettingsKey.instantRestoreEnabled: true,
                 SettingsKey.smartModeEnabled: true,
                 SettingsKey.autoDisableForNonLatin: true,
                 SettingsKey.hideFromDock: true,
-                SettingsKey.outputEncoding: OutputEncoding.unicode.rawValue,
                 SettingsKey.shiftBackspaceEnabled: false,
                 SettingsKey.textExpansionEnabled: true,
                 SettingsKey.hasLaunchedBefore: true
@@ -899,8 +715,8 @@ final class SettingsManager: ObservableObject {
         isEnabled = userDefaults.bool(forKey: SettingsKey.isEnabled)
         inputMethod = userDefaults.integer(forKey: SettingsKey.inputMethod)
         modernToneStyle = userDefaults.bool(forKey: SettingsKey.modernToneStyle)
-        restoreShortcutEnabled = userDefaults.bool(forKey: SettingsKey.restoreShortcutEnabled)
-        restoreShortcut = RestoreShortcut.load()
+        secondaryToggleShortcutEnabled = userDefaults.bool(forKey: SettingsKey.secondaryToggleShortcutEnabled)
+        secondaryToggleShortcut = KeyboardShortcut.load(key: SettingsKey.secondaryToggleShortcut, fallback: .defaultSecondary)
         freeToneEnabled = userDefaults.bool(forKey: SettingsKey.freeToneEnabled)
         instantRestoreEnabled = userDefaults.bool(forKey: SettingsKey.instantRestoreEnabled)
         smartModeEnabled = userDefaults.bool(forKey: SettingsKey.smartModeEnabled)
@@ -908,18 +724,20 @@ final class SettingsManager: ObservableObject {
         hideFromDock = userDefaults.bool(forKey: SettingsKey.hideFromDock)
         
         // Phase 2.9 settings
-        if let encoding = OutputEncoding(rawValue: userDefaults.integer(forKey: SettingsKey.outputEncoding)) {
-            outputEncoding = encoding
-        }
         shiftBackspaceEnabled = userDefaults.bool(forKey: SettingsKey.shiftBackspaceEnabled)
         textExpansionEnabled = userDefaults.bool(forKey: SettingsKey.textExpansionEnabled)
 
+        keyRestoreEnabled = userDefaults.bool(forKey: SettingsKey.keyRestoreEnabled)
+        keyRestoreShortcut = decodeKeyRestoreShortcut(defaults: userDefaults)
+
         // Feature Gap US1–US5 settings (all default false)
-        escRestoreEnabled = userDefaults.bool(forKey: SettingsKey.escRestoreEnabled)
         bracketShortcutsEnabled = userDefaults.bool(forKey: SettingsKey.bracketShortcutsEnabled)
         foreignConsonantsEnabled = userDefaults.bool(forKey: SettingsKey.foreignConsonantsEnabled)
         autoCapitaliseEnabled = userDefaults.bool(forKey: SettingsKey.autoCapitaliseEnabled)
         wordHistoryEnabled = userDefaults.bool(forKey: SettingsKey.wordHistoryEnabled)
+        englishPriorityEnabled = userDefaults.bool(forKey: SettingsKey.englishPriorityEnabled)
+        outputEncoding = OutputEncoding(rawValue: userDefaults.integer(forKey: SettingsKey.outputEncoding)) ?? .unicode
+        soundEnabled = userDefaults.bool(forKey: SettingsKey.soundEnabled)
 
         loadShortcutsFromDefaults()
 
@@ -961,19 +779,25 @@ final class SettingsManager: ObservableObject {
         saveToDefaults(SettingsKey.isEnabled, value: isEnabled)
         saveToDefaults(SettingsKey.inputMethod, value: inputMethod)
         saveToDefaults(SettingsKey.modernToneStyle, value: modernToneStyle)
-        saveToDefaults(SettingsKey.restoreShortcutEnabled, value: restoreShortcutEnabled)
+        saveToDefaults(SettingsKey.secondaryToggleShortcutEnabled, value: secondaryToggleShortcutEnabled)
+        if let secondaryData = try? JSONEncoder().encode(secondaryToggleShortcut) {
+            saveToDefaults(SettingsKey.secondaryToggleShortcut, value: secondaryData)
+        }
         saveToDefaults(SettingsKey.freeToneEnabled, value: freeToneEnabled)
         saveToDefaults(SettingsKey.instantRestoreEnabled, value: instantRestoreEnabled)
         saveToDefaults(SettingsKey.smartModeEnabled, value: smartModeEnabled)
         saveToDefaults(SettingsKey.autoDisableForNonLatin, value: autoDisableForNonLatin)
         saveToDefaults(SettingsKey.hideFromDock, value: hideFromDock)
-        saveToDefaults(SettingsKey.outputEncoding, value: outputEncoding.rawValue)
         saveToDefaults(SettingsKey.shiftBackspaceEnabled, value: shiftBackspaceEnabled)
-        saveToDefaults(SettingsKey.escRestoreEnabled, value: escRestoreEnabled)
+        saveToDefaults(SettingsKey.keyRestoreEnabled, value: keyRestoreEnabled)
+        if let keyRestoreData = try? JSONEncoder().encode(keyRestoreShortcut) {
+            saveToDefaults(SettingsKey.keyRestoreShortcut, value: keyRestoreData)
+        }
         saveToDefaults(SettingsKey.bracketShortcutsEnabled, value: bracketShortcutsEnabled)
         saveToDefaults(SettingsKey.foreignConsonantsEnabled, value: foreignConsonantsEnabled)
         saveToDefaults(SettingsKey.autoCapitaliseEnabled, value: autoCapitaliseEnabled)
         saveToDefaults(SettingsKey.wordHistoryEnabled, value: wordHistoryEnabled)
+        saveToDefaults(SettingsKey.soundEnabled, value: soundEnabled)
     }
     
     private func syncToCore() {
@@ -995,28 +819,13 @@ final class SettingsManager: ObservableObject {
         
         // Setup shortcuts auto-save and sync
         setupShortcutsObserver()
-        
-        // Observe external changes (from settings window, menu, etc.)
-        NotificationCenter.default.publisher(for: .inputMethodChanged)
-            .compactMap { $0.object as? Int }
-            .sink { [weak self] method in
-                self?.setInputMethod(method)
-            }
-            .store(in: &cancellables)
-        
-        NotificationCenter.default.publisher(for: .toneStyleChanged)
-            .compactMap { $0.object as? Bool }
-            .sink { [weak self] modern in
-                self?.setModernToneStyle(modern)
-            }
-            .store(in: &cancellables)
-        
-        NotificationCenter.default.publisher(for: .smartModeChanged)
-            .compactMap { $0.object as? Bool }
-            .sink { [weak self] enabled in
-                self?.setSmartModeEnabled(enabled)
-            }
-            .store(in: &cancellables)
+
+        // NOTE: SettingsManager deliberately does NOT observe its own
+        // inputMethodChanged/toneStyleChanged/smartModeChanged notifications.
+        // It is the sole poster of those three names, and the setters it would
+        // re-enter no-op on identical values, so the observers only queued
+        // redundant main-thread work (and could stall the main thread under
+        // test). External callers invoke the setters directly.
     }
     
     /// Clean up all observers and subscriptions

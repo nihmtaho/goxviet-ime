@@ -10,27 +10,30 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @Binding var inputMethod: Int
     @Binding var modernToneStyle: Bool
-    @Binding var restoreShortcutEnabled: Bool
     @Binding var freeToneEnabled: Bool
     @Binding var instantRestoreEnabled: Bool
     @Binding var autoDisableForNonLatin: Bool
     @Binding var shiftBackspaceEnabled: Bool
-    @Binding var escRestoreEnabled: Bool
+    @Binding var keyRestoreEnabled: Bool
+    @Binding var keyRestoreShortcut: KeyboardShortcut
     @Binding var bracketShortcutsEnabled: Bool
     @Binding var foreignConsonantsEnabled: Bool
     @Binding var autoCapitaliseEnabled: Bool
     @Binding var wordHistoryEnabled: Bool
+    @Binding var englishPriorityEnabled: Bool
+    @Binding var outputEncoding: OutputEncoding
     
     @State private var showResetConfirmation = false
-    @State private var showImportExport = false
     
     // Shortcut settings
     @State private var currentShortcut: KeyboardShortcut = KeyboardShortcut.load()
     @State private var isRecordingShortcut = false
+    @State private var isRecordingSecondaryShortcut = false
+    @State private var isRecordingKeyRestore = false
     
-    // Restore shortcut
     @ObservedObject private var settingsManager = SettingsManager.shared
-    @State private var isRecordingRestoreShortcut = false
+    @ObservedObject private var launchAtLogin = LaunchAtLoginManager.shared
+    @ObservedObject private var secureInput = SecureInputMonitor.shared
     
     var body: some View {
         ScrollView {
@@ -125,6 +128,82 @@ struct GeneralSettingsView: View {
                                 }
                             }
                         }
+
+                        Divider()
+
+                        // Optional second toggle shortcut
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Second Toggle Shortcut")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Useful on keyboards without an fn key")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Toggle("", isOn: $settingsManager.secondaryToggleShortcutEnabled)
+                                .toggleStyle(.switch)
+                                .labelsHidden()
+                                .controlSize(.small)
+                        }
+
+                        if settingsManager.secondaryToggleShortcutEnabled {
+                            VStack(spacing: 6) {
+                                HStack(spacing: 4) {
+                                    ForEach(settingsManager.secondaryToggleShortcut.displayParts, id: \.self) { part in
+                                        Text(part)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 3)
+                                            .background(Color(NSColor.controlBackgroundColor))
+                                            .cornerRadius(4)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 4)
+                                                    .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
+                                            )
+                                    }
+
+                                    Spacer()
+
+                                    Button("Change") {
+                                        isRecordingSecondaryShortcut = true
+                                    }
+                                    .adaptiveGlassButton()
+                                }
+
+                                if settingsManager.secondaryToggleShortcut == currentShortcut {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .foregroundColor(.orange)
+                                            .font(.system(size: 12))
+                                        Text("This shortcut is the same as the primary toggle shortcut.")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer()
+                                    }
+                                    .padding(8)
+                                    .background(Color.orange.opacity(0.1))
+                                    .cornerRadius(6)
+                                }
+                            }
+                            .sheet(isPresented: $isRecordingSecondaryShortcut) {
+                                ShortcutRecorderSheet(
+                                    isRecording: $isRecordingSecondaryShortcut,
+                                    onComplete: { newShortcut in
+                                        if newShortcut.isValid {
+                                            settingsManager.secondaryToggleShortcut = newShortcut
+                                        }
+                                        isRecordingSecondaryShortcut = false
+                                    },
+                                    onCancel: {
+                                        isRecordingSecondaryShortcut = false
+                                    }
+                                )
+                            }
+                        }
                     }
                     .padding(8)
                 } label: {
@@ -142,6 +221,27 @@ struct GeneralSettingsView: View {
                             isRecordingShortcut = false
                         }
                     )
+                }
+
+                // Secure Input banner (above the input section)
+                if secureInput.isBlocked {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .foregroundColor(.orange)
+                            .font(.system(size: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bộ gõ đang tạm dừng vì \(secureInput.holderName ?? "một ứng dụng") đang bật Secure Input")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.orange)
+                            Text("Tắt Secure Input trong ứng dụng đó để gõ tiếng Việt trở lại.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(Color.orange.opacity(0.12))
+                    .cornerRadius(8)
                 }
 
                 // Input Method Section
@@ -212,6 +312,33 @@ struct GeneralSettingsView: View {
                         .font(.system(size: 14, weight: .semibold))
                 }
 
+                // Output Encoding Section
+                GroupBox {
+                    VStack(spacing: 6) {
+                        SettingRow(
+                            title: "Character Encoding",
+                            description: "Unicode is the only complete table today; TCVN3, VNI and CP1258 unlock when their mappings are finished.",
+                            systemImage: "textformat.abc.dottedunderline"
+                        ) {
+                            Menu {
+                                Button("Unicode (UTF-8)") { outputEncoding = .unicode }
+                                Divider()
+                                Button("TCVN3 — chưa hỗ trợ") {}.disabled(true)
+                                Button("VNI Windows — chưa hỗ trợ") {}.disabled(true)
+                                Button("CP1258 — chưa hỗ trợ") {}.disabled(true)
+                            } label: {
+                                Text(outputEncoding.displayName)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                        }
+                    }
+                    .padding(8)
+                } label: {
+                    Label("Output Encoding", systemImage: "textformat.abc.dottedunderline")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+
                 // Smart Features Section (includes Instant Auto-Restore)
                 GroupBox {
                     VStack(spacing: 6) {
@@ -224,12 +351,53 @@ struct GeneralSettingsView: View {
 
                         Divider()
 
-                        ToggleRow(
-                            title: "ESC Key Restore",
-                            description: "Press ESC to revert Vietnamese text to the original keystrokes",
-                            systemImage: "escape",
-                            isOn: $escRestoreEnabled
-                        )
+                        SettingRow(
+                            title: "Key Restore",
+                            description: "Press the chosen key to revert Vietnamese text to the original keystrokes",
+                            systemImage: "escape"
+                        ) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    isRecordingKeyRestore = true
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        ForEach(keyRestoreShortcut.displayParts, id: \.self) { part in
+                                            Text(part)
+                                                .font(.system(size: 11, weight: .medium))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 3)
+                                                .background(Color(NSColor.controlBackgroundColor))
+                                                .cornerRadius(4)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 4)
+                                                        .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
+                                                )
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!keyRestoreEnabled)
+                                .help("Click to change the restore key")
+                                .accessibilityLabel("Restore key: \(keyRestoreShortcut.displayString)")
+
+                                Toggle("", isOn: $keyRestoreEnabled)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .accessibilityLabel("Key Restore")
+                            }
+                        }
+                        .sheet(isPresented: $isRecordingKeyRestore) {
+                            KeyRestoreRecorderSheet(
+                                onSave: { shortcut in
+                                    keyRestoreShortcut = shortcut
+                                    isRecordingKeyRestore = false
+                                },
+                                onCancel: {
+                                    isRecordingKeyRestore = false
+                                }
+                            )
+                        }
 
                         Divider()
 
@@ -240,42 +408,6 @@ struct GeneralSettingsView: View {
                             isOn: $autoDisableForNonLatin
                         )
 
-                        Divider()
-
-                        // Restore Shortcut
-                        VStack(spacing: 8) {
-                            HStack {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "arrow.uturn.backward")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(.accentColor)
-                                        .frame(width: 20)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Restore to Raw Input")
-                                            .font(.system(size: 13, weight: .medium))
-                                        Text("Shortcut to restore Vietnamese text back to raw keystrokes")
-                                            .font(.system(size: 11))
-                                            .foregroundColor(.secondary)
-                                    }
-                                }
-
-                                Spacer()
-
-                                Toggle("", isOn: $restoreShortcutEnabled)
-                                    .toggleStyle(.switch)
-                                    .labelsHidden()
-                                    .controlSize(.small)
-                            }
-
-                            if restoreShortcutEnabled {
-                                RestoreShortcutRecorderRow(
-                                    shortcut: $settingsManager.restoreShortcut,
-                                    isRecording: $isRecordingRestoreShortcut
-                                )
-                                .padding(.leading, 28)
-                            }
-                        }
                     }
                     .padding(8)
                 } label: {
@@ -340,15 +472,105 @@ struct GeneralSettingsView: View {
                         Divider()
 
                         ToggleRow(
+                            title: "Ưu tiên tiếng Anh khi từ có hai nghĩa",
+                            description: "Giữ nguyên từ tiếng Anh khi bản gõ cũng là âm tiết Việt hợp lệ (this, did, was)",
+                            systemImage: "character.book.closed",
+                            isOn: $englishPriorityEnabled
+                        )
+
+                        Divider()
+
+                        ToggleRow(
                             title: "Backspace-After-Space Restore",
                             description: "Press Backspace after Space to restore the last typed word",
                             systemImage: "delete.backward",
                             isOn: $wordHistoryEnabled
                         )
+
+                        Divider()
+
+                        ToggleRow(
+                            title: "Âm thanh khi bật/tắt",
+                            description: "Phát âm thanh khi bật hoặc tắt bộ gõ",
+                            systemImage: "speaker.wave.2",
+                            isOn: $settingsManager.soundEnabled
+                        )
                     }
                     .padding(8)
                 } label: {
                     Label("Vietnamese Extensions", systemImage: "flag")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+
+                // System Section
+                GroupBox {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "power")
+                                .font(.system(size: 14))
+                                .foregroundColor(.accentColor)
+                                .frame(width: 20)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Launch at Login")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Start GoxViet automatically when you log in to your Mac")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Toggle("", isOn: Binding(
+                                get: { launchAtLogin.isEnabled },
+                                set: { enabled in
+                                    do {
+                                        try launchAtLogin.setEnabled(enabled)
+                                    } catch {
+                                        Log.warning("Launch at login change failed: \(error.localizedDescription)")
+                                    }
+                                }
+                            ))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                        }
+
+                        if launchAtLogin.requiresApproval {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundColor(.orange)
+                                    .font(.system(size: 12))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Approval required in System Settings")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(.orange)
+                                    Button("Open Login Items") {
+                                        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                                            NSWorkspace.shared.open(url)
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                                Spacer()
+                            }
+                            .padding(8)
+                            .background(Color.orange.opacity(0.1))
+                            .cornerRadius(6)
+                        }
+
+                        Divider()
+
+                        ToggleRow(
+                            title: "Ẩn khỏi Dock",
+                            description: "Chỉ hiện GoxViet trên thanh menu, không hiện trên Dock",
+                            systemImage: "menubar.rectangle",
+                            isOn: $settingsManager.hideFromDock
+                        )
+                    }
+                    .padding(8)
+                } label: {
+                    Label("System", systemImage: "gearshape.2")
                         .font(.system(size: 14, weight: .semibold))
                 }
 
@@ -371,16 +593,6 @@ struct GeneralSettingsView: View {
                         }
 
                         Spacer()
-
-                        Button {
-                            showImportExport = true
-                        } label: {
-                            Label("Import/Export", systemImage: "square.and.arrow.up")
-                        }
-                        .adaptiveGlassButton()
-                        .sheet(isPresented: $showImportExport) {
-                            ImportExportView()
-                        }
                     }
                     .padding(8)
                 } label: {
@@ -396,24 +608,30 @@ struct GeneralSettingsView: View {
         .onDisappear {
             // Cleanup to reduce memory footprint
             showResetConfirmation = false
-            showImportExport = false
             isRecordingShortcut = false
+            isRecordingSecondaryShortcut = false
+            isRecordingKeyRestore = false
         }
     }
     
     private func resetToDefaults() {
         inputMethod = 0  // Telex
         modernToneStyle = false
-        restoreShortcutEnabled = true
         freeToneEnabled = false
         instantRestoreEnabled = true
         autoDisableForNonLatin = true
-        settingsManager.restoreShortcut = .default
-        escRestoreEnabled = false
+        settingsManager.secondaryToggleShortcutEnabled = false
+        settingsManager.secondaryToggleShortcut = .defaultSecondary
+        keyRestoreEnabled = false
+        keyRestoreShortcut = .keyRestoreDefault
         bracketShortcutsEnabled = false
         foreignConsonantsEnabled = false
         autoCapitaliseEnabled = false
         wordHistoryEnabled = false
+        englishPriorityEnabled = false
+        outputEncoding = .unicode
+        settingsManager.soundEnabled = false
+        settingsManager.setHideFromDock(true)
 
         Log.info("General settings reset to defaults")
     }
@@ -437,261 +655,34 @@ struct GeneralSettingsView: View {
     }
 }
 
-// Import/Export Sheet View
-struct ImportExportView: View {
-    @Environment(\.presentationMode) var presentationMode
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("Import/Export Settings")
-                .font(.title2)
-
-            Text("Coming soon: Import and export your GoxViet settings")
-                .foregroundColor(.secondary)
-
-            if #available(macOS 12.0, *) {
-                Button("Close") {
-                    presentationMode.wrappedValue.dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-            } else {
-                Button("Close") {
-                    presentationMode.wrappedValue.dismiss()
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .frame(width: 400, height: 200)
-        .padding()
-    }
-}
-
-// MARK: - Restore Shortcut Inline Recorder
-
-/// Inline recorder row for configuring the restore shortcut.
-/// Supports repeated modifier taps (e.g., double Option, triple Command).
-struct RestoreShortcutRecorderRow: View {
-    @Binding var shortcut: RestoreShortcut
-    @Binding var isRecording: Bool
-    
-    @State private var recordedKeys: [RestoreHotkey] = []
-    @State private var lastTapTime: Date = .distantPast
-    @State private var eventMonitor: Any?
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                // Current shortcut display
-                if isRecording {
-                    recordingView
-                } else {
-                    currentShortcutView
-                }
-                
-                Spacer()
-                
-                if isRecording {
-                    Button("Cancel") {
-                        stopRecording(save: false)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                } else {
-                    Button("Change") {
-                        startRecording()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-            
-            // Presets row
-            if !isRecording {
-                HStack(spacing: 6) {
-                    Text("Presets:")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                    
-                    ForEach(Array(RestoreShortcut.presets.enumerated()), id: \.offset) { _, preset in
-                        Button {
-                            shortcut = preset
-                        } label: {
-                            Text(preset.displayString)
-                                .font(.system(size: 10))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(preset == shortcut ? Color.accentColor.opacity(0.15) : Color(NSColor.controlBackgroundColor))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(preset == shortcut ? Color.accentColor : Color(NSColor.separatorColor), lineWidth: preset == shortcut ? 1.5 : 0.5)
-                        )
-                    }
-                }
-            }
-        }
-    }
-    
-    // MARK: - Sub-views
-    
-    private var currentShortcutView: some View {
-        HStack(spacing: 4) {
-            ForEach(shortcut.displayParts, id: \.self) { part in
-                Text(part)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(Color(NSColor.controlBackgroundColor))
-                    .cornerRadius(4)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
-                    )
-            }
-        }
-    }
-    
-    private var recordingView: some View {
-        HStack(spacing: 8) {
-            // Pulsing indicator
-            Circle()
-                .fill(Color.red)
-                .frame(width: 8, height: 8)
-                .opacity(0.8)
-            
-            if recordedKeys.isEmpty {
-                Text("Press modifier keys… (ESC to cancel)")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-            } else {
-                // Show recorded keys so far
-                ForEach(Array(recordedKeys.enumerated()), id: \.offset) { _, key in
-                    Text(key.displaySymbol)
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.15))
-                        .cornerRadius(4)
-                }
-                
-                Text("(\(recordedKeys.count)/4)")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-        }
-    }
-    
-    // MARK: - Recording Logic
-    
-    private func startRecording() {
-        recordedKeys = []
-        isRecording = true
-        
-        // Install local event monitor for flagsChanged and keyDown
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
-            if event.type == .keyDown {
-                // ESC cancels recording
-                if event.keyCode == 53 {
-                    stopRecording(save: false)
-                    return nil
-                }
-                // Ignore other keys (modifier-only shortcut)
-                return nil
-            }
-            
-            if event.type == .flagsChanged {
-                handleModifierEvent(event)
-                return nil
-            }
-            
-            return event
-        }
-    }
-    
-    private func handleModifierEvent(_ event: NSEvent) {
-        let flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
-            .intersection(RestoreHotkey.allowedModifiers)
-        
-        // Only record on key-down of modifier (flags become non-empty)
-        guard !flags.isEmpty else { return }
-        
-        let now = Date()
-        let elapsed = now.timeIntervalSince(lastTapTime)
-        lastTapTime = now
-        
-        // If too long since last tap, treat as fresh start
-        if elapsed > shortcut.tapInterval && !recordedKeys.isEmpty {
-            recordedKeys = []
-        }
-        
-        let hotkey = RestoreHotkey(flags: flags.rawValue)
-        recordedKeys.append(hotkey)
-        
-        // Auto-complete if max reached
-        if recordedKeys.count >= 4 {
-            stopRecording(save: true)
-            return
-        }
-        
-        // Schedule auto-complete after tapInterval
-        DispatchQueue.main.asyncAfter(deadline: .now() + shortcut.tapInterval) { [self] in
-            guard isRecording, !recordedKeys.isEmpty else { return }
-            // If no new tap arrived, finalize
-            if Date().timeIntervalSince(lastTapTime) >= shortcut.tapInterval * 0.9 {
-                stopRecording(save: true)
-            }
-        }
-    }
-    
-    private func stopRecording(save: Bool) {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-        }
-        
-        if save && !recordedKeys.isEmpty {
-            let newShortcut = RestoreShortcut(keys: recordedKeys)
-            if newShortcut.isValid {
-                shortcut = newShortcut
-                Log.info("Restore shortcut changed to: \(newShortcut.displayString)")
-            }
-        }
-        
-        recordedKeys = []
-        isRecording = false
-    }
-}
-
 // Notification names
 extension Notification.Name {
     static let freeToneChanged = Notification.Name("com.goxviet.freeToneChanged")
-    static let restoreShortcutChanged = Notification.Name("com.goxviet.restoreShortcutChanged")
     static let instantRestoreChanged = Notification.Name("com.goxviet.instantRestoreChanged")
-    static let escRestoreChanged = Notification.Name("com.goxviet.escRestoreChanged")
     static let bracketShortcutsChanged = Notification.Name("com.goxviet.bracketShortcutsChanged")
     static let foreignConsonantsChanged = Notification.Name("com.goxviet.foreignConsonantsChanged")
     static let autoCapitaliseChanged = Notification.Name("com.goxviet.autoCapitaliseChanged")
     static let wordHistoryChanged = Notification.Name("com.goxviet.wordHistoryChanged")
+    static let englishPriorityChanged = Notification.Name("com.goxviet.englishPriorityChanged")
+    static let outputEncodingChanged = Notification.Name("com.goxviet.outputEncodingChanged")
 }
 
 #Preview {
     GeneralSettingsView(
         inputMethod: .constant(0),
         modernToneStyle: .constant(false),
-        restoreShortcutEnabled: .constant(true),
         freeToneEnabled: .constant(false),
         instantRestoreEnabled: .constant(true),
         autoDisableForNonLatin: .constant(true),
         shiftBackspaceEnabled: .constant(true),
-        escRestoreEnabled: .constant(false),
+        keyRestoreEnabled: .constant(false),
+        keyRestoreShortcut: .constant(.keyRestoreDefault),
         bracketShortcutsEnabled: .constant(false),
         foreignConsonantsEnabled: .constant(false),
         autoCapitaliseEnabled: .constant(false),
-        wordHistoryEnabled: .constant(false)
+        wordHistoryEnabled: .constant(false),
+        englishPriorityEnabled: .constant(false),
+        outputEncoding: .constant(.unicode)
     )
     .frame(width: 700, height: 600)
 }

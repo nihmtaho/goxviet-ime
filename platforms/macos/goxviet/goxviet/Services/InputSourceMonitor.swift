@@ -31,6 +31,10 @@ class InputSourceMonitor: LifecycleManaged {
     /// Current input source ID
     private(set) var currentInputSourceId: String?
     
+    /// Character shown on the menu bar for supported non-Vietnamese keyboards.
+    /// Nil for Latin sources, where the status menu keeps showing VI/EN.
+    private(set) var menuBarDisplay: String?
+    
     // MARK: - Input Source Categories
     
     /// Input source IDs that should trigger auto-disable
@@ -154,6 +158,8 @@ class InputSourceMonitor: LifecycleManaged {
         
         // Get initial input source
         updateCurrentInputSource()
+        applyInitialInputSource(currentInputSourceId)
+        NotificationCenter.default.post(name: .inputSourceChanged, object: nil)
         
         // Register for input source change notifications
         // Using DistributedNotificationCenter to receive system-wide notifications
@@ -203,7 +209,7 @@ class InputSourceMonitor: LifecycleManaged {
     
     // MARK: - Input Source Detection
     
-    /// Update the current input source ID
+    /// Update the current input source ID and its menu bar character
     private func updateCurrentInputSource() {
         guard let inputSource = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
             Log.warning("Failed to get current keyboard input source")
@@ -213,6 +219,37 @@ class InputSourceMonitor: LifecycleManaged {
         if let inputSourceIdPtr = TISGetInputSourceProperty(inputSource, kTISPropertyInputSourceID) {
             let inputSourceId = Unmanaged<CFString>.fromOpaque(inputSourceIdPtr).takeUnretainedValue() as String
             currentInputSourceId = inputSourceId
+            let language = TISGetInputSourceProperty(inputSource, kTISPropertyInputSourceLanguages)
+                .flatMap { Unmanaged<CFArray>.fromOpaque($0).takeUnretainedValue() as? [String] }?
+                .first
+            menuBarDisplay = Self.menuBarDisplay(inputSourceId: inputSourceId, language: language)
+        }
+    }
+    
+    /// Character for the menu bar: Japanese, Korean, Thai and Spanish keyboards.
+    /// Nil for Latin sources, which keep the VI/EN indicator.
+    static func menuBarDisplay(inputSourceId: String?, language: String?) -> String? {
+        let id = inputSourceId ?? ""
+        if id.contains("Katakana") || id.contains("HalfWidthKana") {
+            return "ア"
+        }
+        if id.contains("Korean") || id.contains("Hangul") {
+            return "한"
+        }
+        if id.contains("Thai") {
+            return "ก"
+        }
+        if id.contains("Spanish") {
+            return "ñ"
+        }
+        
+        let base = (language ?? "").split(separator: "-").first.map(String.init) ?? ""
+        switch base {
+        case "ja": return "あ"
+        case "ko": return "한"
+        case "th": return "ก"
+        case "es": return "ñ"
+        default: return nil
         }
     }
     
@@ -232,7 +269,33 @@ class InputSourceMonitor: LifecycleManaged {
         
         Log.info("Input source changed: \(inputSourceId)")
         
-        // Check if auto-disable is enabled
+        applyInputSourceChange(to: inputSourceId)
+        NotificationCenter.default.post(name: .inputSourceChanged, object: nil)
+    }
+    
+    /// Apply the source found at launch (or at re-enable).
+    /// Only Unicode Hex Input is acted on: launching while hex is selected must
+    /// disable immediately, while other initial sources keep their existing behavior.
+    /// Internal so tests can exercise it without controlling the system source.
+    func applyInitialInputSource(_ sourceID: String?) {
+        if Self.isUnicodeHexInput(sourceID), !isTemporarilyDisabled {
+            temporarilyDisable()
+        }
+    }
+    
+    /// Apply the state rules for a new input source.
+    /// Internal so tests can drive transitions without a live TIS switch.
+    func applyInputSourceChange(to inputSourceId: String) {
+        // Unicode Hex Input makes the IME inoperable, so it disables unconditionally.
+        if Self.isUnicodeHexInput(inputSourceId) {
+            if !isTemporarilyDisabled {
+                temporarilyDisable()
+            }
+            return
+        }
+        
+        // Check if auto-disable is enabled. This also gates the restore on
+        // leaving Unicode Hex: with auto-restore off the user re-enables manually.
         guard SettingsManager.shared.autoDisableForNonLatin else {
             return
         }
@@ -260,8 +323,13 @@ class InputSourceMonitor: LifecycleManaged {
         }
     }
     
+    /// True when the source is Unicode Hex Input (hex code point entry must bypass the IME)
+    static func isUnicodeHexInput(_ sourceID: String?) -> Bool {
+        sourceID == "com.apple.keylayout.UnicodeHexInput"
+    }
+    
     /// Check if the input source is Latin-based
-    private func isLatinInputSource(_ inputSourceId: String) -> Bool {
+    func isLatinInputSource(_ inputSourceId: String) -> Bool {
         // Special case: generic keylayout without specific language is usually Latin
         if inputSourceId.hasPrefix("com.apple.keylayout.") {
             // If not in non-Latin list, assume Latin
@@ -276,7 +344,7 @@ class InputSourceMonitor: LifecycleManaged {
     // MARK: - State Management
     
     /// Temporarily disable Vietnamese input
-    private func temporarilyDisable() {
+    func temporarilyDisable() {
         // Save current state
         stateBeforeDisable = SettingsManager.shared.isEnabled
         
@@ -304,7 +372,7 @@ class InputSourceMonitor: LifecycleManaged {
     }
     
     /// Restore Vietnamese input state
-    private func restoreState() {
+    func restoreState() {
         guard isTemporarilyDisabled else {
             return
         }
@@ -350,7 +418,12 @@ class InputSourceMonitor: LifecycleManaged {
     /// Force refresh the current state
     func refresh() {
         updateCurrentInputSource()
-        handleInputSourceChanged()
+        guard let inputSourceId = currentInputSourceId else {
+            return
+        }
+        // The change check in handleInputSourceChanged() compares against the ID it
+        // just overwrote, so re-apply directly instead.
+        applyInputSourceChange(to: inputSourceId)
     }
 }
 

@@ -103,6 +103,7 @@ pub use presentation::ffi::api::{
     ime_key_with_char_v2,
     ime_process_key_v2,
     ime_remove_shortcut_v2,
+    ime_restore_to_raw_v2,
     ime_restore_word_v2,
     ime_set_config_v2,
     ime_set_shortcuts_enabled_v2,

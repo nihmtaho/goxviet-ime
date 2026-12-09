@@ -10,7 +10,7 @@ import Foundation
 import Combine
 
 enum Log {
-    static let logPath = FileManager.default.homeDirectoryForCurrentUser
+    static let fileURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/GoxViet/keyboard.log")
 
     /// Touch /tmp/goxviet_debug.log to enable verbose logging without opening Preferences.
@@ -75,7 +75,7 @@ enum Log {
         let message = msg()
         
         // Check log size and rotate if needed
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: logPath.path),
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
            let fileSize = attrs[.size] as? Int,
            fileSize > maxLogSize {
             rotateLog()
@@ -85,42 +85,42 @@ enum Log {
         let line = "[\(timestamp)] \(message)\n"
         
         // Ensure directory exists
-        let dir = logPath.deletingLastPathComponent()
+        let dir = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         
         // Append to log file
         if let data = line.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logPath.path) {
-                if let handle = try? FileHandle(forWritingTo: logPath) {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                if let handle = try? FileHandle(forWritingTo: fileURL) {
                     defer { handle.closeFile() }
                     handle.seekToEndOfFile()
                     handle.write(data)
                 }
             } else {
-                try? data.write(to: logPath)
+                try? data.write(to: fileURL)
             }
         }
     }
     
     private static func writeRaw(_ line: String) {
-        let dir = logPath.deletingLastPathComponent()
+        let dir = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard let data = line.data(using: .utf8) else { return }
-        if FileManager.default.fileExists(atPath: logPath.path) {
-            if let handle = try? FileHandle(forWritingTo: logPath) {
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            if let handle = try? FileHandle(forWritingTo: fileURL) {
                 defer { handle.closeFile() }
                 handle.seekToEndOfFile()
                 handle.write(data)
             }
         } else {
-            try? data.write(to: logPath)
+            try? data.write(to: fileURL)
         }
     }
 
     private static func rotateLog() {
-        let backupPath = logPath.deletingPathExtension().appendingPathExtension("old.log")
+        let backupPath = fileURL.deletingPathExtension().appendingPathExtension("old.log")
         try? FileManager.default.removeItem(at: backupPath)
-        try? FileManager.default.moveItem(at: logPath, to: backupPath)
+        try? FileManager.default.moveItem(at: fileURL, to: backupPath)
     }
     
     // MARK: - Log Level Methods with Lazy Evaluation
@@ -191,10 +191,32 @@ enum Log {
         isEnabled = false
     }
     
-    /// Clear all log files
-    static func clearLogs() {
-        try? FileManager.default.removeItem(at: logPath)
-        let backupPath = logPath.deletingPathExtension().appendingPathExtension("old.log")
+    /// Clear the active and rotated log files
+    static func clear() {
+        try? FileManager.default.removeItem(at: fileURL)
+        let backupPath = fileURL.deletingPathExtension().appendingPathExtension("old.log")
         try? FileManager.default.removeItem(at: backupPath)
+    }
+
+    /// Last `maxLines` lines of the log file, or "" when it does not exist.
+    /// Reads only a trailing chunk so the 1 s viewer refresh stays cheap.
+    static func readTail(maxLines: Int, from url: URL = Log.fileURL) -> String {
+        guard maxLines > 0,
+              let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+
+        let size = (try? handle.seekToEnd()) ?? 0
+        let chunkSize: UInt64 = 256 * 1024
+        let start = size > chunkSize ? size - chunkSize : 0
+        try? handle.seek(toOffset: start)
+        let data = (try? handle.read(upToCount: Int(size - start))) ?? Data()
+        guard !data.isEmpty else { return "" }
+
+        var lines = String(decoding: data, as: UTF8.self).components(separatedBy: .newlines)
+        // A mid-file start leaves a partial first line behind.
+        if start > 0 { lines.removeFirst() }
+        if lines.last == "" { lines.removeLast() }
+        if lines.count > maxLines { lines = Array(lines.suffix(maxLines)) }
+        return lines.joined(separator: "\n")
     }
 }

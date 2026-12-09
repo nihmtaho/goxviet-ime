@@ -34,9 +34,9 @@ See [clean-architecture.md](./clean-architecture.md) for the full layer-by-layer
 
 ```
 core/src/
-├── lib.rs                    # Crate root & public re-exports
+├── lib.rs                    # Crate root; public re-exports + backward-compat `engine`/`engine_v2` re-export modules
 ├── domain/                   # Inner ring: entities, value objects, ports (traits)
-│   ├── entities/             # Syllable, ToneType, KeyEvent, Buffer, EngineBuffer
+│   ├── entities/             # Syllable, ToneType, KeyEvent, Buffer, InputMethodConfig
 │   ├── value_objects/        # CharSequence, TransformationResult, ValidationResult
 │   └── ports/                # Abstract interfaces (traits) for input, state, transformation, validation
 ├── application/              # Use cases + orchestration DTOs
@@ -49,8 +49,8 @@ core/src/
 │   │   ├── state/            # MemoryBufferAdapter, SimpleHistoryAdapter
 │   │   ├── transformation/   # VietnameseMarkAdapter, VietnameseToneAdapter
 │   │   └── validation/       # FsmValidatorAdapter, LanguageDetectorAdapter, English/FSM
-│   ├── engine/               # Migrated legacy engine internals (buffer, state, transform)
-│   ├── external/             # Auto-update checker
+│   ├── engine/               # Engine facade (thin mod.rs) + split modules: config, core_types, buffer, state, key_handling, transform, shortcuts, english, restore, validation, features
+│   ├── external/             # Auto-update checker + compat re-export facade over adapters/validation
 │   └── repositories/         # DictionaryRepo, ShortcutRepo
 ├── presentation/             # Outermost ring: FFI + DI
 │   ├── ffi/                  # api.rs (C exports), types.rs (repr(C) structs), conversions.rs
@@ -58,8 +58,7 @@ core/src/
 ├── shared/                   # Cross-layer utilities (buffer types, config types)
 ├── features/                 # Standalone features: shortcut.rs, encoding.rs
 ├── data/                     # Static data: chars, vowels, keys, constants
-├── unified_engine.rs         # Backward-compatible re-export facade
-├── input/                    # Legacy re-exports for Telex/VNI (backward compat)
+├── input/                    # Telex/VNI Method implementations (key mappings consumed by the engine)
 └── utils.rs                  # General helper functions
 ```
 

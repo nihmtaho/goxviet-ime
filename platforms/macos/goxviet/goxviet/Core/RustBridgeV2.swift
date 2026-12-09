@@ -52,6 +52,7 @@ struct FfiConfig_v2 {
     var tone_style: FfiToneStyle
     var smart_mode: Bool
     var instant_restore_enabled: Bool
+    var english_priority_enabled: Bool
     var esc_restore_enabled: Bool
     var enable_shortcuts: Bool
     var bracket_shortcuts_enabled: Bool
@@ -60,6 +61,7 @@ struct FfiConfig_v2 {
     var word_history_enabled: Bool
     var free_tone_enabled: Bool
     var skip_w_shortcut: Bool
+    var output_encoding: UInt8
 }
 
 struct FfiProcessResult_v2 {
@@ -121,6 +123,9 @@ func ime_set_shortcuts_enabled_v2(_ engine: FfiEnginePtr?, _ enabled: Bool) -> I
 
 @_silgen_name("ime_restore_to_raw_v2")
 func ime_restore_to_raw_v2(_ engine: FfiEnginePtr?, _ out: UnsafeMutablePointer<FfiProcessResult_v2>) -> Int32
+
+@_silgen_name("ime_restore_word_v2")
+func ime_restore_word_v2(_ engine: FfiEnginePtr?, _ word: UnsafePointer<CChar>?) -> Int32
 
 @_silgen_name("ime_reset_buffer_v2")
 func ime_reset_buffer_v2(_ engine: FfiEnginePtr?) -> Int32
@@ -185,6 +190,7 @@ final class RustBridgeV2 {
             tone_style: .modern,
             smart_mode: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             enable_shortcuts: true,
             bracket_shortcuts_enabled: false,
@@ -192,7 +198,8 @@ final class RustBridgeV2 {
             auto_capitalise_enabled: false,
             word_history_enabled: false,
             free_tone_enabled: false,
-            skip_w_shortcut: false
+            skip_w_shortcut: false,
+            output_encoding: 0
         )
     }
 
@@ -338,8 +345,7 @@ final class RustBridgeV2 {
         )
     }
 
-    /// Restore current buffer to raw ASCII input (undo all Vietnamese transforms)
-    /// Used for Double OPTION key restore
+    /// Restore current buffer to raw ASCII input (undo all Vietnamese transforms).
     func restoreToRaw() throws -> ProcessResult {
         engineLock.lock()
         defer { engineLock.unlock() }
@@ -372,6 +378,25 @@ final class RustBridgeV2 {
         )
     }
 
+    /// Parse a Vietnamese word back into the engine buffer.
+    /// Clears the buffer and re-populates it from `word` so later keystrokes
+    /// continue editing that word (backspace-into-word restore).
+    /// - Returns: true when the engine accepted the word (status == success).
+    @discardableResult
+    func restoreWord(_ word: String) -> Bool {
+        engineLock.lock()
+        defer { engineLock.unlock() }
+
+        guard let ptr = enginePtr else {
+            return false
+        }
+
+        let status = word.withCString { wordPtr in
+            ime_restore_word_v2(ptr, wordPtr)
+        }
+        return status == FfiStatusCode.success.rawValue
+    }
+
     /// Get current config
     func getConfig() throws -> FfiConfig_v2 {
         engineLock.lock()
@@ -381,7 +406,7 @@ final class RustBridgeV2 {
             throw RustBridgeV2Error.invalidEngine
         }
         
-        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false)
+        var config = FfiConfig_v2(input_method: .telex, tone_style: .modern, smart_mode: true, instant_restore_enabled: true, english_priority_enabled: false, esc_restore_enabled: false, enable_shortcuts: true, bracket_shortcuts_enabled: false, foreign_consonants_enabled: false, auto_capitalise_enabled: false, word_history_enabled: false, free_tone_enabled: false, skip_w_shortcut: false, output_encoding: 0)
         let status = ime_get_config_v2(ptr, &config)
         
         guard status == FfiStatusCode.success.rawValue else {

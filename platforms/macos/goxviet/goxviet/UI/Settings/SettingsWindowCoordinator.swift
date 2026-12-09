@@ -8,6 +8,13 @@
 //
 
 import SwiftUI
+import Combine
+
+/// Selected Settings tab, shared so the status menu can open a specific tab.
+final class SettingsTabSelection: ObservableObject {
+    static let shared = SettingsTabSelection()
+    @Published var tab: Int = 0
+}
 
 /// Lightweight coordinator for settings tabs
 /// Delegates to individual enhanced views for actual UI
@@ -18,10 +25,10 @@ struct SettingsWindowCoordinator: View {
     @State private var showClearConfirmation = false
     
     // Track selected tab for lazy loading
-    @State private var selectedTab = 0
+    @ObservedObject private var tabSelection = SettingsTabSelection.shared
     
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $tabSelection.tab) {
             // General Tab - Always load first
             GeneralSettingsTab()
                 .tabItem {
@@ -74,10 +81,6 @@ struct SettingsWindowCoordinator: View {
             // Cleanup when settings window closes
             cleanupResources()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("settingsWindowDidClose"))) { _ in
-            // Additional cleanup when window closes
-            cleanupResources()
-        }
     }
     
     // MARK: - Helpers
@@ -98,7 +101,7 @@ struct SettingsWindowCoordinator: View {
             // Clear all state data
             perAppModes.removeAll()
             showClearConfirmation = false
-            selectedTab = 0
+            tabSelection.tab = 0
 
             // Post memory cleanup notification
             NotificationCenter.default.post(name: NSNotification.Name("settingsWindowCleanup"), object: nil)
@@ -152,16 +155,18 @@ struct GeneralSettingsTab: View {
         GeneralSettingsView(
             inputMethod: $settingsManager.inputMethod,
             modernToneStyle: $settingsManager.modernToneStyle,
-            restoreShortcutEnabled: $settingsManager.restoreShortcutEnabled,
             freeToneEnabled: $settingsManager.freeToneEnabled,
             instantRestoreEnabled: $settingsManager.instantRestoreEnabled,
             autoDisableForNonLatin: $settingsManager.autoDisableForNonLatin,
             shiftBackspaceEnabled: $settingsManager.shiftBackspaceEnabled,
-            escRestoreEnabled: $settingsManager.escRestoreEnabled,
+            keyRestoreEnabled: $settingsManager.keyRestoreEnabled,
+            keyRestoreShortcut: $settingsManager.keyRestoreShortcut,
             bracketShortcutsEnabled: $settingsManager.bracketShortcutsEnabled,
             foreignConsonantsEnabled: $settingsManager.foreignConsonantsEnabled,
             autoCapitaliseEnabled: $settingsManager.autoCapitaliseEnabled,
-            wordHistoryEnabled: $settingsManager.wordHistoryEnabled
+            wordHistoryEnabled: $settingsManager.wordHistoryEnabled,
+            englishPriorityEnabled: $settingsManager.englishPriorityEnabled,
+            outputEncoding: $settingsManager.outputEncoding
         )
         .tabItem {
             Label("General", systemImage: "gearshape")
@@ -202,9 +207,7 @@ struct TextExpansionSettingsTab: View {
 
 struct AdvancedSettingsTab: View {
     var body: some View {
-        AdvancedSettingsView(openLogAction: {
-            // Log viewer is shown inline in AdvancedSettingsView when debugLogEnabled is true
-        })
+        AdvancedSettingsView()
         .environmentObject(SettingsManager.shared)
     }
 }

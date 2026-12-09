@@ -104,13 +104,13 @@ mod tests {
 
     #[test]
     fn test_default() {
-        let _adapter = UpdaterAdapter::default();
+        let _adapter = UpdaterAdapter;
     }
 
     #[test]
     fn test_clone_copy() {
         let adapter = UpdaterAdapter::new();
-        let _cloned = adapter.clone();
+        let _cloned = adapter;
         let _copied = adapter;
     }
 }

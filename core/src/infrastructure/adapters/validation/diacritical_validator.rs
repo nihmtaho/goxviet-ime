@@ -3,7 +3,7 @@
 /// This module prevents invalid diacritical mark placement after Vietnamese final consonants.
 /// When a user tries to apply diacritical marks (dấu mũ, dấu móc, dấu trăng) via Telex or VNI
 /// after a word already ends with a consonant, the engine should intelligently reject the input.
-
+///
 /// Represents different types of diacritical marks in Vietnamese
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DiacriticalType {

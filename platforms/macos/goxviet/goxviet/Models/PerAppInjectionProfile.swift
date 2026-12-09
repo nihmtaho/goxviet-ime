@@ -2,11 +2,12 @@ import SwiftUI
 
 // MARK: - Per-App Injection Profile
 
+/// Legacy payload shape, kept only so the one-time migration can decode it.
 struct PerAppInjectionProfile: Codable, Equatable {
     var bundleId: String
-    var delayPreset: DelayPreset = .none
+    /// nil = use the delays from detection.
+    var delayPreset: DelayPreset?
     var injectionMethod: InjectionOverride = .auto
-    var isEnabled: Bool = true
 
     init(bundleId: String) {
         self.bundleId = bundleId
@@ -50,6 +51,18 @@ enum DelayPreset: Int, CaseIterable, Codable {
         }) ?? .none
     }
 
+    /// Slider stop 0 is automatic (no preset); stops 1...5 map to presets 0...4.
+    static func sliderValue(for preset: DelayPreset?) -> Double {
+        guard let preset else { return 0 }
+        return Double(preset.rawValue + 1)
+    }
+
+    static func fromSliderValue(_ value: Double) -> DelayPreset? {
+        let stop = Int(value.rounded())
+        guard stop > 0 else { return nil }
+        return DelayPreset(rawValue: stop - 1)
+    }
+
     var color: Color {
         switch self {
         case .none:     return .blue
@@ -70,6 +83,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
     case charByChar = 2
     case selection = 3
     case emptyCharPrefix = 4
+    case syncProxy = 5
 
     var displayName: String {
         switch self {
@@ -79,6 +93,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
         case .charByChar:     return "Char-by-char"
         case .selection:      return "Selection"
         case .emptyCharPrefix: return "Empty char"
+        case .syncProxy:      return "Sync proxy"
         }
     }
 
@@ -90,6 +105,7 @@ enum InjectionOverride: Int, CaseIterable, Codable {
         case .charByChar:     return "Gõ từng ký tự, Safari/GDocs"
         case .selection:      return "Select + replace, combo box"
         case .emptyCharPrefix: return "Phá autocomplete trình duyệt"
+        case .syncProxy:      return "Game: gửi đồng bộ qua event tap"
         }
     }
 }

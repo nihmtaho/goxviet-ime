@@ -28,9 +28,12 @@ use std::fmt;
 ///     .with_initial("tr")
 ///     .with_vowel("ươ")
 ///     .with_final("ng")
-///     .with_tone(ToneType::Huyền);
+///     .with_tone(ToneType::Huyen);
 ///
-/// assert_eq!(syllable.to_string(), "trường");
+/// // The tone is recorded but composed into the rendered form by the
+/// // transformation layer, not by this entity.
+/// assert_eq!(syllable.tone(), ToneType::Huyen);
+/// assert_eq!(syllable.to_string(), "trương");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Syllable {

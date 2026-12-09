@@ -3,6 +3,13 @@
 //! C-compatible API using out parameter pattern for cross-platform compatibility.
 //! All functions use `catch_unwind` to prevent panics crossing FFI boundary.
 
+// Public Rust API is frozen at v3.0.0 ("no public API or ABI change"):
+// these #[no_mangle] extern "C" exports must stay safe `pub extern "C" fn`
+// because benches/integration tests call them without `unsafe`, and changing
+// the Rust signature would be a public API break. Raw-pointer dereference
+// safety is guaranteed at each call site by null checks + `catch_unwind`.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use super::conversions::*;
 use crate::domain::entities::key_event::KeyEvent;
 use crate::presentation::di::Container;
@@ -172,7 +179,11 @@ pub extern "C" fn ime_process_key_v2(
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
 
         // Process key
-        let transform_result = match locked.process_key(key_event) {
+        // NOTE: mirrors ime_process_key_ext_v2 — `process_key_ext` calls the same
+        // engine entry point as `process_key` but also surfaces the engine's
+        // FLAG_KEY_CONSUMED (flags & 0x01), which the platform needs to avoid
+        // re-inserting a trigger key consumed by an immediate shortcut.
+        let (transform_result, key_consumed) = match locked.process_key_ext(key_event) {
             Ok(result) => result,
             Err(_) => {
                 return FfiStatusCode::ErrorProcessingFailed;
@@ -180,13 +191,14 @@ pub extern "C" fn ime_process_key_v2(
         };
 
         // Convert to FFI result (v2)
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         // Write to out parameter
         unsafe {
             (*out).text = ffi_result.text;
             (*out).backspace_count = ffi_result.backspace_count;
             (*out).consumed = ffi_result.consumed;
+            (*out).key_consumed = key_consumed;
         }
 
         FfiStatusCode::Success
@@ -253,7 +265,7 @@ pub extern "C" fn ime_process_key_ext_v2(
             Err(_) => return FfiStatusCode::ErrorProcessingFailed,
         };
 
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
             (*out).text = ffi_result.text;
@@ -318,7 +330,11 @@ pub extern "C" fn ime_key_with_char_v2(
             None => return FfiStatusCode::ErrorInvalidKey,
         };
 
-        let ch = if char_code > 0 { char::from_u32(char_code) } else { None };
+        let ch = if char_code > 0 {
+            char::from_u32(char_code)
+        } else {
+            None
+        };
         let key_event = KeyEvent::with_caps(keycode, caps, shift, ctrl, false, false);
 
         let processor = container.processor_service();
@@ -329,7 +345,7 @@ pub extern "C" fn ime_key_with_char_v2(
             Err(_) => return FfiStatusCode::ErrorProcessingFailed,
         };
 
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
             (*out).text = ffi_result.text;
@@ -347,6 +363,11 @@ pub extern "C" fn ime_key_with_char_v2(
     }
 }
 
+/// Get the engine configuration (v2 API)
+///
+/// # Safety
+/// - `engine_ptr` must be a valid pointer from `ime_create_engine_v2`
+/// - `out` must not be NULL
 ///
 /// # Arguments
 /// * `engine_ptr` - Engine instance (must not be NULL)
@@ -387,6 +408,10 @@ pub extern "C" fn ime_get_config_v2(engine_ptr: *mut c_void, out: *mut FfiConfig
 
 /// Set engine configuration (v2 API)
 ///
+/// # Safety
+/// - `engine_ptr` must be a valid pointer from `ime_create_engine_v2`
+/// - `config` must not be NULL
+///
 /// # Arguments
 /// * `engine_ptr` - Engine instance (must not be NULL)
 /// * `config` - New configuration (must not be NULL)
@@ -423,6 +448,9 @@ pub extern "C" fn ime_set_config_v2(engine_ptr: *mut c_void, config: *const FfiC
 
 /// Get version information (v2 API)
 ///
+/// # Safety
+/// - `out` must not be NULL
+///
 /// # Arguments
 /// * `out` - Output version info (must not be NULL)
 ///
@@ -436,7 +464,7 @@ pub extern "C" fn ime_get_version_v2(out: *mut FfiVersionInfo) -> c_int {
     }
 
     unsafe {
-        (*out).major = 2;
+        (*out).major = 3;
         (*out).minor = 0;
         (*out).patch = 0;
         (*out).api_version = 2;
@@ -503,7 +531,15 @@ pub extern "C" fn ime_add_shortcut_v2(
 
         let processor = container.processor_service();
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
-        if locked.add_shortcut(trigger_str, expansion_str) {
+        // Symbol-only triggers have no word boundary to wait for, so they must
+        // fire the moment the buffer matches.
+        use crate::features::shortcut::Shortcut;
+        let shortcut = if trigger_str.chars().all(|c| !c.is_alphanumeric()) {
+            Shortcut::immediate(trigger_str, expansion_str)
+        } else {
+            Shortcut::new(trigger_str, expansion_str)
+        };
+        if locked.add_shortcut_full(shortcut) {
             FfiStatusCode::Success
         } else {
             FfiStatusCode::ErrorAlreadyExists
@@ -576,7 +612,7 @@ pub extern "C" fn ime_add_shortcut_ext_v2(
         };
 
         let shortcut = Shortcut {
-            trigger: trigger_str.to_string(),
+            trigger: trigger_str.to_lowercase(),
             replacement: Shortcut::validate_replacement(replacement_str),
             condition,
             case_mode,
@@ -647,6 +683,10 @@ pub extern "C" fn ime_remove_shortcut_v2(
 }
 
 /// Clear all shortcuts (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns `ErrorInvalidArgument`)
 #[no_mangle]
 pub extern "C" fn ime_clear_shortcuts_v2(engine: *mut c_void) -> FfiStatusCode {
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -670,6 +710,10 @@ pub extern "C" fn ime_clear_shortcuts_v2(engine: *mut c_void) -> FfiStatusCode {
 }
 
 /// Get shortcut count (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns 0)
 #[no_mangle]
 pub extern "C" fn ime_shortcuts_count_v2(engine: *mut c_void) -> c_int {
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -685,13 +729,14 @@ pub extern "C" fn ime_shortcuts_count_v2(engine: *mut c_void) -> c_int {
         locked.shortcuts_count() as c_int
     }));
 
-    match result {
-        Ok(count) => count,
-        Err(_) => 0,
-    }
+    result.unwrap_or_default()
 }
 
 /// Enable/disable shortcuts globally (v2 API)
+///
+/// # Safety
+/// - `engine` must be a valid pointer from `ime_create_engine_v2` (or NULL,
+///   which returns `ErrorInvalidArgument`)
 #[no_mangle]
 pub extern "C" fn ime_set_shortcuts_enabled_v2(
     engine: *mut c_void,
@@ -743,12 +788,19 @@ pub extern "C" fn ime_restore_to_raw_v2(
         let processor = container.processor_service();
         let mut locked = processor.lock().unwrap_or_else(|e| e.into_inner());
         let transform_result = locked.restore_to_raw();
-        let ffi_result = to_ffi_process_result_v2(transform_result);
+        let ffi_result = to_ffi_process_result_v2(transform_result, locked.output_encoding());
 
         unsafe {
+            // Invariant: ALL FOUR out-fields are written unconditionally.
+            // Restore-to-raw never consumes the caller's key (the engine
+            // merely replaces the displayed buffer with the original
+            // keystrokes), so `key_consumed` gets the documented default
+            // explicitly — the caller's pre-initialized value must not leak
+            // through.
             (*out).text = ffi_result.text;
             (*out).backspace_count = ffi_result.backspace_count;
             (*out).consumed = ffi_result.consumed;
+            (*out).key_consumed = FFI_KEY_CONSUMED_DEFAULT;
         }
 
         FfiStatusCode::Success
@@ -773,11 +825,7 @@ pub extern "C" fn ime_restore_to_raw_v2(
 /// - `engine` must be a valid pointer from `ime_create_engine_v2`
 /// - `out_buf` must point to a writable array of at least `capacity` u32 values
 #[no_mangle]
-pub extern "C" fn ime_get_buffer_v2(
-    engine: *mut c_void,
-    out_buf: *mut u32,
-    capacity: i64,
-) -> i64 {
+pub extern "C" fn ime_get_buffer_v2(engine: *mut c_void, out_buf: *mut u32, capacity: i64) -> i64 {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if engine.is_null() || out_buf.is_null() || capacity <= 0 {
             return -1i64;
@@ -826,52 +874,6 @@ pub extern "C" fn ime_restore_word_v2(engine: *mut c_void, word: *const c_char) 
 // Input Method Config API (T6.2)
 // ============================================================================
 
-#[cfg(test)]
-mod api_tests {
-    use super::*;
-    use crate::presentation::ffi::types::FfiProcessResult_v2;
-
-    unsafe fn make_engine() -> *mut std::ffi::c_void {
-        ime_create_engine_v2(std::ptr::null())
-    }
-
-    #[test]
-    fn test_ime_key_with_char_v2_plain_char() {
-        unsafe {
-            let engine = make_engine();
-            let mut out = FfiProcessResult_v2::default();
-            let status = ime_key_with_char_v2(engine, b'a' as i8, false, false, false, 0, &mut out);
-            assert_eq!(status, 0, "should succeed");
-            assert!(!out.key_consumed, "plain letter should not consume key");
-            ime_destroy_engine_v2(engine);
-        }
-    }
-
-    #[test]
-    fn test_ime_get_buffer_v2_returns_zero_on_empty() {
-        unsafe {
-            let engine = make_engine();
-            let mut buf = [0u32; 64];
-            let count = ime_get_buffer_v2(engine, buf.as_mut_ptr(), 64);
-            assert_eq!(count, 0, "empty buffer should return 0 codepoints");
-            ime_destroy_engine_v2(engine);
-        }
-    }
-
-    #[test]
-    fn test_ime_process_key_ext_v2_key_consumed_false_for_letter() {
-        unsafe {
-            let engine = make_engine();
-            let mut out = FfiProcessResult_v2::default();
-            // 'a' key
-            let status = ime_process_key_ext_v2(engine, b'a' as i8, false, false, false, &mut out);
-            assert_eq!(status, 0);
-            assert!(!out.key_consumed, "plain letter should not set key_consumed");
-            ime_destroy_engine_v2(engine);
-        }
-    }
-}
-
 /// Load a data-driven InputMethodConfig from JSON (v2 API — Sprint D)
 ///
 /// Accepts a JSON-encoded `InputMethodConfig` and updates the engine's
@@ -916,5 +918,54 @@ pub extern "C" fn ime_load_input_config_v2(
     match result {
         Ok(status) => status,
         Err(_) => FfiStatusCode::ErrorPanic,
+    }
+}
+
+#[cfg(test)]
+mod api_tests {
+    use super::*;
+    use crate::presentation::ffi::types::FfiProcessResult_v2;
+
+    unsafe fn make_engine() -> *mut std::ffi::c_void {
+        ime_create_engine_v2(std::ptr::null())
+    }
+
+    #[test]
+    fn test_ime_key_with_char_v2_plain_char() {
+        unsafe {
+            let engine = make_engine();
+            let mut out = FfiProcessResult_v2::default();
+            let status = ime_key_with_char_v2(engine, b'a' as i8, false, false, false, 0, &mut out);
+            assert_eq!(status, 0, "should succeed");
+            assert!(!out.key_consumed, "plain letter should not consume key");
+            ime_destroy_engine_v2(engine);
+        }
+    }
+
+    #[test]
+    fn test_ime_get_buffer_v2_returns_zero_on_empty() {
+        unsafe {
+            let engine = make_engine();
+            let mut buf = [0u32; 64];
+            let count = ime_get_buffer_v2(engine, buf.as_mut_ptr(), 64);
+            assert_eq!(count, 0, "empty buffer should return 0 codepoints");
+            ime_destroy_engine_v2(engine);
+        }
+    }
+
+    #[test]
+    fn test_ime_process_key_ext_v2_key_consumed_false_for_letter() {
+        unsafe {
+            let engine = make_engine();
+            let mut out = FfiProcessResult_v2::default();
+            // 'a' key
+            let status = ime_process_key_ext_v2(engine, b'a' as i8, false, false, false, &mut out);
+            assert_eq!(status, 0);
+            assert!(
+                !out.key_consumed,
+                "plain letter should not set key_consumed"
+            );
+            ime_destroy_engine_v2(engine);
+        }
     }
 }

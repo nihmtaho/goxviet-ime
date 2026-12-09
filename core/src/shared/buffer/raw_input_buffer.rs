@@ -11,7 +11,7 @@
 //! Based on reference implementation architecture principles
 //!
 //! # Memory Layout
-//! - Fixed array: 64 * (u16 + bool + padding) ≈ 256 bytes
+//! - Fixed array: 64 * (u16 + bool + bool + padding) ≈ 256 bytes
 //! - Total struct size with len: ~264 bytes
 //! - Stack-allocated, no heap usage
 //!
@@ -32,7 +32,7 @@ const RAW_INPUT_CAPACITY: usize = 64;
 
 /// Fixed-size bounded buffer for raw keystroke history
 ///
-/// Stores (key, caps) pairs representing the original keystrokes before
+/// Stores (key, caps, shift) triples representing the original keystrokes before
 /// Vietnamese transformation. Used for ESC restore functionality.
 ///
 /// When buffer reaches capacity, oldest elements are shifted out to make room.
@@ -46,9 +46,9 @@ const RAW_INPUT_CAPACITY: usize = 64;
 #[derive(Debug, Clone)]
 pub struct RawInputBuffer {
     /// Fixed-size array for keystroke data
-    /// Each entry stores (key: u16, caps: bool)
+    /// Each entry stores (key: u16, caps: bool, shift: bool)
     /// Data is stored contiguously from index 0 to len-1
-    data: [(u16, bool); RAW_INPUT_CAPACITY],
+    data: [(u16, bool, bool); RAW_INPUT_CAPACITY],
     /// Current number of elements in buffer
     /// Always <= RAW_INPUT_CAPACITY
     len: usize,
@@ -68,7 +68,7 @@ impl RawInputBuffer {
     #[inline]
     pub fn new() -> Self {
         Self {
-            data: [(0, false); RAW_INPUT_CAPACITY],
+            data: [(0, false, false); RAW_INPUT_CAPACITY],
             len: 0,
         }
     }
@@ -80,19 +80,20 @@ impl RawInputBuffer {
     ///
     /// # Arguments
     /// * `key` - Key code (e.g., 'a' = 97, 's' = 115, 'f' = 102)
-    /// * `caps` - Whether Shift/Caps Lock was active
+    /// * `caps` - Whether Caps Lock was active
+    /// * `shift` - Whether Shift was active (preserves symbol identity for restore)
     ///
     /// # Performance
     /// - O(1) when buffer not full (simple array write)
     /// - O(n) when buffer full (requires shift, but capacity is small at 64)
     /// - In practice, shifting 64 elements is ~100-200 CPU cycles on modern hardware
     #[inline]
-    pub fn push(&mut self, key: u16, caps: bool) {
+    pub fn push(&mut self, key: u16, caps: bool, shift: bool) {
         if self.len < RAW_INPUT_CAPACITY {
             // Buffer not full - fast path
             unsafe {
                 // SAFETY: self.len < RAW_INPUT_CAPACITY is checked above
-                *self.data.get_unchecked_mut(self.len) = (key, caps);
+                *self.data.get_unchecked_mut(self.len) = (key, caps, shift);
             }
             self.len += 1;
         } else {
@@ -100,19 +101,19 @@ impl RawInputBuffer {
             // This discards the oldest element
             // copy_within is optimized by LLVM to use memcpy/memmove
             self.data.copy_within(1..RAW_INPUT_CAPACITY, 0);
-            self.data[RAW_INPUT_CAPACITY - 1] = (key, caps);
+            self.data[RAW_INPUT_CAPACITY - 1] = (key, caps, shift);
             // len stays at capacity
         }
     }
 
     /// Remove the last keystroke from the buffer
     ///
-    /// Returns the removed (key, caps) pair, or None if buffer is empty.
+    /// Returns the removed (key, caps, shift) triple, or None if buffer is empty.
     ///
     /// # Performance
     /// O(1) - simple array access and counter decrement
     #[inline]
-    pub fn pop(&mut self) -> Option<(u16, bool)> {
+    pub fn pop(&mut self) -> Option<(u16, bool, bool)> {
         if self.len == 0 {
             return None;
         }
@@ -162,7 +163,7 @@ impl RawInputBuffer {
     /// let snapshot = buf.as_slice(); // Heap allocation here
     /// ```
     #[inline]
-    pub fn as_slice(&self) -> Vec<(u16, bool)> {
+    pub fn as_slice(&self) -> Vec<(u16, bool, bool)> {
         // Early return for empty buffer - avoid allocation
         if self.len == 0 {
             return Vec::new();
@@ -174,6 +175,12 @@ impl RawInputBuffer {
         result
     }
 
+    /// Borrow the live entries directly for crate-internal, allocation-free access.
+    #[inline]
+    pub(crate) fn as_slice_ref(&self) -> &[(u16, bool, bool)] {
+        &self.data[..self.len]
+    }
+
     /// Iterate over buffer contents in order (oldest to newest)
     ///
     /// Zero-allocation iterator for read-only access.
@@ -181,7 +188,7 @@ impl RawInputBuffer {
     ///
     /// # Example
     /// ```ignore
-    /// for (key, caps) in buf.iter() {
+    /// for (key, caps, shift) in buf.iter() {
     ///     // Process each keystroke without allocation
     /// }
     /// ```
@@ -212,7 +219,7 @@ pub struct RawInputIterator<'a> {
 }
 
 impl<'a> Iterator for RawInputIterator<'a> {
-    type Item = (u16, bool);
+    type Item = (u16, bool, bool);
 
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
@@ -243,6 +250,7 @@ impl<'a> ExactSizeIterator for RawInputIterator<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::keys;
 
     #[test]
     fn test_new_buffer_is_empty() {
@@ -255,14 +263,14 @@ mod tests {
     fn test_push_and_pop() {
         let mut buf = RawInputBuffer::new();
 
-        buf.push(b'a' as u16, false);
-        buf.push(b's' as u16, false);
-        buf.push(b'A' as u16, true);
+        buf.push(b'a' as u16, false, false);
+        buf.push(b's' as u16, false, false);
+        buf.push(b'A' as u16, true, true);
 
         assert_eq!(buf.len(), 3);
-        assert_eq!(buf.pop(), Some((b'A' as u16, true)));
-        assert_eq!(buf.pop(), Some((b's' as u16, false)));
-        assert_eq!(buf.pop(), Some((b'a' as u16, false)));
+        assert_eq!(buf.pop(), Some((b'A' as u16, true, true)));
+        assert_eq!(buf.pop(), Some((b's' as u16, false, false)));
+        assert_eq!(buf.pop(), Some((b'a' as u16, false, false)));
         assert_eq!(buf.pop(), None);
         assert!(buf.is_empty());
     }
@@ -270,8 +278,8 @@ mod tests {
     #[test]
     fn test_clear() {
         let mut buf = RawInputBuffer::new();
-        buf.push(b'a' as u16, false);
-        buf.push(b's' as u16, false);
+        buf.push(b'a' as u16, false, false);
+        buf.push(b's' as u16, false, false);
 
         buf.clear();
         assert_eq!(buf.len(), 0);
@@ -284,7 +292,7 @@ mod tests {
 
         // Fill beyond capacity
         for i in 0..100 {
-            buf.push(i as u16, false);
+            buf.push(i as u16, false, false);
         }
 
         // Should only keep last 64 elements
@@ -293,11 +301,11 @@ mod tests {
         // Check that we keep the most recent elements
         // Last element should be 99
         let last = buf.pop();
-        assert_eq!(last, Some((99, false)));
+        assert_eq!(last, Some((99, false, false)));
 
         // Second to last should be 98
         let second_last = buf.pop();
-        assert_eq!(second_last, Some((98, false)));
+        assert_eq!(second_last, Some((98, false, false)));
 
         // After popping 2, we should have 62 elements left
         assert_eq!(buf.len(), RAW_INPUT_CAPACITY - 2);
@@ -306,36 +314,36 @@ mod tests {
     #[test]
     fn test_as_slice() {
         let mut buf = RawInputBuffer::new();
-        buf.push(b'v' as u16, false);
-        buf.push(b'i' as u16, false);
-        buf.push(b'e' as u16, false);
+        buf.push(b'v' as u16, false, false);
+        buf.push(b'i' as u16, false, false);
+        buf.push(b'e' as u16, false, false);
 
         let slice = buf.as_slice();
         assert_eq!(slice.len(), 3);
-        assert_eq!(slice[0], (b'v' as u16, false));
-        assert_eq!(slice[1], (b'i' as u16, false));
-        assert_eq!(slice[2], (b'e' as u16, false));
+        assert_eq!(slice[0], (b'v' as u16, false, false));
+        assert_eq!(slice[1], (b'i' as u16, false, false));
+        assert_eq!(slice[2], (b'e' as u16, false, false));
     }
 
     #[test]
     fn test_iterator() {
         let mut buf = RawInputBuffer::new();
-        buf.push(b't' as u16, false);
-        buf.push(b'o' as u16, false);
-        buf.push(b'n' as u16, false);
+        buf.push(b't' as u16, false, false);
+        buf.push(b'o' as u16, false, false);
+        buf.push(b'n' as u16, false, false);
 
         let collected: Vec<_> = buf.iter().collect();
         assert_eq!(collected.len(), 3);
-        assert_eq!(collected[0], (b't' as u16, false));
-        assert_eq!(collected[1], (b'o' as u16, false));
-        assert_eq!(collected[2], (b'n' as u16, false));
+        assert_eq!(collected[0], (b't' as u16, false, false));
+        assert_eq!(collected[1], (b'o' as u16, false, false));
+        assert_eq!(collected[2], (b'n' as u16, false, false));
     }
 
     #[test]
     fn test_iterator_exact_size() {
         let mut buf = RawInputBuffer::new();
-        buf.push(b'a' as u16, false);
-        buf.push(b'b' as u16, false);
+        buf.push(b'a' as u16, false, false);
+        buf.push(b'b' as u16, false, false);
 
         let mut iter = buf.iter();
         assert_eq!(iter.len(), 2);
@@ -351,24 +359,24 @@ mod tests {
 
         // Fill to capacity
         for i in 0..RAW_INPUT_CAPACITY {
-            buf.push(i as u16, false);
+            buf.push(i as u16, false, false);
         }
 
         // Push beyond capacity - should shift out oldest elements
-        buf.push(100, false);
-        buf.push(101, false);
-        buf.push(102, false);
+        buf.push(100, false, false);
+        buf.push(101, false, false);
+        buf.push(102, false, false);
 
         // Should still have exactly CAPACITY elements
         assert_eq!(buf.len(), RAW_INPUT_CAPACITY);
 
         // First element should be shifted out, so first is now element 3
         let first = buf.iter().next();
-        assert_eq!(first, Some((3, false))); // Elements 0,1,2 were shifted out
+        assert_eq!(first, Some((3, false, false))); // Elements 0,1,2 were shifted out
 
         // Last element should be 102
         let collected: Vec<_> = buf.iter().collect();
-        assert_eq!(collected.last(), Some(&(102, false)));
+        assert_eq!(collected.last(), Some(&(102, false, false)));
     }
 
     #[test]
@@ -377,19 +385,19 @@ mod tests {
 
         // Test that push is fast when not full (should be O(1))
         for i in 0..RAW_INPUT_CAPACITY {
-            buf.push(i as u16, false);
+            buf.push(i as u16, false, false);
         }
 
         // Verify all elements are there
         assert_eq!(buf.len(), RAW_INPUT_CAPACITY);
 
         // Test that push still works when full (O(n) but acceptable)
-        buf.push(999, false);
+        buf.push(999, false, false);
         assert_eq!(buf.len(), RAW_INPUT_CAPACITY);
 
         // Verify oldest was shifted out
-        assert_eq!(buf.iter().next(), Some((1, false)));
-        assert_eq!(buf.iter().last(), Some((999, false)));
+        assert_eq!(buf.iter().next(), Some((1, false, false)));
+        assert_eq!(buf.iter().last(), Some((999, false, false)));
     }
 
     #[test]
@@ -398,16 +406,17 @@ mod tests {
 
         // ExactSizeIterator should optimize collect()
         for i in 0..10 {
-            buf.push(i as u16, i % 2 == 0);
+            buf.push(i as u16, i % 2 == 0, false);
         }
 
         let collected: Vec<_> = buf.iter().collect();
         assert_eq!(collected.len(), 10);
 
         // Verify contents
-        for (i, &(key, caps)) in collected.iter().enumerate() {
+        for (i, &(key, caps, shift)) in collected.iter().enumerate() {
             assert_eq!(key, i as u16);
             assert_eq!(caps, i % 2 == 0);
+            assert!(!shift);
         }
     }
 
@@ -421,11 +430,24 @@ mod tests {
         // Buffer should be stack-allocated and reasonably sized
         let size = mem::size_of_val(&buf);
 
-        // Should be roughly 64 * size_of((u16, bool)) + overhead
-        // (u16, bool) is typically 4 bytes due to padding
+        // Should be roughly 64 * size_of((u16, bool, bool)) + overhead
+        // (u16, bool, bool) is typically 4 bytes due to padding
         assert!(size <= 512, "Buffer size {} exceeds 512 bytes", size);
 
         // Verify it's not heap-allocated (would be much larger)
         assert!(size >= 64, "Buffer size {} is suspiciously small", size);
+    }
+
+    #[test]
+    fn test_shift_bit_preserved() {
+        let mut buf = RawInputBuffer::new();
+        // Shift+2 (the key code for '2') should remember shift=true.
+        buf.push(keys::N2, false, true);
+        assert_eq!(buf.pop(), Some((keys::N2, false, true)));
+
+        // Normal 'a' has shift=false.
+        buf.push(keys::A, false, false);
+        let collected: Vec<_> = buf.iter().collect();
+        assert_eq!(collected, vec![(keys::A, false, false)]);
     }
 }

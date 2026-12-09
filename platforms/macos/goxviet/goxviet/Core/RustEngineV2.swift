@@ -25,9 +25,10 @@ final class RustEngineV2 {
     // MARK: - State (cached from config)
     
     private var isEnabled: Bool = true
-    private var escRestoreEnabled: Bool = false
     private var freeToneEnabled: Bool = false
     private var instantRestoreEnabled: Bool = false
+    private var englishPriorityEnabled: Bool = false
+    private var outputEncoding: OutputEncoding = .unicode
     private var bracketShortcutsEnabled: Bool = false
     private var foreignConsonantsEnabled: Bool = false
     private var autoCapitaliseEnabled: Bool = false
@@ -42,6 +43,7 @@ final class RustEngineV2 {
             tone_style: .modern,
             smart_mode: true,
             instant_restore_enabled: true,
+            english_priority_enabled: false,
             esc_restore_enabled: false,
             enable_shortcuts: true,
             bracket_shortcuts_enabled: false,
@@ -49,7 +51,8 @@ final class RustEngineV2 {
             auto_capitalise_enabled: false,
             word_history_enabled: false,
             free_tone_enabled: false,
-            skip_w_shortcut: false
+            skip_w_shortcut: false,
+            output_encoding: 0
         )
     }
     
@@ -127,30 +130,30 @@ final class RustEngineV2 {
     ///   - caps: CapsLock state
     ///   - ctrl: Cmd/Ctrl/Alt pressed
     ///   - shift: Shift pressed
-    /// - Returns: (text, backspace, consumed)
-    func processKeyExt(_ key: UInt8, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool) {
+    /// - Returns: (text, backspace, consumed, keyConsumed)
+    func processKeyExt(_ key: UInt8, caps: Bool, ctrl: Bool, shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool) {
         // For VNI: if shift+number, pass through (user wants symbols @#$%^&*())
         if shift && currentConfig.input_method == .vni {
             let numberKeys: Set<UInt8> = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29] // 1-9,0
             if numberKeys.contains(key) {
-                return ("", 0, false)
+                return ("", 0, false, false)
             }
         }
         
         guard let bridge = bridge else {
             Log.error("processKeyExt: bridge is nil, engine not initialized!")
-            return ("", 0, false)
+            return ("", 0, false, false)
         }
         
         do {
             let charStr = key >= 32 && key <= 126 ? String(Character(UnicodeScalar(key))) : "\(key)"
             Log.info("processKeyExt: processing ASCII \(key) ('\(charStr)') caps=\(caps) shift=\(shift) ctrl=\(ctrl)")
             let result = try bridge.processKeyExt(key, caps: caps, shift: shift, ctrl: ctrl)
-            Log.info("processKeyExt: result text='\(result.text)', bs=\(result.backspaceCount), consumed=\(result.consumed)")
-            return (result.text, result.backspaceCount, result.consumed)
+            Log.info("processKeyExt: result text='\(result.text)', bs=\(result.backspaceCount), consumed=\(result.consumed), keyConsumed=\(result.key_consumed)")
+            return (result.text, result.backspaceCount, result.consumed, result.key_consumed)
         } catch {
             Log.error("Failed to process key ext: \(error)")
-            return ("", 0, false)
+            return ("", 0, false, false)
         }
     }
     
@@ -186,18 +189,6 @@ final class RustEngineV2 {
         
         isEnabled = enabled
         Log.info("Engine \(enabled ? "enabled" : "disabled")")
-    }
-    
-    /// Set ESC restore (equivalent to ime_esc_restore)
-    /// - Parameter enabled: true to enable ESC restore
-    func setEscRestore(_ enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        
-        escRestoreEnabled = enabled
-        currentConfig.esc_restore_enabled = enabled
-        applyConfig()
-        Log.info("ESC restore \(enabled ? "enabled" : "disabled")")
     }
     
     /// Set free tone (equivalent to ime_free_tone)
@@ -254,6 +245,29 @@ final class RustEngineV2 {
         currentConfig.auto_capitalise_enabled = enabled
         applyConfig()
         Log.info("Auto-capitalise \(enabled ? "enabled" : "disabled")")
+    }
+
+    /// Set whether an English dictionary word wins over a valid Vietnamese render
+    func setEnglishPriority(_ enabled: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        englishPriorityEnabled = enabled
+        currentConfig.english_priority_enabled = enabled
+        applyConfig()
+        Log.info("English priority \(enabled ? "enabled" : "disabled")")
+    }
+
+    /// Set the byte encoding the core returns text in. Only Unicode is offered
+    /// today; the legacy tables are incomplete (see the output encoding guide).
+    func setOutputEncoding(_ encoding: OutputEncoding) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        outputEncoding = encoding
+        currentConfig.output_encoding = UInt8(encoding.rawValue)
+        applyConfig()
+        Log.info("Output encoding \(encoding.shortName)")
     }
 
     /// Set word history backspace-after-space restore
@@ -504,18 +518,18 @@ func ime_key_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool) -> (text: String, bac
     return RustEngineV2.shared.processKey(ascii, caps: caps, ctrl: ctrl)
 }
 
-/// Process key extended - Returns tuple (text, backspace, consumed)
+/// Process key extended - Returns tuple (text, backspace, consumed, keyConsumed)
 /// - Parameters:
 ///   - key: macOS keycode
 ///   - caps: CapsLock state
 ///   - ctrl: Cmd/Ctrl/Alt pressed
 ///   - shift: Shift pressed
-/// - Returns: (text: String, backspace: Int, consumed: Bool)
-func ime_key_ext_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool, _ shift: Bool) -> (text: String, backspace: Int, consumed: Bool) {
+/// - Returns: (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool)
+func ime_key_ext_v2(_ key: UInt16, _ caps: Bool, _ ctrl: Bool, _ shift: Bool) -> (text: String, backspace: Int, consumed: Bool, keyConsumed: Bool) {
     guard let ascii = keycodeToAsciiChar(key, caps: caps) else {
         // Unmapped key → word boundary, clear engine buffer
         RustEngineV2.shared.clearAll()
-        return ("", 0, false)
+        return ("", 0, false, false)
     }
     return RustEngineV2.shared.processKeyExt(ascii, caps: caps, ctrl: ctrl, shift: shift)
 }
@@ -533,11 +547,6 @@ func ime_enabled_v2(_ enabled: Bool) {
 /// Set tone style
 func ime_modern_v2(_ modern: Bool) {
     RustEngineV2.shared.setToneStyle(modern)
-}
-
-/// Set ESC restore
-func ime_esc_restore_v2(_ enabled: Bool) {
-    RustEngineV2.shared.setEscRestore(enabled)
 }
 
 /// Set free tone
@@ -563,6 +572,16 @@ func ime_foreign_consonants_v2(_ enabled: Bool) {
 /// Set auto-capitalise after sentence-ending punctuation
 func ime_auto_capitalise_v2(_ enabled: Bool) {
     RustEngineV2.shared.setAutoCapitalise(enabled)
+}
+
+/// Set the byte encoding the core returns text in
+func ime_output_encoding_v2(_ raw: Int) {
+    RustEngineV2.shared.setOutputEncoding(OutputEncoding(rawValue: raw) ?? .unicode)
+}
+
+/// Set whether an English dictionary word wins over a valid Vietnamese render
+func ime_english_priority_v2(_ enabled: Bool) {
+    RustEngineV2.shared.setEnglishPriority(enabled)
 }
 
 /// Set word history backspace-after-space restore

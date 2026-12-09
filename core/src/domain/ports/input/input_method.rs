@@ -29,20 +29,15 @@ use crate::domain::entities::{key_event::KeyEvent, tone::ToneType};
 /// - `Telex`: Uses letter combinations (aa→â, aw→ă, s→sắc, f→huyền)
 /// - `Vni`: Uses number keys (6→â, 8→ă, 1→sắc, 2→huyền)
 /// - `Plain`: No transformations (direct input)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum InputMethodId {
     /// Telex input method (default)
+    #[default]
     Telex,
     /// VNI input method
     Vni,
     /// Plain mode (no Vietnamese transformations)
     Plain,
-}
-
-impl Default for InputMethodId {
-    fn default() -> Self {
-        Self::Telex
-    }
 }
 
 impl InputMethodId {
@@ -301,7 +296,7 @@ mod tests {
 
     #[test]
     fn test_diacritic_type_variants() {
-        let types = vec![
+        let types = [
             DiacriticType::Circumflex,
             DiacriticType::Horn,
             DiacriticType::Breve,
@@ -324,7 +319,7 @@ mod tests {
     fn test_diacritic_type_clone_copy() {
         let d1 = DiacriticType::Circumflex;
         let d2 = d1; // Copy
-        let d3 = d1.clone(); // Clone
+        let d3 = d1; // Clone
 
         assert_eq!(d1, d2);
         assert_eq!(d1, d3);

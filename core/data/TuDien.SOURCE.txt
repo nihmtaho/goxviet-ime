@@ -1,0 +1,13 @@
+TuDien.dic — Vietnamese single-syllable word list
+
+Provenance: 6.711 entries are the `vi.dic` list shipped with the gonhanh.org
+reference; the remaining 412 entries were added by GoxViet. No upstream
+SOURCE/license file was found for `vi.dic`. The reference repo has a
+BSD-3-Clause `LICENSE` and a `core/Cargo.toml` that declares
+GPL-3.0-or-later; the project reads that ambiguity as GPL.
+
+License: GPL-3.0-or-later, per owner decision 2026-12-09.
+See docs/adr/0004-license-gpl-3.0-or-later.md.
+
+Build: build.rs compiles this file into a phf::Set (viet_syllables.rs).
+Do not edit generated code; edit this file and rebuild.

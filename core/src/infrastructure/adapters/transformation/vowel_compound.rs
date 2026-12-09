@@ -96,9 +96,8 @@ pub fn normalize_uo_compound(buf: &mut Buffer) -> Option<usize> {
             if i >= 2 {
                 if let (Some(c1), Some(c2)) = (buf.get(i - 2), buf.get(i - 1)) {
                     // Check for digraphs: K+H, T+H, P+H
-                    if (c1.key == keys::K && c2.key == keys::H)
-                        || (c1.key == keys::T && c2.key == keys::H)
-                        || (c1.key == keys::P && c2.key == keys::H)
+                    if (c1.key == keys::P || c1.key == keys::T || c1.key == keys::K)
+                        && c2.key == keys::H
                     {
                         should_skip = true;
                     }
@@ -135,7 +134,7 @@ pub fn normalize_uo_compound_after_coda(buf: &mut Buffer) -> Option<usize> {
         // U plain + O horn → normalize to ươ (coda confirmed compound)
         // Q-initial exception preserved (quơ stays quơ)
         if k1 == keys::U && t1 == tone::NONE && k2 == keys::O && t2 == tone::HORN {
-            let is_q_initial = i > 0 && buf.get(i - 1).map_or(false, |p| p.key == keys::Q);
+            let is_q_initial = i > 0 && buf.get(i - 1).is_some_and(|p| p.key == keys::Q);
             if !is_q_initial {
                 if let Some(c) = buf.get_mut(i) {
                     c.tone = tone::HORN;
@@ -172,22 +171,22 @@ pub fn normalize_ie_compound(buf: &mut Buffer) -> Option<usize> {
         let has_ie_pattern = i > 0
             && buf
                 .get(i - 1)
-                .map_or(false, |p| p.key == keys::I || p.key == keys::Y);
+                .is_some_and(|p| p.key == keys::I || p.key == keys::Y);
 
         // Skip 'gi' onset: when 'i' at (i-1) is part of the 'gi' onset consonant (g + i),
         // the 'e' is the vowel nucleus and must NOT get a circumflex.
         // Example: "giem" → onset=gi, vowel=e, coda=m → "giem" (plain e, not ê).
         let is_gi_onset = i >= 2
-            && buf.get(i - 2).map_or(false, |p| p.key == keys::G)
-            && buf.get(i - 1).map_or(false, |p| p.key == keys::I);
+            && buf.get(i - 2).is_some_and(|p| p.key == keys::G)
+            && buf.get(i - 1).is_some_and(|p| p.key == keys::I);
         if is_gi_onset {
             continue;
         }
 
         // Also check uye pattern (u + y + e)
         let has_uye_pattern = i >= 2
-            && buf.get(i - 2).map_or(false, |p| p.key == keys::U)
-            && buf.get(i - 1).map_or(false, |p| p.key == keys::Y);
+            && buf.get(i - 2).is_some_and(|p| p.key == keys::U)
+            && buf.get(i - 1).is_some_and(|p| p.key == keys::Y);
 
         if !(has_ie_pattern || has_uye_pattern) {
             continue;
@@ -196,7 +195,7 @@ pub fn normalize_ie_compound(buf: &mut Buffer) -> Option<usize> {
         // 'e' must be followed by at least one consonant (final coda)
         let has_coda = (i + 1..len).any(|j| {
             buf.get(j)
-                .map_or(false, |c| !keys::is_vowel(c.key) && c.key != keys::W)
+                .is_some_and(|c| !keys::is_vowel(c.key) && c.key != keys::W)
         });
 
         if has_coda {

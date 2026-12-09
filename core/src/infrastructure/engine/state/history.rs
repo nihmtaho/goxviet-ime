@@ -182,6 +182,26 @@ impl WordHistory {
         self.restorable[index] = false;
     }
 
+    /// Revive (un-invalidate) the most recent history entry.
+    ///
+    /// Used by the chained multi-word restore path (reference,
+    /// :1078-1093): when continuous backspaces have fully
+    /// undone the restored word — and thereby the input that triggered the
+    /// FR-009 invalidation — the previous entry becomes restorable again.
+    ///
+    /// No-op if history is empty.
+    ///
+    /// # Performance
+    /// O(1)
+    #[inline]
+    pub fn revive_last(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        let index = (self.head + HISTORY_CAPACITY - 1) % HISTORY_CAPACITY;
+        self.restorable[index] = true;
+    }
+
     /// Peek at the most recent entry without removing it
     ///
     /// # Returns
@@ -280,7 +300,8 @@ mod tests {
                 'v' => keys::V,
                 _ => continue,
             };
-            raw.push(key, ch.is_uppercase());
+            // For this helper, uppercase letters are treated as caps; symbols are not modelled.
+            raw.push(key, ch.is_uppercase(), false);
         }
         raw
     }
@@ -387,7 +408,7 @@ mod tests {
 
         // Push more than capacity (15 entries, capacity is 10)
         for i in 0..15 {
-            let s: String = std::iter::repeat('a').take(i + 1).collect();
+            let s: String = std::iter::repeat_n('a', i + 1).collect();
             history.push(&make_buffer(&s), &make_raw_input(&s));
         }
 

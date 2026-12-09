@@ -1,7 +1,9 @@
-//! Input Methods
+//! Input methods.
 //!
-//! Defines key mappings for Vietnamese input methods.
-//! Engine handles all pattern matching based on buffer scan.
+//! A method is a table of key roles, not a match statement: every method answers
+//! the same five questions (is this key a tone mark, a vowel modifier, a stroke,
+//! a remover, and which vowels does a modifier apply to), so the tables live in
+//! one place and the trait methods read them.
 
 pub mod telex;
 pub mod vni;
@@ -10,15 +12,8 @@ pub use telex::Telex;
 pub use vni::Vni;
 
 use crate::data::chars::tone;
-use crate::data::keys;
 
-/// Shared tone target constants
-pub const CIRCUMFLEX_TARGETS: &[u16] = &[keys::A, keys::E, keys::O];
-pub const HORN_TARGETS_TELEX: &[u16] = &[keys::A, keys::O, keys::U];
-pub const HORN_TARGETS_VNI: &[u16] = &[keys::O, keys::U];
-pub const BREVE_TARGETS: &[u16] = &[keys::A];
-
-/// Tone modifier type
+/// Tone modifier type.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ToneType {
     /// Circumflex: â, ê, ô
@@ -34,37 +29,60 @@ impl ToneType {
         match self {
             ToneType::Circumflex => tone::CIRCUMFLEX,
             ToneType::Horn => tone::HORN,
-            ToneType::Breve => tone::HORN, // ă uses same internal value
+            // ă shares the internal horn value; the target vowel tells them apart.
+            ToneType::Breve => tone::HORN,
         }
     }
 }
 
-/// Input method trait - defines key mappings only
+/// Input method trait - defines key mappings only.
 pub trait Method {
-    /// Check if key is a mark modifier
+    /// Check if key is a mark modifier.
     /// Returns: 1=sắc, 2=huyền, 3=hỏi, 4=ngã, 5=nặng
     fn mark(&self, key: u16) -> Option<u8>;
 
-    /// Check if key is a tone modifier
-    /// Returns tone type if this key can modify vowels
+    /// Check if key is a tone modifier.
     fn tone(&self, key: u16) -> Option<ToneType>;
 
-    /// Get valid targets for tone key
-    /// Returns list of vowel keys this tone can apply to
+    /// Get valid targets for tone key.
     fn tone_targets(&self, key: u16) -> &'static [u16];
 
-    /// Check if key is stroke modifier (d → đ)
+    /// Check if key is stroke modifier (d → đ).
     fn stroke(&self, key: u16) -> bool;
 
-    /// Check if key removes diacritics
+    /// Check if key removes diacritics.
     fn remove(&self, key: u16) -> bool;
 }
 
-/// Static method instances (zero-sized types, no heap allocation)
+/// `(key, role)` rows shared by both methods.
+pub(super) type KeyRole = (u16, ToneType);
+/// `(key, vowel targets)` rows.
+pub(super) type ToneTargets = (u16, &'static [u16]);
+
+/// First row whose key matches.
+pub(super) fn mark_from(table: &[(u16, u8)], key: u16) -> Option<u8> {
+    table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+/// First row whose key matches.
+pub(super) fn tone_from(table: &[KeyRole], key: u16) -> Option<ToneType> {
+    table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+/// First row whose key matches.
+pub(super) fn targets_from(table: &[ToneTargets], key: u16) -> &'static [u16] {
+    table
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| *v)
+        .unwrap_or(&[])
+}
+
+/// Static method instances (zero-sized types, no heap allocation).
 static TELEX: Telex = Telex;
 static VNI: Vni = Vni;
 
-/// Get method by id (returns static reference, no allocation)
+/// Get method by id (returns static reference, no allocation).
 pub fn get(id: u8) -> &'static dyn Method {
     match id {
         1 => &VNI,

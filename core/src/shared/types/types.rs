@@ -8,8 +8,6 @@
 //! These types are extracted from the main engine module for better organization
 //! and to enable reuse across different engine components.
 
-use crate::shared::buffer::MAX;
-
 // ============================================================
 // FFI Result Types
 // ============================================================
@@ -34,7 +32,7 @@ pub enum Action {
 /// FFI-compatible result struct for key processing
 ///
 /// This struct is returned by `ime_key()` and contains:
-/// - `chars`: Heap-allocated UTF-32 codepoints (up to MAX characters)
+/// - `chars`: Heap-allocated UTF-32 codepoints (up to u8::MAX characters)
 /// - `action`: What action to take (None, Send, Restore)
 /// - `backspace`: Number of characters to delete before inserting
 /// - `count`: Number of valid characters in `chars` array
@@ -106,7 +104,7 @@ impl Result {
     ///
     /// # Arguments
     /// * `backspace` - Number of characters to delete before inserting
-    /// * `chars` - Characters to insert (will be truncated to MAX)
+    /// * `chars` - Characters to insert (will be truncated to u8::MAX)
     ///
     /// # Memory
     /// Allocates heap memory via Vec. Caller must call `ime_free()` to avoid leak.
@@ -118,7 +116,10 @@ impl Result {
     /// ```
     #[inline]
     pub fn send(backspace: u8, chars: &[char]) -> Self {
-        let count = chars.len().min(MAX);
+        // Cap at u8::MAX (255) to prevent count overflow — MAX is 256 but count is u8
+        // (reference: 256 as u8 wraps to 0, leaking a non-null buffer
+        // while reporting count == 0)
+        let count = chars.len().min(u8::MAX as usize);
 
         if count == 0 {
             // No chars to send, use null pointer

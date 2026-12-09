@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn test_mark_type_variants() {
-        let types = vec![MarkType::Circumflex, MarkType::Horn, MarkType::Breve];
+        let types = [MarkType::Circumflex, MarkType::Horn, MarkType::Breve];
 
         for (i, t1) in types.iter().enumerate() {
             for (j, t2) in types.iter().enumerate() {
