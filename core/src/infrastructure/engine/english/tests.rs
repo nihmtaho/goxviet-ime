@@ -307,6 +307,10 @@ fn test_performance_english_detection() {
         ("better", "better"),   // tt pattern
     ];
 
+    // Warm the lazy English dictionary (245k-word list split on first use):
+    // this test measures detection, not cold-start initialisation.
+    assert!(crate::data::is_english_word("export"));
+
     let start = Instant::now();
     for (input, expected) in test_words {
         e.state.buf.clear();

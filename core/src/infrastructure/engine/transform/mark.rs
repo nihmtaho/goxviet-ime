@@ -32,8 +32,8 @@ impl EngineState {
         // But verify if appending this key KEEPS it English.
         // DISABLED: This aggressive check blocks valid Vietnamese words that share prefixes with English words.
         // E.g. "lawn" (law -> lă -> lăn). If we return None here, we force "law" and can never get "lăn".
-        // We should let the transform happen, and rely on `should_auto_restore` / `LanguageDecisionEngine`
-        // to resolve the conflict at word boundary (Space).
+        // We should let the transform happen, and rely on the boundary restore
+        // ladder (`restore/boundary.rs`) to resolve the conflict at word boundary.
         /*
         if self.is_english_word {
             let mut temp_raw = self.raw_input.clone();

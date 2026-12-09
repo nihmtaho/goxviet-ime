@@ -21,7 +21,7 @@ use crate::domain::{
         input::InputMethod,
         state::BufferManager,
         transformation::{MarkTransformer, ToneTransformer},
-        validation::{LanguageDetector, SyllableValidator},
+        validation::SyllableValidator,
     },
     value_objects::{
         char_sequence::CharSequence, transformation::TransformResult,
@@ -130,7 +130,6 @@ impl std::error::Error for ProcessorError {}
 ///     Box::new(tone_transformer),
 ///     Box::new(mark_transformer),
 ///     Box::new(buffer_manager),
-///     Box::new(detector),
 /// );
 ///
 /// let config = EngineConfig::default();
@@ -144,7 +143,6 @@ pub struct ProcessorService {
     tone_transformer: Box<dyn ToneTransformer>,
     mark_transformer: Box<dyn MarkTransformer>,
     buffer_manager: Box<dyn BufferManager>,
-    language_detector: Box<dyn LanguageDetector>,
     // Temporary: Use legacy engine as adapter until full v2 implementation
     engine: crate::infrastructure::engine::Engine,
 }
@@ -161,7 +159,6 @@ impl ProcessorService {
         tone_transformer: Box<dyn ToneTransformer>,
         mark_transformer: Box<dyn MarkTransformer>,
         buffer_manager: Box<dyn BufferManager>,
-        language_detector: Box<dyn LanguageDetector>,
         config: &crate::application::dto::EngineConfig,
     ) -> Self {
         // Create legacy engine based on input method
@@ -171,7 +168,6 @@ impl ProcessorService {
             tone_transformer,
             mark_transformer,
             buffer_manager,
-            language_detector,
             engine: crate::infrastructure::engine::Engine::new(),
         };
         service.apply_config(config);
@@ -288,18 +284,6 @@ impl ProcessorService {
 
         // Basic validation - real implementation would use self.validator
         ValidationResult::valid()
-    }
-
-    /// Detect language of buffer content
-    pub fn detect_language(&self, content: &CharSequence) -> bool {
-        // Use language_detector port
-        // Returns true if Vietnamese, false if English
-        if content.is_empty() {
-            return false;
-        }
-
-        // Basic detection - real implementation would use self.language_detector
-        true
     }
 
     fn chars_from_result(result: &crate::shared::types::Result) -> CharSequence {
@@ -493,7 +477,7 @@ mod processor_tests {
         input::TelexAdapter,
         state::MemoryBufferAdapter,
         transformation::{VietnameseMarkAdapter, VietnameseToneAdapter},
-        validation::{LanguageDetectorAdapter, SyllableStructureValidator},
+        validation::SyllableStructureValidator,
     };
 
     fn make_service(config: EngineConfig) -> ProcessorService {
@@ -505,7 +489,6 @@ mod processor_tests {
             )),
             Box::new(VietnameseMarkAdapter::new()),
             Box::new(MemoryBufferAdapter::new()),
-            Box::new(LanguageDetectorAdapter::new()),
             &config,
         )
     }
@@ -629,20 +612,6 @@ mod tests {
         fn clear(&mut self) {}
     }
 
-    struct MockLanguageDetector;
-    impl LanguageDetector for MockLanguageDetector {
-        fn detect(
-            &self,
-            _text: &CharSequence,
-        ) -> crate::domain::ports::validation::DetectionResult {
-            use crate::domain::ports::validation::ConfidenceLevel;
-            crate::domain::ports::validation::DetectionResult::vietnamese(ConfidenceLevel::High)
-        }
-        fn is_vietnamese(&self, _text: &CharSequence) -> bool {
-            true
-        }
-    }
-
     fn create_test_service() -> ProcessorService {
         let config = EngineConfig::default();
         ProcessorService::new(
@@ -651,7 +620,6 @@ mod tests {
             Box::new(MockToneTransformer),
             Box::new(MockMarkTransformer),
             Box::new(MockBufferManager::new()),
-            Box::new(MockLanguageDetector),
             &config,
         )
     }
@@ -715,20 +683,6 @@ mod tests {
         let service = create_test_service();
         let result = service.validate_buffer(&CharSequence::from("hoa"));
         assert!(result.is_valid());
-    }
-
-    #[test]
-    fn test_detect_language_empty() {
-        let service = create_test_service();
-        let result = service.detect_language(&CharSequence::empty());
-        assert!(!result); // Empty is not Vietnamese
-    }
-
-    #[test]
-    fn test_detect_language_vietnamese() {
-        let service = create_test_service();
-        let result = service.detect_language(&CharSequence::from("trường"));
-        assert!(result);
     }
 
     #[test]

@@ -10,15 +10,13 @@ use crate::domain::entities::input_method_config::InputMethodConfig;
 use crate::domain::ports::input::{InputMethod, InputMethodId};
 use crate::domain::ports::state::BufferManager;
 use crate::domain::ports::transformation::{MarkTransformer, ToneTransformer};
-use crate::domain::ports::validation::{LanguageDetector, SyllableValidator};
+use crate::domain::ports::validation::SyllableValidator;
 use crate::infrastructure::adapters::input::{TelexAdapter, VniAdapter};
 use crate::infrastructure::adapters::state::MemoryBufferAdapter;
 use crate::infrastructure::adapters::transformation::{
     VietnameseMarkAdapter, VietnameseToneAdapter,
 };
-use crate::infrastructure::adapters::validation::{
-    LanguageDetectorAdapter, SyllableStructureValidator,
-};
+use crate::infrastructure::adapters::validation::SyllableStructureValidator;
 use std::sync::{Arc, Mutex};
 
 /// IoC Container holding all dependencies
@@ -71,7 +69,6 @@ impl Container {
             Self::create_tone_transformer(),
             Self::create_mark_transformer(),
             Self::create_buffer_manager(),
-            Self::create_language_detector(),
             &config_snapshot,
         )
     }
@@ -92,11 +89,6 @@ impl Container {
     /// Create syllable validator (PAD/NA/PAC structure-based)
     fn create_syllable_validator() -> Box<dyn SyllableValidator> {
         Box::new(SyllableStructureValidator::new())
-    }
-
-    /// Create language detector
-    fn create_language_detector() -> Box<dyn LanguageDetector> {
-        Box::new(LanguageDetectorAdapter::new())
     }
 
     /// Create tone transformer

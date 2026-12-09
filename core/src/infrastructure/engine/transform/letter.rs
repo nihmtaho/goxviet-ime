@@ -443,7 +443,7 @@ impl EngineState {
             let _is_valid_triphthong_ending =
                 self.has_complete_uo_compound() && (key == keys::U || key == keys::I);
             if false {
-                // is_foreign_word_pattern replaced by LanguageDecisionEngine::decide early rejection
+                // is_foreign_word_pattern replaced by the boundary restore ladder
                 return self.revert_w_as_vowel_transforms();
             }
 

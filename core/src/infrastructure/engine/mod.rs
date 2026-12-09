@@ -66,10 +66,6 @@ pub use self::core_types::config::{EngineConfig, InputMethod as EngineInputMetho
 pub use self::core_types::{Action, Result, Transform};
 pub use self::state::history::WordHistory;
 
-// Re-export external english detection (integrated with infrastructure::external::english)
-pub use crate::infrastructure::external::english::language_decision::{
-    DecisionResult, LanguageDecisionEngine,
-};
 pub use crate::infrastructure::external::english::phonotactic::{
     PhonotacticEngine, PhonotacticResult, ValidationResult, VietnameseSyllableValidator,
 };
