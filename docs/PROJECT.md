@@ -1,6 +1,6 @@
 ---
 title: GoxViet
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 # Bộ gõ tiếng Việt Telex/VNI cho người Việt: engine Rust dùng chung, app macOS bằng Swift, Windows mới dừng ở tài liệu.
 
@@ -77,6 +77,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
 | Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | done | T1–T5 xong 2026-12-07; EN 97,43%, từ điển 98,26%, 0 file ≥95% trùng `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Từ vay `oo/aw` + cổng corpus theo quy ước dấu | done | T0–T8 xong 2026-12-08; VI 99,95/99,78/99,95; EN 97,58; từ một ký tự ưu tiên Việt, restore key là cửa sang Anh; `kiôt`/`nêông`/`parabol` là chi phí đã ghi | `docs/specs/2026-12-08-loanwords-and-corpus-quality.md` · `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` |
+| Vệ sinh tầng từ điển (compound, keep, detector chết, dữ liệu, license) | in progress | T6 done 2026-12-09 (GPL-3.0-or-later); T1–T5 chưa làm | `docs/specs/2026-12-09-dictionary-hygiene.md` · `docs/tasks/2026-12-09-dictionary-hygiene.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
@@ -84,10 +85,11 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 - Core Rust + lớp nền tảng native, FFI v2 dùng out-param và status code, v1 đã xoá ở 3.0.0 — vì struct trả về làm vỡ ABI Swift, và mỗi engine giữ config riêng thay vì global state.
 - Không port quirk của bản tham chiếu (mục 4.15–4.21 trong `.docs/features/core-engine/gap-sweep-2026-10-20.md`) — vì chúng xoá chữ người dùng thật đã gõ, ví dụ `off`→`of`.
 - Dùng git, nhánh mặc định `main` (`origin/HEAD`); `feature/*` / `bugfix/*` / `hotfix/*` → PR → squash merge, Conventional Commits — chi tiết ở `.rules`.
+- Giấy phép repo/app: **GPL-3.0-or-later** từ 2026-12-09 (`docs/adr/0004-license-gpl-3.0-or-later.md`, thay ADR-0001) — vì dữ liệu từ điển Việt lấy từ bản tham chiếu có `Cargo.toml` GPL; chấp nhận copyleft, phát hành binary kèm source.
 
 ## Next
 
 1. Đợt từ vay 2026-12-08 xong (`docs/specs/2026-12-08-loanwords-and-corpus-quality.md`): 10 từ nhóm B, convention split, 4.11 ổn định. Còn mở: bảng mã TCVN3 (17 chữ hoa) / VNI / CP1258; 2 gap thứ tự gõ (`truonfgw`, `thuonwg`); `kiôt`/`nêông` (từ ghép có gạch nối).
-2. Dọn diff chưa commit về chỉ báo bàn phím trên menu bar (`InputSourceMonitor.menuBarDisplay` cho ja/ko/th/es, `AppDelegate.updateStatusIcon`) — chạy lại `xcodebuild test` rồi commit.
+2. Vệ sinh tầng từ điển theo `docs/specs/2026-12-09-dictionary-hygiene.md` và `docs/tasks/2026-12-09-dictionary-hygiene.md` (T1–T5; T6 đã xong với GPL-3.0-or-later).
 3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
 4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.

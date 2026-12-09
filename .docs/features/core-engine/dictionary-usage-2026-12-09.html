@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoxViet — Cách dùng từ điển so với gonhanh.org (2026-12-09)</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#e3ded4;
+    --card:#fff; --accent:#8a4b10; --accent-2:#0b6b5b;
+    --bad:#a51c1c; --warn:#b3660b; --info:#1f6f8b; --ok:#0b6b5b;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:48px 28px 96px}
+  header{border-bottom:3px solid var(--fg);padding-bottom:24px;margin-bottom:36px}
+  .eyebrow{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  h1{font-size:34px;line-height:1.2;margin:10px 0 8px;letter-spacing:-.02em}
+  h2{font-size:23px;margin:56px 0 14px;letter-spacing:-.01em;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:17.5px;margin:30px 0 8px}
+  p{margin:10px 0}
+  .sub{color:var(--muted);font-size:15px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#f0ece3;padding:1px 5px;border-radius:4px;word-break:break-word}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:26px 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card .big{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+  .card .lbl{font-size:13px;color:var(--muted);margin-top:6px}
+  .card.good .big{color:var(--ok)} .card.warn .big{color:var(--warn)} .card.bad .big{color:var(--bad)}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:#f6f2ea}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  .finding{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--warn);border-radius:8px;padding:18px 22px;margin:18px 0}
+  .finding.bad{border-left-color:var(--bad)}
+  .finding.info{border-left-color:var(--info)}
+  .finding.good{border-left-color:var(--ok)}
+  .finding h3{margin-top:0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .tag{font-size:11px;letter-spacing:.1em;font-weight:700;padding:2px 7px;border-radius:4px;color:#fff;background:var(--warn);text-transform:uppercase}
+  .tag.bad{background:var(--bad)} .tag.info{background:var(--info)} .tag.good{background:var(--ok)}
+  pre{background:#1e1d1a;color:#f3efe6;padding:15px 17px;border-radius:8px;overflow:auto;font-size:13px;line-height:1.55}
+  pre .c{color:#8f8878}
+  ul,ol{margin:10px 0 10px 22px;padding:0}
+  li{margin:6px 0}
+  .note{background:#fdf7ea;border:1px solid #ecdfbe;border-radius:8px;padding:14px 18px;margin:20px 0;font-size:14.5px}
+  .note.bad{background:#fdf0f0;border-color:#eccccc}
+  .note.good{background:#eef7f4;border-color:#cfe6df}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  .col{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 20px 14px}
+  .col h3{border-bottom:1px solid var(--line);padding-bottom:8px}
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+  .ok{color:var(--ok);font-weight:600}
+  .no{color:var(--bad);font-weight:600}
+  @media print{body{background:#fff}.wrap{padding:0}.finding,.card,.col{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Báo cáo kỹ thuật · 2026-12-09</div>
+  <h1>Cách dùng từ điển: gonhanh.org vs GoxViet</h1>
+  <p class="sub">Đọc trực tiếp <code>.uvasx/gonhanh.org/core/src</code> và <code>core/src</code> của GoxViet. Đếm dữ liệu và call site bằng script; không chạy engine tham chiếu trong báo cáo này.</p>
+</header>
+
+<h2>0. Tóm tắt</h2>
+
+<div class="cards">
+  <div class="card good">
+    <div class="big">6.711 / 7.123</div>
+    <div class="lbl">từ điển Việt: toàn bộ <code>vi.dic</code> của họ nằm trong <code>TuDien.dic</code>; GoxViet thêm 412 từ</div>
+  </div>
+  <div class="card warn">
+    <div class="big">17.657 / 245.880</div>
+    <div class="lbl">từ điển Anh: GoxViet phủ rộng ~14 lần, trả giá bằng binary và build</div>
+  </div>
+  <div class="card warn">
+    <div class="big">1 vs ~7</div>
+    <div class="lbl">call site của từ điển Việt trong production (họ vs GoxViet)</div>
+  </div>
+  <div class="card info">
+    <div class="big">HashSet vs PHF</div>
+    <div class="lbl">họ parse runtime + <code>to_lowercase()</code> mỗi lần; GoxViet PHF compile-time, không cấp phát mỗi lần</div>
+  </div>
+</div>
+
+<p>Cùng một mô hình: <b>nhúng danh sách từ vào binary, tra ở word boundary để quyết định restore/keep</b>. Khác nhau ở quy mô, cấu trúc dữ liệu và độ phân tán logic:</p>
+
+<table>
+  <tr><th></th><th>gonhanh.org</th><th>GoxViet</th></tr>
+  <tr><td>Từ điển Việt</td><td>6.711 từ, <code>HashSet</code> runtime</td><td>7.123 từ, <code>phf::Set</code> compile-time</td></tr>
+  <tr><td>Việt mở rộng</td><td>không có</td><td>68.769 cụm (<code>TuDienTuGhep</code>), <b>chưa dùng production</b></td></tr>
+  <tr><td>Keep-English</td><td>16 từ</td><td>11 từ (bỏ 5 từ một ký tự ở T8)</td></tr>
+  <tr><td>Từ điển Anh</td><td>17.657 từ, <code>HashSet</code></td><td>245.880 từ, binary search + 15 extra + 47 short words</td></tr>
+  <tr><td>Telex doubles</td><td>mảng tĩnh 10.020 từ</td><td>suy ra từ từ điển Anh, không có list riêng</td></tr>
+  <tr><td>Dùng từ điển Việt</td><td><b>1 call site</b> trong restore</td><td><b>~7 nhánh</b> boundary/validation</td></tr>
+  <tr><td>Dùng English dict</td><td>20 call site trong <code>engine/mod.rs</code></td><td>~26 call site rải ở <code>restore/</code>, <code>english/</code>, adapters</td></tr>
+</table>
+
+<p><b>Kết luận ngắn:</b> dữ liệu Việt của họ là tập con của GoxViet; GoxViet bao phủ tiếng Anh rộng hơn ~14 lần và tra cứu Việt nhanh hơn (PHF, không cấp phát mỗi lần), nhưng trả giá bằng binary lớn hơn, build lâu hơn, logic restore phân tán hơn và có nợ dữ liệu/dead data.</p>
+
+<h2>1. Phạm vi và cách đo</h2>
+
+<ul>
+  <li>Đọc <code>data/dictionary.rs</code>, <code>data/english_dict.rs</code>, <code>dictionaries/*.dic</code>, <code>english_dict_merged.txt</code>, <code>telex_doubles.rs</code> của họ.</li>
+  <li>Đọc các call site <code>dictionary::is_vietnamese</code>, <code>dictionary::should_keep</code>, <code>english_dict::is_english_word</code> trong <code>engine/mod.rs</code>.</li>
+  <li>Đọc <code>core/src/data/*</code>, <code>core/build.rs</code>, <code>infrastructure/engine/restore/*</code>, <code>infrastructure/adapters/validation/english/*</code>, <code>infrastructure/data/viet_compound_data.rs</code> của GoxViet.</li>
+  <li>Đếm dòng/từ bằng script; không chạy engine tham chiếu; số hành vi của GoxViet lấy từ cổng corpus hiện tại.</li>
+</ul>
+
+<h2>2. Tài sản dữ liệu</h2>
+
+<table>
+  <tr><th>File</th><th class="num">Số mục</th><th class="num">Dung lượng</th><th>Định dạng</th><th>Nguồn / giấy phép</th></tr>
+  <tr><td><code>.uvasx/.../vi.dic</code></td><td class="num">6.711</td><td class="num">40.307 B</td><td>Dòng đầu là số đếm, sau đó mỗi dòng một từ</td><td>Không có SOURCE; repo có <code>LICENSE</code> BSD-3 nhưng <code>core/Cargo.toml</code> ghi GPL-3.0-or-later</td></tr>
+  <tr><td><code>.uvasx/.../keep.dic</code></td><td class="num">16</td><td class="num">54 B</td><td>Dòng đầu là số đếm</td><td>Cùng repo</td></tr>
+  <tr><td><code>.uvasx/.../english_dict_merged.txt</code></td><td class="num">17.657</td><td class="num">148.186 B</td><td>Mỗi dòng một từ, gồm cả từ 1–3 ký tự</td><td>Không có SOURCE</td></tr>
+  <tr><td><code>.uvasx/.../telex_doubles.rs</code></td><td class="num">10.020</td><td class="num">~10k dòng</td><td>Mảng tĩnh <code>[&amp;str; 10020]</code></td><td>Sinh từ danh sách từ tiếng Anh</td></tr>
+  <tr><td><code>core/data/TuDien.dic</code></td><td class="num">7.123</td><td class="num">42.909 B</td><td>Mỗi dòng một từ, không header</td><td>Không có SOURCE; <b>6.711 từ trùng <code>vi.dic</code></b>, thêm 412</td></tr>
+  <tr><td><code>core/data/TuDienTuGhep.dic</code></td><td class="num">68.769 cụm</td><td class="num">1,06 MB</td><td>Dòng đầu là số đếm</td><td>Không có SOURCE; build thành blob nhị phân</td></tr>
+  <tr><td><code>core/data/english_words.txt</code></td><td class="num">245.880</td><td class="num">2,18 MB</td><td>Sorted, 4–10 ký tự, ASCII lowercase</td><td>dwyl/english-words, The Unlicense; có <code>english_words.SOURCE.txt</code></td></tr>
+  <tr><td><code>core/data/english_extra.txt</code></td><td class="num">15</td><td class="num">416 B</td><td>Viết tay</td><td>Từ viết tắt không có trong từ điển</td></tr>
+  <tr><td><code>core/data/keep_english.dic</code></td><td class="num">11</td><td class="num">36 B</td><td>Mỗi dòng một từ</td><td>Build-time PHF</td></tr>
+  <tr><td><code>core/data/keep_english.txt</code></td><td class="num">16</td><td class="num">51 B</td><td><b>Legacy, build không đọc</b></td><td>Còn 5 từ đã bỏ ở T8</td></tr>
+  <tr><td><code>core/src/data/double_consonant_words.txt</code></td><td class="num">5.186</td><td class="num">50.724 B</td><td>Mỗi dòng một từ</td><td>Build-time PHF</td></tr>
+</table>
+
+<h3>Khác biệt dữ liệu đáng chú ý</h3>
+
+<ul>
+  <li><b>Việt:</b> <code>vi.dic</code> của họ là <b>tập con đúng</b> của <code>TuDien.dic</code> — 6.711/6.711 từ đều có, GoxViet thêm 412 từ. Dùng từ điển của họ sẽ mất 412 từ.</li>
+  <li><b>Keep:</b> giống nhau 11 từ; họ còn <code>as</code>, <code>if</code>, <code>is</code>, <code>os</code>, <code>us</code>, GoxViet đã bỏ 5 từ này ở T8 để từ một ký tự ưu tiên tiếng Việt.</li>
+  <li><b>Anh:</b> họ 17.657 từ, trong đó <b>1.090 từ ≤3 ký tự</b>; GoxViet cố ý loại 1–3 ký tự khỏi danh sách chính (tránh đụng Telex <code>tô</code>/<code>tâ</code>), đưa 47 từ thông dụng vào <code>SHORT_WORDS</code> chỉ dùng cho setting ưu tiên tiếng Anh.</li>
+</ul>
+
+<div class="note">
+  <b>Dữ liệu bẩn ở cả hai.</b> Cả hai có <b>31 entry chứa chữ hoa</b> (<code>ABC</code>, <code>HCM</code>, <code>Nguyễn</code>…; GoxViet có thêm <code>Đắk</code>, <code>Lắk</code>). Hàm tra cứu đều <code>to_lowercase()</code> trước khi tra, nên entry chỉ có chữ hoa <b>không bao giờ khớp</b> trừ khi có bản lowercase trùng. <code>Đắk</code> trong <code>TuDien.dic</code> là ví dụ: tra <code>đắk</code> sẽ trượt. Ngoài ra <code>TuDienTuGhep.dic</code> có header <code>68769</code> nhưng <code>build.rs</code> không bỏ dòng đầu, nên chuỗi <code>"68769"</code> trở thành một “cụm từ” trong blob.
+</div>
+
+<h2>3. Cách nạp và biểu diễn</h2>
+
+<div class="cols">
+  <div class="col">
+    <h3>gonhanh.org</h3>
+    <pre><span class="c">// data/dictionary.rs</span>
+const DIC_VI: &amp;str = include_str!(<span class="c">"dictionaries/vi.dic"</span>);
+static DICT_VI: LazyLock&lt;HashSet&lt;&amp;'static str&gt;&gt; =
+    LazyLock::new(|| parse_dic_to_hashset(DIC_VI));</pre>
+    <ul>
+      <li>Nhúng raw text, parse <b>một lần lúc chạy</b> thành <code>HashSet</code>.</li>
+      <li>Bỏ dòng đầu (số đếm), không trim, không dedupe.</li>
+      <li><code>is_vietnamese()</code> và <code>should_keep()</code> đều <code>to_lowercase()</code> <b>mỗi lần gọi</b> → cấp phát <code>String</code> ở boundary.</li>
+      <li>Đơn giản, không cần build script; nhưng hash table + allocator, bộ nhớ runtime ~0,5 MB cho riêng <code>vi.dic</code> theo comment.</li>
+    </ul>
+  </div>
+  <div class="col">
+    <h3>GoxViet</h3>
+    <pre><span class="c">// core/build.rs — sinh 4 artifact</span>
+viet_syllables.rs            <span class="c">// phf::Set, ~7k từ</span>
+viet_compound.bin            <span class="c">// blob sorted, ~68k cụm</span>
+double_consonant_words.rs    <span class="c">// phf::Set, ~5k từ</span>
+keep_english.rs              <span class="c">// phf::Set, 11 từ</span></pre>
+    <ul>
+      <li>Việt/keep/double: O(1) PHF, không cấp phát mỗi lần tra.</li>
+      <li>Anh: file sorted, nhúng <code>include_str!</code>, tách <code>Vec&lt;&amp;str&gt;</code> một lần, tra <code>binary_search</code> (~18 phép so sánh với 245k từ).</li>
+      <li><code>Cow</code> tránh cấp phát khi input đã lowercase.</li>
+      <li>Bộ nhớ: 2,18 MB static English + một lần <code>Vec</code> 245.880 pointer (~2 MB) + 1,06 MB blob compound chưa dùng.</li>
+    </ul>
+  </div>
+</div>
+
+<table>
+  <tr><th>Khía cạnh</th><th>gonhanh.org</th><th>GoxViet</th></tr>
+  <tr><td>Độ phức tạp tra Việt</td><td>O(1) hash</td><td>O(1) PHF</td></tr>
+  <tr><td>Độ phức tạp tra Anh</td><td>O(1) hash (17.657)</td><td>O(log n) ≈ 18 so sánh (245.880)</td></tr>
+  <tr><td>Cấp phát mỗi lần tra</td><td>Có (<code>to_lowercase()</code>)</td><td>Không, trừ input có chữ hoa</td></tr>
+  <tr><td>Bộ nhớ runtime</td><td>HashSet cho cả 3 danh sách</td><td>PHF + static slice; English có <code>Vec</code> pointer một lần</td></tr>
+  <tr><td>Chi phí build</td><td>Không</td><td>Sinh PHF + blob ở mỗi lần build</td></tr>
+  <tr><td>Binary</td><td>Nhỏ hơn (148 KB English + 40 KB Việt)</td><td>Lớn hơn (2,18 MB English + 1,06 MB compound)</td></tr>
+</table>
+
+<h2>4. Ngữ nghĩa tra cứu</h2>
+
+<table>
+  <tr><th>Khía cạnh</th><th>gonhanh.org</th><th>GoxViet</th></tr>
+  <tr><td>Case</td><td><code>to_lowercase()</code> mỗi lần</td><td>Fast path exact; chỉ lowercase khi có chữ hoa</td></tr>
+  <tr><td>Unicode</td><td>Không normalize; dựa vào dữ liệu</td><td>Dữ liệu NFC; không normalize NFD</td></tr>
+  <tr><td>Từ loại</td><td>Danh sách từ/âm tiết đơn</td><td>Danh sách từ/âm tiết đơn + cụm (chưa dùng)</td></tr>
+  <tr><td>Phụ âm ngoại</td><td>Tham số <code>allow_foreign</code> nằm trong <code>is_vietnamese</code></td><td>Setting <code>foreign_consonants_enabled</code> nằm ở pre-transform/letter, không nằm trong lookup</td></tr>
+  <tr><td>“Valid Vietnamese”</td><td><code>is_vietnamese</code> = <b>có trong từ điển</b></td><td><code>viet_syllables</code> = có trong từ điển; FSM validator riêng cho cấu trúc</td></tr>
+  <tr><td>Từ điển Anh</td><td>17,6k, gồm cả từ ngắn</td><td>245,9k từ ≥4 ký tự + 15 extra + 47 short words (chỉ priority)</td></tr>
+</table>
+
+<p><b>Điểm quan trọng:</b> cả hai đều tách “kiểm tra cấu trúc” khỏi “tra từ điển”. Họ dùng <code>engine/validation.rs</code> (722 dòng, <code>RULES</code>) làm validator chính; GoxViet dùng FSM/<code>VietnameseSyllableValidator</code>. Từ điển chỉ là danh sách từ để quyết định ở boundary. Nhưng GoxViet dùng <b>word list</b> ở nhiều nhánh restore hơn hẳn (5 nhánh trong <code>boundary.rs</code>, 1 trong <code>english/mod.rs</code>, 1 trong <code>language_decision.rs</code>), còn họ chỉ 1 nhánh.</p>
+
+<h2>5. Từ điển được dùng ở đâu</h2>
+
+<div class="cols">
+  <div class="col">
+    <h3>gonhanh.org</h3>
+    <ul>
+      <li><code>dictionary::is_vietnamese</code> — <b>1 call site production</b> tại <code>engine/mod.rs:5781</code>, trong <code>is_buffer_invalid_vietnamese()</code>:
+        <ol>
+          <li>Nếu buffer có trong <code>vi.dic</code> → tiếng Việt hợp lệ, không restore.</li>
+          <li>Nếu không, và raw có Telex double + raw là từ tiếng Anh → coi là invalid để restore.</li>
+        </ol>
+      </li>
+      <li><code>dictionary::should_keep</code> — <b>2 call site</b> (<code>engine/mod.rs:4964</code>, <code>5001</code>), trong nhánh Telex double <code>ss/ff</code> và kiểm tra buffer.</li>
+      <li><code>english_dict::is_english_word</code> — <b>20 call site</b> trong cùng <code>engine/mod.rs</code>: early detection, double-key revert, W cuối từ, buffer keep, dynamic restore…</li>
+      <li><code>telex_doubles::contains</code> — <b>1 call site</b> (<code>engine/mod.rs:4919</code>), tra mảng 10.020 từ.</li>
+    </ul>
+    <p class="sub">Toàn bộ quyết định nằm trong một file 8.695 dòng, không có setting “ưu tiên tiếng Anh”.</p>
+  </div>
+  <div class="col">
+    <h3>GoxViet</h3>
+    <ul>
+      <li><code>viet_syllables::is_valid_vietnamese_syllable</code> — <b>~7 call site production</b>, chủ yếu <code>restore/boundary.rs</code> và <code>engine/english/mod.rs</code>.</li>
+      <li><code>keep_english::is_keep_english</code> — <b>3 call site</b>, đều trong <code>restore/boundary.rs</code>.</li>
+      <li><code>is_english_word</code> — <b>~26 call site</b>, rải ở <code>restore/boundary.rs</code>, <code>restore/english.rs</code>, <code>engine/english/mod.rs</code>, <code>adapters/.../language_decision.rs</code>.</li>
+      <li><code>is_double_consonant_word</code> — 2 call site (<code>restore/english.rs</code>).</li>
+      <li><code>telex_doubles::contains_case_insensitive</code> — 1 call site, nhưng <b>không có list riêng</b>: kiểm tra “word có trong English dict và có hai ký tự giống nhau liền nhau”.</li>
+      <li><code>is_vietnamese_compound</code> — <b>0 call site production</b>; chỉ có doc/test.</li>
+    </ul>
+  </div>
+</div>
+
+<p>Quyết định boundary của GoxViet là một ladder nhiều bước trong <code>restore/boundary.rs</code> (881 dòng): English priority → raw English + invalid VN → keep_english → trailing breve → triple/double tone → telex doubles → double <code>ss/ff</code> → clean buffer keep → alternating pattern → pending circumflex → duplicate final consonant keep → buffer-is-Viet-syllable veto → stroked initial/lone marked vowel keep → circumflex revert keep → extended vowel keep → short-r keep → medial-w skip → English dict + transforms → modifier pattern → phonotactic.</p>
+
+<div class="note">
+  <b>Khác biệt kiến trúc lớn nhất:</b> họ có một bộ heuristic nguyên khối; GoxViet có một ladder phân tầng + setting ưu tiên tiếng Anh. Ladder này là lý do <code>boundary.rs</code> dài 881 dòng và vẫn còn các luật <code>keep</code> chồng nhau.
+</div>
+
+<h2>6. Số liệu hành vi hiện tại của GoxViet</h2>
+
+<table>
+  <tr><th>Cổng</th><th>Kết quả 2026-12-08</th><th>Ghi chú</th></tr>
+  <tr><td>VI modern, không auto-restore</td><td><b>99,95%</b></td><td>real failures 3, convention 41</td></tr>
+  <tr><td>VI shipped (auto-restore + dấu cách)</td><td><b>99,78%</b></td><td>real failures 14, convention 41</td></tr>
+  <tr><td>VI traditional</td><td><b>99,95%</b></td><td>real failures 3, convention 65</td></tr>
+  <tr><td>EN corpus</td><td><b>97,58%</b></td><td>2.361/97.592 từ hỏng</td></tr>
+  <tr><td>Từ điển EN biết phải giữ</td><td><b>98,95%</b></td><td>569/54.042 từ hỏng</td></tr>
+  <tr><td>500 từ EN phổ biến</td><td><b>100% khi bật</b> ưu tiên tiếng Anh</td><td>mặc định vẫn ưu tiên Việt</td></tr>
+</table>
+
+<p>So với báo cáo 2026-12-07: EN 97,04 → 97,58%, từ điển 96,56 → 98,95%, VI 61 lỗi → 3/14 lỗi thật. Việc tăng English dict từ 17,6k lên 245,9k từng làm latency 1,276 → 1,599 ns/phím (ADR-0001); hiện 1,600/1,642, vẫn dưới bar 1,700.</p>
+
+<h2>7. Rủi ro và khuyến nghị</h2>
+
+<div class="note good">
+  <b>Cập nhật 2026-12-09:</b> chủ dự án đã chọn <b>GPL-3.0-or-later</b> cho repo và app.
+  Xem <code>docs/adr/0004-license-gpl-3.0-or-later.md</code>; T6 của kế hoạch từ điển đã xong.
+  Khuyến nghị bên dưới vẫn đúng về mặt kỹ thuật, nhưng câu hỏi “BSD-3 hay GPL” không còn mở.
+</div>
+
+<div class="finding bad">
+  <h3><span class="tag bad">Cao nhất</span> Nguồn gốc/giấy phép dữ liệu</h3>
+  <ul>
+    <li>Repo tham chiếu có <b>hai khai báo mâu thuẫn</b>: <code>LICENSE</code> là BSD-3-Clause, <code>core/Cargo.toml</code> ghi <code>GPL-3.0-or-later</code>. Báo cáo 2026-12-07 chọn cách đọc GPL.</li>
+    <li>ADR-0001 đã sinh lại <b>code</b> để tránh GPL, nhưng <b>không nói gì về dữ liệu</b>: <code>TuDien.dic</code> chứa toàn bộ 6.711 từ của <code>vi.dic</code>.</li>
+    <li>Nếu cách đọc GPL đúng, phần dữ liệu này cũng cần xử lý; nếu <code>LICENSE</code> BSD-3 đúng, không. Cần luật sư xác nhận trước khi phát hành, và nên thêm <code>SOURCE</code>/license cho <code>TuDien.dic</code> và <code>TuDienTuGhep.dic</code>.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <h3><span class="tag">Dead data</span> Compound dictionary 1,06 MB chưa dùng</h3>
+  <p><code>TuDienTuGhep</code> (68.769 cụm) được build thành blob, nhúng vào binary qua <code>include_bytes!</code>, nhưng <b>không có caller production</b>. Nên chọn một:</p>
+  <ul>
+    <li>xoá khỏi build/binary, hoặc</li>
+    <li>nối vào một quyết định thật (ví dụ kiểm tra cụm khi restore), và <b>bỏ dòng header</b> trong <code>build.rs</code>.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <h3><span class="tag">Hai nguồn</span> Keep-English có hai file</h3>
+  <p><code>build.rs</code> đọc <code>data/keep_english.dic</code> (11 từ), còn <code>data/keep_english.txt</code> (16 từ) là legacy không ai đọc. Sửa <code>.txt</code> sẽ không đổi hành vi — dễ gây bug trong tương lai. Xoá hoặc đổi tên <code>.txt</code>, chỉ giữ một nguồn.</p>
+</div>
+
+<div class="finding">
+  <h3><span class="tag info">Mô hình thứ hai</span> LanguageDecisionEngine đã cũ</h3>
+  <p><code>language_decision.rs</code> vẫn quyết định trên <b>output đã render</b> và trừ 70 điểm nếu có dấu — đúng mô hình mà báo cáo 2026-12-07 chỉ trích. Hiện nó <b>không nằm trên hot path</b>: <code>LanguageDetectorAdapter</code> được DI tạo, nhưng <code>ProcessorService::detect_language</code> không gọi port. Nên xoá hoặc nối lại; để nguyên sẽ có hai “chân lý” trái nhau.</p>
+</div>
+
+<div class="finding">
+  <h3><span class="tag">Vệ sinh</span> Dữ liệu và comment lệch</h3>
+  <ul>
+    <li>Chuẩn hoá <code>TuDien.dic</code>: lowercase, NFC, dedupe; quyết định xử lý tên riêng (<code>Đắk</code>, <code>Lắk</code>, <code>Nguyễn</code>) thay vì để entry chữ hoa không bao giờ khớp.</li>
+    <li><code>TuDienTuGhep.dic</code>: bỏ dòng đếm khi build.</li>
+    <li>Comment lệch thực tế: <code>viet_syllables.rs</code> và <code>build.rs</code> ghi <code>TuDien.txt</code>/<code>TuDienTuGhep.txt</code>, nhưng file thật là <code>.dic</code>; <code>english_dict_adapter.rs</code> ghi “18k-word lookup”, thực tế là 245.880 từ.</li>
+  </ul>
+</div>
+
+<div class="finding good">
+  <h3><span class="tag good">Giữ</span> Hiệu năng hiện tại</h3>
+  <ul>
+    <li>PHF cho Việt/keep/double là lựa chọn tốt: O(1), không cấp phát mỗi lần.</li>
+    <li>English 245k bằng binary search là hợp lý ở boundary; nếu sau này cần giảm latency hoặc binary, có thể chia theo độ dài hoặc dùng PHF, nhưng hiện chưa đáng.</li>
+    <li>Compound blob 1 MB là chi phí binary rõ ràng nếu không dùng.</li>
+  </ul>
+</div>
+
+<h2>8. Kết luận</h2>
+
+<ul>
+  <li><b>Cùng mô hình, khác độ chín:</b> họ dùng 3 danh sách nhỏ, <code>HashSet</code>, một file engine khổng lồ; GoxViet dùng PHF/binary search, dữ liệu Việt là superset, English rộng gấp ~14 lần, và có thêm setting ưu tiên tiếng Anh.</li>
+  <li><b>Không cần port code từ điển của họ:</b> loader của GoxViet nhanh hơn cho tiếng Việt, dữ liệu Việt đã bao trùm, và logic restore của GoxViet đã đi xa hơn.</li>
+  <li><b>Việc đáng làm không phải thêm từ điển</b>, mà là dọn những chỗ đang có hai nguồn sự thật: compound chưa dùng, <code>keep_english.txt</code> legacy, <code>LanguageDecisionEngine</code> cũ, dữ liệu chữ hoa không khớp, và câu hỏi giấy phép dữ liệu.</li>
+</ul>
+
+<footer>
+  Đo trên GoxViet <code>HEAD 038071d</code> · 2026-12-09 · chỉ đọc mã và đếm dữ liệu; không chạy engine tham chiếu và không đo RSS. Các con số hành vi của GoxViet lấy từ cổng corpus hiện tại.<br>
+  Tái lập nhanh: đếm từ bằng <code>wc -l</code>/script; call site bằng <code>grep -rn</code>; dữ liệu PHF/blob đọc trong <code>core/build.rs</code> và <code>core/src/data/*</code>.
+</footer>
+
+</div>
+</body>
+</html>
