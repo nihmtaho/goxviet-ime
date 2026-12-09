@@ -268,7 +268,7 @@ $COMMITS
 
 ## 📄 License
 
-MIT License
+GPL-3.0-or-later
 EOF
 
 echo -e "${GREEN}✓ Release notes created: $RELEASE_NOTES_FILE${NC}"

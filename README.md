@@ -90,7 +90,9 @@ Hệ thống tài liệu chi tiết giúp bạn bắt đầu nhanh chóng:
 
 ## 📄 License
 
-Dự án này được phát triển cho cộng đồng người Việt. Thông tin chi tiết về License sẽ được cập nhật sớm.
+GPL-3.0-or-later. Xem [LICENSE](LICENSE) và [ADR-0004](docs/adr/0004-license-gpl-3.0-or-later.md).
+
+Dự án này được phát triển cho cộng đồng người Việt.
 
 ---
 

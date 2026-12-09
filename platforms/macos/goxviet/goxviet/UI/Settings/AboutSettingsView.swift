@@ -165,7 +165,7 @@ struct AboutSettingsView: View {
                             Text("License")
                                 .font(.system(size: 12, weight: .semibold))
                             Spacer()
-                            Text("MIT")
+                            Text("GPL-3.0-or-later")
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary)
                         }

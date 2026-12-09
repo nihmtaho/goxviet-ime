@@ -180,7 +180,7 @@ Support:
 - GitHub: https://github.com/nihmtaho/goxviet
 - Issues: https://github.com/nihmtaho/goxviet/issues
 
-License: MIT
+License: GPL-3.0-or-later
 
 Note: For code-signed version, see official releases on GitHub.
 EOF

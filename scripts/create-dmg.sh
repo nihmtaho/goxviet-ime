@@ -82,7 +82,7 @@ Support:
 - GitHub: https://github.com/yourusername/goxviet
 - Issues: https://github.com/yourusername/goxviet/issues
 
-License: MIT
+License: GPL-3.0-or-later
 EOF
 echo -e "${GREEN}✓ README created${NC}"
 
