@@ -1,7 +1,7 @@
 //! Vietnamese single-syllable dictionary (TuDien).
 //!
 //! Provides O(1) lookup for valid Vietnamese syllables using a perfect hash
-//! function (phf) generated at build time from data/TuDien.txt (~7K entries).
+//! function (phf) generated at build time from data/TuDien.dic (~7K entries).
 //!
 //! ## Usage
 //! ```
@@ -17,7 +17,7 @@ include!(concat!(env!("OUT_DIR"), "/viet_syllables.rs"));
 
 /// Check if `s` is a valid Vietnamese single syllable.
 ///
-/// The lookup table contains all ~7,000 entries from TuDien.txt (Unicode NFC).
+/// The lookup table contains all ~7,000 entries from TuDien.dic (Unicode NFC).
 /// Complexity: O(1) via perfect hash function (fast path); O(n) allocation only
 /// when the input contains uppercase letters (e.g. sentence-start capitalization).
 #[inline]
@@ -27,7 +27,7 @@ pub fn is_valid_vietnamese_syllable(s: &str) -> bool {
         return true;
     }
     // Normalize capitalized input (e.g. "Trường" → "trường").
-    // Required because TuDien.txt stores only lowercase entries, but the buffer
+    // Required because TuDien.dic stores only lowercase entries, but the buffer
     // preserves the caps flag, producing uppercase-first strings for words typed
     // at sentence start or as proper nouns.
     let lower = s.to_lowercase();

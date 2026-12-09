@@ -32,12 +32,12 @@ fn main() {
 /// Generate phf::Set<&'static str> for single-syllable Vietnamese words.
 /// Output: OUT_DIR/viet_syllables.rs
 fn generate_viet_syllables(path: &Path, out_dir: &str) {
-    let file = File::open(path).expect("Cannot open TuDien.txt");
+    let file = File::open(path).expect("Cannot open TuDien.dic");
     let reader = BufReader::new(file);
 
     let mut entries: Vec<String> = Vec::new();
     for line in reader.lines() {
-        let line = line.expect("Failed to read TuDien.txt line");
+        let line = line.expect("Failed to read TuDien.dic line");
         let entry = line.trim().to_string();
         if !entry.is_empty() {
             entries.push(entry);
@@ -56,7 +56,7 @@ fn generate_viet_syllables(path: &Path, out_dir: &str) {
     write!(
         out,
         "/// Vietnamese single-syllable dictionary (~{} entries).
-/// Generated at build time from data/TuDien.txt.
+/// Generated at build time from data/TuDien.dic.
 /// O(1) lookup via perfect hash function.
 static VIET_SYLLABLES: phf::Set<&'static str> = {};",
         entries.len(),

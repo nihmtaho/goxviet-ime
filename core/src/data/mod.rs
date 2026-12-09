@@ -5,8 +5,10 @@
 //! - `chars`: Unicode character conversion (includes tone/mark constants)
 //! - `vowel`: Vietnamese vowel phonology system
 //! - `double_consonant`: English words with tone-marker double consonants (ff/ss/rr/xx/jj)
-//! - `keep_english`: Short English words (as/is/of/has) that Telex tone modifiers corrupt
+//! - `keep_english`: Short English words (of/has/his) that Telex tone modifiers corrupt
 //! - `telex_doubles`: English words containing Telex double patterns for auto-restore
+//! - `english_dict`: 245k-word English list for auto-restore and priority
+//! - `viet_syllables`: 7.1k-word Vietnamese syllable dictionary (PHF)
 
 pub mod auto_capitalise;
 pub mod chars;
