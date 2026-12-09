@@ -40,16 +40,16 @@ dữ liệu Việt tra được đúng case, và câu hỏi giấy phép có h�
 
 ## Acceptance criteria
 
-- [ ] Chỉ `core/data/keep_english.dic` điều khiển keep-English; `keep_english.txt`
+- [x] Chỉ `core/data/keep_english.dic` điều khiển keep-English; `keep_english.txt`
       bị xoá và không còn tham chiếu trong `core/`.
-- [ ] `viet_compound_data` và blob `viet_compound.bin` không còn trong build hoặc
+- [x] `viet_compound_data` và blob `viet_compound.bin` không còn trong build hoặc
       binary; `core/data/TuDienTuGhep.dic` vẫn được giữ làm dữ liệu.
-- [ ] `LanguageDecisionEngine`, `EnglishDictAdapter`, `LanguageDetectorAdapter`,
+- [x] `LanguageDecisionEngine`, `EnglishDictAdapter`, `LanguageDetectorAdapter`,
       port `LanguageDetector`, `detect_language`, field/DI tương ứng bị xoá; không
       còn hai mô hình quyết định song song.
-- [ ] `TuDien.dic` được chuẩn hoá lowercase + NFC, dedupe; mọi entry tra được qua
+- [x] `TuDien.dic` được chuẩn hoá lowercase + NFC, dedupe; mọi entry tra được qua
       `is_valid_vietnamese_syllable`; corpus VI không giảm.
-- [ ] Comment lệch được sửa: `.txt` → `.dic`, “18k” → 245.880, và mô tả module
+- [x] Comment lệch được sửa: `.txt` → `.dic`, “18k” → 245.880, và mô tả module
       khớp file thật.
 - [x] Repo, core crate và app dùng **GPL-3.0-or-later**: `LICENSE`,
       `core/Cargo.toml`, README, About, release notes và DMG README khớp nhau;

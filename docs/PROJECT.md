@@ -12,15 +12,16 @@ Test core (chạy 2026-12-08, xanh):
 cd core && cargo test
 ```
 
-→ 874 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
+→ 832 test, 0 failed, 38 ignored; `cargo clippy --all-targets` 0 warning.
 Bốn cổng corpus, đo 2026-12-08:
 - tiếng Việt 99,95% (modern, không auto-restore; real failures 3, convention-only 41) — floor 99,0%
 - tiếng Việt 99,78% (shipped: auto-restore + dấu cách cuối từ; real 14, convention 41) — floor 98,5%
 - tiếng Việt 99,95% (traditional; real 3, convention 65) — floor 98,5%
 - tiếng Anh 97,58% — floor 97,0%; từ điển Anh 98,95% — floor 98,0%; 500 từ phổ biến nhất đạt 100% khi bật ưu tiên tiếng Anh
 
-Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.642 ns/phím khi bật
-auto-restore, 1.600 khi tắt (bar 1.700; đo 2026-12-08 sau đợt từ một ký tự).
+Độ trễ: `cd core && cargo bench --bench keystroke_bench` → 1.751 µs/phím khi bật
+auto-restore, 1.676 khi tắt (bar ghi 1.700; đo 2026-12-09 sau đợt vệ sinh từ điển;
+cấu hình on vượt nhẹ, baseline trước đợt là 1.731 — follow-up riêng).
 
 Test app macOS (chạy 2026-12-08, xanh):
 
@@ -77,7 +78,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Tắt IME khi app khác bật Secure Input, hoặc khi đang ở Unicode Hex Input | done | | |
 | Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | done | T1–T5 xong 2026-12-07; EN 97,43%, từ điển 98,26%, 0 file ≥95% trùng `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Từ vay `oo/aw` + cổng corpus theo quy ước dấu | done | T0–T8 xong 2026-12-08; VI 99,95/99,78/99,95; EN 97,58; từ một ký tự ưu tiên Việt, restore key là cửa sang Anh; `kiôt`/`nêông`/`parabol` là chi phí đã ghi | `docs/specs/2026-12-08-loanwords-and-corpus-quality.md` · `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` |
-| Vệ sinh tầng từ điển (compound, keep, detector chết, dữ liệu, license) | in progress | T6 done 2026-12-09 (GPL-3.0-or-later); T1–T5 chưa làm | `docs/specs/2026-12-09-dictionary-hygiene.md` · `docs/tasks/2026-12-09-dictionary-hygiene.md` |
+| Vệ sinh tầng từ điển (compound, keep, detector chết, dữ liệu, license) | in progress | T1–T6 done 2026-12-09; bench on 1.751 > bar 1.700 (follow-up) | `docs/specs/2026-12-09-dictionary-hygiene.md` · `docs/tasks/2026-12-09-dictionary-hygiene.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
@@ -90,6 +91,6 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 ## Next
 
 1. Đợt từ vay 2026-12-08 xong (`docs/specs/2026-12-08-loanwords-and-corpus-quality.md`): 10 từ nhóm B, convention split, 4.11 ổn định. Còn mở: bảng mã TCVN3 (17 chữ hoa) / VNI / CP1258; 2 gap thứ tự gõ (`truonfgw`, `thuonwg`); `kiôt`/`nêông` (từ ghép có gạch nối).
-2. Vệ sinh tầng từ điển theo `docs/specs/2026-12-09-dictionary-hygiene.md` và `docs/tasks/2026-12-09-dictionary-hygiene.md` (T1–T5; T6 đã xong với GPL-3.0-or-later).
+2. Vệ sinh tầng từ điển xong T1–T6 (`docs/tasks/2026-12-09-dictionary-hygiene.md`); còn follow-up bench cấu hình auto-restore: 1.751 so với bar 1.700 (baseline 1.731).
 3. Chốt số phận `core/src/features/encoding.rs`: nối vào FFI + Settings, hoặc xoá cùng guide đang mô tả nó.
 4. Windows TSF Phase 4 theo `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md`; nếu ưu tiên core trước thì thay bằng nhóm 4.11 (English under-restore, 14 dòng) trong gap-sweep, giữ floor VI ≥ 99.0 / EN ≥ 96.5.
