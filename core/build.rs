@@ -183,7 +183,7 @@ static DOUBLE_CONSONANT_WORDS: phf::Set<&'static str> = {};",
 /// Generate phf::Set<&'static str> for short English words corrupted by Telex/VNI.
 /// Output: OUT_DIR/keep_english.rs
 fn generate_keep_english(path: &Path, out_dir: &str) {
-    let file = File::open(path).expect("Cannot open keep_english.txt");
+    let file = File::open(path).expect("Cannot open keep_english.dic");
     let reader = BufReader::new(file);
     // lint: `lines_filter_map_ok` demands `map_while(Result::ok)`, which would
     // STOP at the first Err and drop every subsequent word from the generated
@@ -210,7 +210,7 @@ fn generate_keep_english(path: &Path, out_dir: &str) {
     write!(
         out,
         "/// Short English words that Telex/VNI tone modifiers corrupt (~{} entries).
-/// Generated at build time from data/keep_english.txt.
+/// Generated at build time from data/keep_english.dic.
 /// O(1) lookup via perfect hash function.
 static KEEP_ENGLISH: phf::Set<&'static str> = {};",
         words.len(),
