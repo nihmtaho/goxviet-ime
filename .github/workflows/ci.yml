@@ -23,6 +23,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # Pin to the toolchain the current lint set passes with; bump deliberately.
+          toolchain: 1.91.1
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
@@ -50,6 +52,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.91.1
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
