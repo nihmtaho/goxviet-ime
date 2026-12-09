@@ -55,14 +55,15 @@ Mỗi thay đổi tính năng (thêm, sửa, xóa) phải thêm một dòng vào
 
 Đã áp trên GitHub (2026-12-09):
 
-- `main`: ruleset `branch ruleset` — chặn xóa và force-push, bắt PR (0 approval khi chỉ có một maintainer), dismiss stale review, require conversation resolution, cho phép merge commit và squash, CodeQL, không admin bypass.
-- `develop`: ruleset `code review` — chặn xóa và force-push, bắt PR (0 approval khi chỉ có một maintainer), dismiss stale review, require conversation resolution, chỉ squash, Copilot review, không admin bypass.
+- `main`: ruleset `branch ruleset` — chặn xóa và force-push, bắt PR (0 approval khi chỉ có một maintainer), dismiss stale review, require conversation resolution, required checks `core` + `macos-build`, cho phép merge commit và squash, CodeQL, không admin bypass.
+- `develop`: ruleset `code review` — chặn xóa và force-push, bắt PR (0 approval khi chỉ có một maintainer), dismiss stale review, require conversation resolution, required checks `core` + `macos-build`, chỉ squash, Copilot review, không admin bypass.
 - Repo cho phép merge commit, squash và rebase; auto-merge đang tắt; không tự xóa nhánh sau merge.
 - Repo hiện chỉ có một maintainer nên approval = 0; PR vẫn bắt buộc. Khi thêm maintainer thứ hai, nâng `required_approving_review_count` lên 1 và giữ bypass = off.
 
+CI cho PR: `.github/workflows/ci.yml` chạy `core` (fmt, clippy, test) và `macos-build` (Rust universal + xcodebuild build). Rust được pin `1.91.1` để lint ổn định; nâng pin khi sửa lint.
+
 Còn thiếu:
 
-- CI cho PR: `.github/workflows/ci.yml` chạy `core` (fmt, clippy, test) và `macos-build` (Rust universal + xcodebuild build). Required status checks `core` và `macos-build` sẽ bật sau lần chạy xanh đầu tiên.
 - Ruleset JSON (nếu dùng) đặt ở `.github/rulesets/`; mọi thay đổi sau này chỉ apply sau khi chủ repo duyệt.
 
 ## Release
