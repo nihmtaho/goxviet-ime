@@ -15,9 +15,6 @@ docs/*
 !docs/tasks/
 !docs/adr/
 
-scripts/*
-!scripts/calc_hash.py
-!scripts/check-docs.sh
 bindings/
 homebrew/
 platforms/macos/goxviet/archive/

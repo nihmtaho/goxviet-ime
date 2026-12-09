@@ -54,7 +54,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 - `core/src/features/encoding.rs` → converter TCVN3/VNI/CP1258, chỉ được `features/mod.rs` re-export, chưa nơi nào gọi.
 - `platforms/macos/goxviet/goxviet/Managers/Input` + `Managers/Injection` → CGEventTap → `RustBridgeV2` → chèn chữ (Accessibility / clipboard / selection) → dễ vỡ ở quyền Accessibility, app đích chặn AX, delay; `InputManager.swift` là file rủi ro nhất.
 - `platforms/macos/goxviet/goxviet/UI` + `Core/SettingsManager.swift` + `Core/SettingsKeys.swift` → Settings SwiftUI trên UserDefaults → dễ vỡ khi key trong `SettingsKeys.swift` lệch với chỗ đọc lúc chạy.
-- `scripts/` → build arm64, DMG, notarize, quản lý từ điển (`manage_dict.py`) → dễ vỡ vì phụ thuộc chứng thư/Apple ID và `cargo clean` mỗi lần build.
+- `scripts/` → build arm64, DMG, notarize, quản lý từ điển (`manage_dict.py`); script canonical đã version hóa 2026-12-09 → dễ vỡ vì phụ thuộc chứng thư/Apple ID và `cargo clean` mỗi lần build.
 - `platforms/windows` → chỉ có `AGENT.override.md`, chưa có code → TSF Phase 4 chưa bắt đầu.
 
 ## Features
@@ -79,6 +79,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 | Gia cố engine theo báo cáo 2026-12-07 (build, code chết, cổng English, giấy phép) | done | T1–T5 xong 2026-12-07; EN 97,43%, từ điển 98,26%, 0 file ≥95% trùng `docs/tasks/2026-12-07-engine-hardening.md` | `docs/specs/2026-12-07-engine-hardening.md` |
 | Từ vay `oo/aw` + cổng corpus theo quy ước dấu | done | T0–T8 xong 2026-12-08; VI 99,95/99,78/99,95; EN 97,58; từ một ký tự ưu tiên Việt, restore key là cửa sang Anh; `kiôt`/`nêông`/`parabol` là chi phí đã ghi | `docs/specs/2026-12-08-loanwords-and-corpus-quality.md` · `docs/tasks/2026-12-08-loanwords-and-corpus-quality.md` |
 | Vệ sinh tầng từ điển (compound, keep, detector chết, dữ liệu, license) | in progress | T1–T6 done 2026-12-09; bench on 1.751 > bar 1.700 (follow-up) | `docs/specs/2026-12-09-dictionary-hygiene.md` · `docs/tasks/2026-12-09-dictionary-hygiene.md` |
+| Dọn `scripts/` và artifact lỗi thời | done | 2026-12-09: xóa 8 script one-off + junk untracked, version hóa script canonical | `docs/specs/2026-12-09-scripts-and-repo-cleanup.md` · `docs/tasks/2026-12-09-scripts-and-repo-cleanup.md` |
 | Windows TSF | planned | chỉ có `platforms/windows/AGENT.override.md` | `.docs/plans/2026-10-06-phase4-windows-tsf-docs.md` |
 
 ## Decisions
