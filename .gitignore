@@ -11,6 +11,8 @@ docs/*
 !docs/PROJECT.md
 # libra state: plan, tasks and decisions are versioned with the code they describe
 !docs/CONSTRAINTS.md
+!docs/GIT.md
+!docs/RELEASE.md
 !docs/specs/
 !docs/tasks/
 !docs/adr/

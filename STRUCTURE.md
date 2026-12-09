@@ -12,11 +12,10 @@ GoxViet is a high-performance Vietnamese input method editor (IME) with a hybrid
 
 ```
 goxviet/
-├── .agent/                    # AI agent skills and references
+├── .agent/                    # AI agent reference documents
 ├── .github/                   # GitHub configuration (workflows, templates)
-├── .temp/                     # Temporary working files (gitignored)
 ├── core/                      # Rust core engine
-├── docs/                      # Project state, specs, tasks, ADRs
+├── docs/                      # State, specs, tasks, ADRs, git/release rules
 ├── .docs/                     # Architecture docs and guides
 ├── platforms/                 # Platform-specific implementations
 │   ├── macos/                 # macOS app (Swift/SwiftUI)
@@ -33,13 +32,12 @@ goxviet/
 Each top-level directory has one purpose; keep new files in the matching one.
 
 ### `.agent/`
-**Purpose:** Shared references and skill files for AI agents
+**Purpose:** Shared reference documents for AI agents
 
-- `skills/git-commit/`, `skills/mvc-solid-clean-code/` - workflow skills
 - `skills/references/` - Vietnamese IME, Rust, release and dictionary notes
 
-Live, tool-specific skills live in `.claude/skills/`; `.agent/` holds the
-portable copies and reference documents.
+Tool-specific skills live in `.claude/skills/`; `.agent/` holds reference
+documents only.
 
 ---
 
@@ -47,10 +45,7 @@ portable copies and reference documents.
 **Purpose:** GitHub-specific configuration
 
 - `workflows/` - GitHub Actions CI/CD workflows
-- `instructions/` - Agent instruction templates
 - `ISSUE_TEMPLATE/` - Issue templates
-- `prompts/` - AI prompt templates
-- `commands/` - Command configurations
 
 ---
 
@@ -132,7 +127,7 @@ portable copies and reference documents.
 - `VERSION` - Current version number
 - `AGENTS.md` → `.rules` (symlink to agent rules)
 - `GEMINI.md` → `.rules` (symlink)
-- `CLAUDE.md` - Claude Code instructions (standalone copy)
+- `CLAUDE.md` → `.rules` (symlink)
 
 ## File Placement Guidelines
 
@@ -147,13 +142,13 @@ Use these paths instead of adding new top-level directories.
 → `platforms/macos/goxviet/goxviet/` (Swift files)
 
 **Documentation:**
-→ `docs/` (state, specs, tasks, ADRs) or `.docs/` (architecture, guides)
+→ `docs/` (state, specs, tasks, ADRs, git/release rules) or `.docs/` (architecture, guides)
 
 **Build/utility scripts:**
 → `scripts/`
 
 **Agent skills:**
-→ `.claude/skills/[skill-name]/` for Claude Code; `.agent/skills/` for shared copies
+→ `.claude/skills/[skill-name]/` for tool-specific skills
 
 **CI/CD configuration:**
 → `.github/workflows/`

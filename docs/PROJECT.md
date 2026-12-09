@@ -86,7 +86,7 @@ Dấu hiệu "đúng": `vieejt ` → `việt `, `text ` giữ nguyên tiếng An
 
 - Core Rust + lớp nền tảng native, FFI v2 dùng out-param và status code, v1 đã xoá ở 3.0.0 — vì struct trả về làm vỡ ABI Swift, và mỗi engine giữ config riêng thay vì global state.
 - Không port quirk của bản tham chiếu (mục 4.15–4.21 trong `.docs/features/core-engine/gap-sweep-2026-10-20.md`) — vì chúng xoá chữ người dùng thật đã gõ, ví dụ `off`→`of`.
-- Dùng git, nhánh mặc định `main` (`origin/HEAD`); `feature/*` / `bugfix/*` / `hotfix/*` → PR → squash merge, Conventional Commits — chi tiết ở `.rules`.
+- Dùng git, nhánh mặc định `main` (`origin/HEAD`); `feature/*`/`bugfix/*`/`chore/*` → PR → squash merge, `release/*`/`hotfix/*` → merge commit `--no-ff`, Conventional Commits — chi tiết ở `docs/GIT.md`, release ở `docs/RELEASE.md`.
 - Giấy phép repo/app: **GPL-3.0-or-later** từ 2026-12-09 (`docs/adr/0004-license-gpl-3.0-or-later.md`, thay ADR-0001) — vì dữ liệu từ điển Việt lấy từ bản tham chiếu có `Cargo.toml` GPL; chấp nhận copyleft, phát hành binary kèm source.
 
 ## Next

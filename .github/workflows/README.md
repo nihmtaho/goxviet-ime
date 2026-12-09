@@ -12,7 +12,7 @@ This directory contains GitHub Actions workflows for automating the release proc
 
 ## 🔄 Available Workflows
 
-Only the release workflow is active; the Gemini workflows assist with triage and review.
+Only the release workflow is active.
 
 ### 1. **Release Workflow** (`release.yml`)
 
