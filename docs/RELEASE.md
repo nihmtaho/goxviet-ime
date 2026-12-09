@@ -13,6 +13,7 @@ updated: 2026-12-09
 - `PATCH`: sửa lỗi, tương thích.
 - `CURRENT_PROJECT_VERSION` tăng đều mỗi release; không dùng làm version hiển thị.
 - Core version (`VERSION`, `core/Cargo.toml`) độc lập, hiện `3.0.0`; không so với tag app.
+- Mọi thay đổi tính năng thêm vào `## [Unreleased]` ngay trong PR (xem `docs/GIT.md`).
 
 ## Published places
 

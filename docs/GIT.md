@@ -27,6 +27,10 @@ Conventional Commits: `<type>(<scope>): <subject>`.
 - Không thêm co-author hay chữ ký AI. Breaking change dùng `!` hoặc footer `BREAKING CHANGE:`.
 - Mỗi commit trên nhánh phải build và test xanh trước review; gộp fixup/wip bằng `git rebase -i` trên nhánh chưa push.
 
+## Changelog
+
+Mỗi thay đổi tính năng (thêm, sửa, xóa) phải thêm một dòng vào `## [Unreleased]` trong `CHANGELOG.md` ngay trong PR đó. Docs/chore không bắt buộc, nhưng thay đổi người dùng thấy được thì thêm.
+
 ## Merge policy
 
 | Nhánh vào | Cách merge | Khi nào |
@@ -58,7 +62,7 @@ Conventional Commits: `<type>(<scope>): <subject>`.
 
 Còn thiếu:
 
-- Chưa có workflow CI cho PR (`release.yml` chỉ chạy khi push tag). Thêm CI chạy `cargo test`/`cargo clippy` và `xcodebuild test`, rồi thêm required status checks vào ruleset `main`/`develop`.
+- CI cho PR: `.github/workflows/ci.yml` chạy `core` (fmt, clippy, test) và `macos-build` (Rust universal + xcodebuild build). Required status checks `core` và `macos-build` sẽ bật sau lần chạy xanh đầu tiên.
 - Ruleset JSON (nếu dùng) đặt ở `.github/rulesets/`; mọi thay đổi sau này chỉ apply sau khi chủ repo duyệt.
 
 ## Release
